@@ -61,8 +61,23 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #importPanel[data-result=done] #importTitle{color:var(--green)}
 @media(max-width:835px){#meters{grid-template-columns:1fr;gap:12px}}
 @media(max-width:520px){#importPanel{padding:12px}.meterLine{font-size:12px;gap:5px}}
+
+.autoChoice{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:550;margin:13px 0 0}
+#autoJoin{width:16px;height:16px;margin:0;padding:0;accent-color:#14694f}
+#autoHint{font-size:13px;margin:6px 0 14px}
+#wifi{margin:12px 0 16px;padding:14px 16px}
+#launchStatus{font-size:12px;color:var(--muted)}
+#joinDebug{margin-top:9px;color:var(--muted);font-size:12px}
+#joinLog{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
+#joinDebug[hidden]{display:none}
+#joinLine{margin-top:6px}
+#joinLine[data-state=joined]{color:var(--green);font-weight:550}
+#joinLine[data-state=joined]::before{content:"✓ ";font-weight:700}
+#manualJoin p{margin:7px 0 4px;font-size:13px}
+#retryJoin,#useManual{font-size:13px;margin:9px 0 0;padding:6px 10px}
+#joinSpin[hidden],#wifi[hidden],#manualJoin[hidden],#joinIntro[hidden]{display:none}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.13</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.14</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="preferences" aria-labelledby="settingsTitle">
 <div class="row spread"><h2 id="settingsTitle">Settings</h2><button aria-label="Close settings" id="closeSettings">×</button></div>
 <div id="appearanceLabel">Appearance</div>
@@ -80,9 +95,23 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="steps"><h2><span class="num">1</span>Connect over Bluetooth</h2>
 <p>Turn on the camera and choose <b>Find X-E5</b>. If it doesn’t appear, hold the camera’s Bluetooth button and choose <b>Pairing</b>. Confirm only matching codes.</p>
 <div class="row"><button id="scan">Find X-E5</button><button hidden class="primary" id="pair">Connect</button><button hidden class="link" id="stop">Stop</button></div>
-<div id="note" role="status"></div><div id="rawSetup" class="raw" role="status" hidden></div><button id="startwifi" hidden class="primary" style="margin-top:10px">Start camera Wi-Fi</button> <button id="alternate" hidden>Alternate Wi-Fi start</button><div id="wifi" hidden><b id="network"></b><div id="launchStatus" style="font-size:12px;margin:3px 0 6px"></div><input id="password" aria-label="Camera Wi-Fi password" readonly type="password"><button class="link" id="reveal">Show password</button></div><hr>
+<div id="note" role="status"></div><div id="rawSetup" class="raw" role="status" hidden></div><button id="startwifi" hidden class="primary" style="margin-top:10px">Start camera Wi-Fi</button> <button id="alternate" hidden>Alternate Wi-Fi start</button><hr>
 <h2><span class="num">2</span>Join camera Wi-Fi</h2>
-<p>Use the Mac Wi-Fi menu to join the camera network. Stay connected even if macOS reports no internet. Approve access on the camera if asked.</p>
+<div id="joinIntro">
+<label class="autoChoice"><input id="autoJoin" type="checkbox" checked> Join automatically when the camera is ready</label>
+<p id="autoHint">Your Mac will switch to the X-E5 network and may temporarily lose internet access.</p>
+</div>
+<div id="wifi" hidden>
+<div class="row"><b id="network"></b><span id="launchStatus"></span></div>
+<div id="joinLine" role="status"><span class="spinner" id="joinSpin" hidden></span><span id="joinMessage"></span></div>
+<div id="manualJoin" hidden>
+<p>Choose this network in the Mac Wi-Fi menu, then open the gallery. Stay connected if macOS reports no internet.</p>
+<input id="password" aria-label="Camera Wi-Fi password" readonly type="password"><button class="link" id="reveal">Show password</button>
+</div>
+<button id="retryJoin" hidden>Try again</button>
+<button id="useManual" class="link" hidden>Join manually</button>
+<details id="joinDebug" hidden><summary>Wi-Fi diagnostics</summary><pre id="joinLog"></pre></details>
+</div>
 <div class="row"><button class="primary" id="connect">Open gallery</button>
 <details id="advanced"><summary>Advanced</summary><label for="ip">Camera IP address <input id="ip" value="192.168.0.1" spellcheck="false" placeholder="192.168.0.1"></label></details></div></div></div>
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
@@ -137,7 +166,14 @@ on('copyCompare',async()=>{
  }
  $('checkCompare').textContent=ok?'Copied':'Press ⌘C to copy the selected summary'
 })
-function hideKey(){$('password').value='';$('password').type='password';$('reveal').textContent='Show password';$('wifi').hidden=true}
+let readyEpoch=-1, radioSequence=0, openingGallery=false
+function hideKey(){
+ readyEpoch=-1
+ $('joinDebug').open=false
+ $('joinIntro').hidden=false
+ $('connect').disabled=openingGallery
+ $('ip').disabled=false
+ $('password').value='';$('password').type='password';$('reveal').textContent='Show password';$('wifi').hidden=true}
 function launchLabel(mode){
  return mode===3?'Gallery request · 3':mode===4?'Remote request · 4':'Existing Wi-Fi · no new request'
 }
@@ -147,9 +183,70 @@ function showRAW(id,raw){
  el.textContent=raw?.Status||''
  el.dataset.ok=!!raw?.Confirmed&&!raw?.AlreadyOn
 }
+function joinChoice(){
+ const auto=$('autoJoin').checked
+ $('autoHint').textContent=auto?'Your Mac will switch to the X-E5 network and may temporarily lose internet access.':'Choose the X-E5 network in the Mac Wi-Fi menu, then open the gallery.'
+ $('startwifi').textContent=auto?'Start and join Wi-Fi':'Start camera Wi-Fi'
+}
+$('autoJoin').onchange=joinChoice
+joinChoice()
+function renderJoin(j){
+ const busy=!!j.Busy,done=j.Stage==='joined',manual=!busy&&!done
+ $('joinDebug').hidden=!j.Log
+ if(j.Log&&$('joinLog').textContent!==j.Log)$('joinLog').textContent=j.Log
+ $('joinMessage').textContent=j.Message||'Join the camera network manually.'
+ $('joinLine').dataset.state=j.Stage
+ $('joinSpin').hidden=!busy
+ $('connect').disabled=openingGallery||busy
+ $('ip').disabled=busy
+ $('manualJoin').hidden=!manual
+ $('useManual').hidden=manual||j.Stage==='associate'
+ $('useManual').textContent=done?'Show manual details':'Join manually'
+ $('retryJoin').hidden=!manual
+ $('retryJoin').textContent=j.Stage==='manual'?'Retry automatic join':'Join automatically'
+}
+async function requestJoin(){
+ const epoch=readyEpoch
+ if(epoch<0||openingGallery)return
+ ++radioSequence
+ renderJoin({Busy:true,Stage:'starting',Message:'Checking Mac Wi-Fi…'})
+ try{
+  const j=await api('joinWiFi',0,{token:epoch})
+  if(readyEpoch===epoch)renderJoin(j)
+ }catch(e){
+  if(readyEpoch===epoch)renderJoin({Stage:'manual',Message:e.message})
+ }
+}
+on('retryJoin',requestJoin)
+on('useManual',async()=>{
+ ++radioSequence
+ await api('manualWiFi')
+ await readRadio()
+})
 async function readRadio(){
- const r=await api('radio');if($('setup').hidden||$('stop').hidden)return;showRAW('rawSetup',r.RAW);$('state').textContent=r.Link||'Gallery offline';$('alternate').hidden=$('startwifi').hidden=!r.CanStart;$('note').textContent=r.Message;$('pair').hidden=!r.Message.startsWith('Found ')
- if(!r.Network){hideKey();return}if(r.Network){$('wifi').hidden=false;$('network').textContent=r.Network;$('launchStatus').textContent=launchLabel(r.Launch);$('password').value=r.Key;$('reveal').hidden=$('password').hidden=!r.Key}
+ const seq=++radioSequence,r=await api('radio')
+ if(seq!==radioSequence||$('setup').hidden||$('stop').hidden||openingGallery)return
+ showRAW('rawSetup',r.RAW)
+ $('state').textContent=r.Link||'Gallery offline'
+ $('alternate').hidden=$('startwifi').hidden=!r.CanStart
+ $('note').textContent=r.Message
+ $('pair').hidden=!r.Message.startsWith('Found ')
+ if(!r.Network){hideKey();return}
+ const fresh=readyEpoch!==r.Epoch
+ readyEpoch=r.Epoch
+ $('joinIntro').hidden=true
+ $('wifi').hidden=false
+ $('network').textContent=r.Network
+ $('launchStatus').textContent=launchLabel(r.Launch)
+ if(fresh){
+  $('joinDebug').open=false
+  $('password').type='password'
+  $('reveal').textContent='Show password'
+  $('password').value=r.Key
+  $('reveal').hidden=$('password').hidden=!r.Key
+  if(!r.Join.Stage&&$('autoJoin').checked)return requestJoin()
+ }
+ renderJoin(r.Join)
 }
 async function destination(action){
  $('choose').disabled=true
@@ -162,7 +259,7 @@ on('alternate',async()=>{$('alternate').hidden=$('startwifi').hidden=true;await 
 on('startwifi',async()=>{$('alternate').hidden=$('startwifi').hidden=true;await api('startwifi');await readRadio()})
 on('scan',async()=>{$('alternate').hidden=$('startwifi').hidden=true;clearInterval(poll);showRAW('rawSetup');hideKey();$('stop').hidden=false;await api('scan');poll=setInterval(()=>readRadio().catch(fail),800)})
 on('pair',async()=>{$('pair').hidden=true;await api('pair')})
-async function stop(){showRAW('rawSetup');showRAW('rawGallery');$('alternate').hidden=$('startwifi').hidden=true;$('state').textContent='Gallery offline';clearInterval(poll);hideKey();$('note').textContent='';$('stop').hidden=$('pair').hidden=true;await api('stop')}
+async function stop(){++radioSequence;showRAW('rawSetup');showRAW('rawGallery');$('alternate').hidden=$('startwifi').hidden=true;$('state').textContent='Gallery offline';clearInterval(poll);hideKey();$('note').textContent='';$('stop').hidden=$('pair').hidden=true;await api('stop')}
 on('stop',stop)
 on('reveal',()=>{let p=$('password');p.type=p.type==='password'?'text':'password';$('reveal').textContent=p.type==='password'?'Show password':'Hide password'})
 on('show',()=>api('show'))
@@ -329,9 +426,9 @@ function enter(x){
  $('setup').hidden=true;$('leave').hidden=$('gallery').hidden=false;clearInterval(poll);hideKey();load();updateList(x)
 }
 on('connect',async()=>{
- $('connect').disabled=true;$('progress').textContent='Opening gallery… Check the camera for an approval prompt.'
+ openingGallery=true;++radioSequence;$('connect').disabled=true;$('progress').textContent='Opening gallery… Check the camera for an approval prompt.'
  try{enter(await api('connect'))}
- finally{$('connect').disabled=false;$('progress').textContent=''}
+ finally{openingGallery=false;$('connect').disabled=false;$('progress').textContent=''}
 })
 on('leave',async()=>{dismissImport();endScan();clearInterval(heartbeat);gallery=null;$('state').textContent='Disconnecting…';$('leave').disabled=true;try{await api('disconnect')}finally{$('leave').disabled=false};await stop();$('gallery').hidden=$('leave').hidden=true;$('setup').hidden=false;$('state').textContent='Gallery offline';$('progress').textContent='';$('grid').replaceChildren()})
 on('prev',()=>{page--;return load()});on('next',()=>{page++;return load()})

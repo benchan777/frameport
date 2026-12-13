@@ -144,6 +144,8 @@ func command(self ID, _ SEL, arg ID) {
 		return
 	}
 	switch action {
+	case "wifiPermission", "wifiCheck":
+		checkLocation(self, action == "wifiPermission")
 	case "appearance":
 		applyAppAppearance()
 	case "choose", "compare":
@@ -450,7 +452,7 @@ func showNetwork() {
 	}
 	wait.advance()
 	step = "ready"
-	update(radio{RAW: rawBLE, Link: link, Message: "The camera reports Wi-Fi is ready. Join this network in the Mac Wi-Fi menu, then open the gallery.", Network: network, Key: key})
+	update(radio{RAW: rawBLE, Link: link, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
 	wifi.parse(b)
@@ -601,6 +603,7 @@ func writeDone(k string) {
 }
 func makeDelegate() ID {
 	table := map[string]any{
+		"locationManagerDidChangeAuthorization:":                        locationChanged,
 		"applicationShouldTerminateAfterLastWindowClosed:":              func(ID, SEL, ID) bool { return true },
 		"openFrameportSettings:":                                        showSettings,
 		"radioAction:":                                                  command,

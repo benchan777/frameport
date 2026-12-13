@@ -36,6 +36,8 @@ type scanningConn struct {
 var activeScan atomic.Pointer[scanningConn]
 
 type radio struct {
+	Epoch                       int
+	Join                        joinState
 	RAW                         rawTransfer
 	Message, Network, Key, Link string
 	CanStart                    bool
@@ -45,8 +47,6 @@ type radio struct {
 var status radio
 var radioLock sync.Mutex
 var bluetooth = func(string) {}
-
-func update(r radio) { radioLock.Lock(); status = r; radioLock.Unlock() }
 
 func photo(n string) bool {
 	switch strings.ToLower(filepath.Ext(n)) {
@@ -123,6 +123,11 @@ func disconnect() {
 }
 func action(q request) (any, error) {
 	switch q.Action {
+	case "manualWiFi":
+		stopJoin()
+		return true, nil
+	case "joinWiFi":
+		return startJoin(q)
 	case "importProgress":
 		return progressSnapshot(q), nil
 	case "appearance":
@@ -134,6 +139,9 @@ func action(q request) (any, error) {
 		s.Launch = launchMode.Load()
 		return s, nil
 	case "scan", "pair", "stop", "startwifi", "alternate":
+		if q.Action == "stop" || q.Action == "scan" {
+			stopJoin()
+		}
 		bluetooth(q.Action)
 		return true, nil
 	}
@@ -188,6 +196,9 @@ func action(q request) (any, error) {
 		radioLock.Lock()
 		snap := status
 		radioLock.Unlock()
+		if snap.Join.Busy {
+			return nil, errors.New("waiting for the Wi-Fi connection")
+		}
 		if snap.RAW.Pending {
 			return nil, errors.New("waiting for the camera to acknowledge RAW transfer")
 		}
@@ -204,6 +215,9 @@ func action(q request) (any, error) {
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e
+		}
+		if snap.Join.Log != "" {
+			c.traceLine(snap.Join.Log)
 		}
 		cam = c
 		version++
