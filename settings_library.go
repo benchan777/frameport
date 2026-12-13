@@ -114,13 +114,31 @@ func saveSettingsCopy(name, firmware string, data []byte, issue *backupInfoError
 	return storeBackup(b)
 }
 
+// Recheck only checksum-valid copies retained by 0.23 with their C922
+// header. loadBackup verifies the original digest first. Derive this view
+// without editing the file or changing the metadata covered by its digest.
+type backupSummary struct {
+	backupEntry
+	Reverified bool
+}
+
+func (b savedSettings) summary() backupSummary {
+	item := backupSummary{backupEntry: b.backupEntry}
+	if b.Unverified != "" && len(b.FileInfo) >= 44 && hasZlibHeader(b.Data) &&
+		checkBackupInfo(b.FileInfo, b.Data, false, func(string) {}) == nil {
+		item.Unverified = ""
+		item.Reverified = true
+	}
+	return item
+}
+
 type backupLibrary struct {
-	Items      []backupEntry
+	Items      []backupSummary
 	Unreadable int
 }
 
 func listBackups() (backupLibrary, error) {
-	result := backupLibrary{Items: []backupEntry{}}
+	result := backupLibrary{Items: []backupSummary{}}
 	files, e := os.ReadDir(settingsDir())
 	if e != nil && !os.IsNotExist(e) {
 		return result, e
@@ -135,7 +153,7 @@ func listBackups() (backupLibrary, error) {
 			result.Unreadable++
 			continue
 		}
-		result.Items = append(result.Items, b.backupEntry)
+		result.Items = append(result.Items, b.summary())
 	}
 	sort.Slice(result.Items, func(i, j int) bool { return result.Items[i].Date.After(result.Items[j].Date) })
 	return result, nil

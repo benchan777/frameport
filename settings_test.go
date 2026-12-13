@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"errors"
 	"os"
@@ -503,7 +504,97 @@ func TestSeparateChecksumTinyBlock(t *testing.T) {
 	if err != nil || !bytes.Equal(got, c.data) {
 		t.Fatal(err)
 	}
-	if j.wire.checkInfo(append(append([]byte("backup.dat"), make([]byte, 30)...), words(123)...), 121, false) == nil {
+	if checkBackupInfo(append(append([]byte("backup.dat"), make([]byte, 30)...), words(123)...), got, false, j.wire.trace) == nil {
 		t.Fatal("unexpected checksum allowance for combined block")
+	}
+}
+
+// Generate test settings independently of any real camera data.
+func syntheticSettings(t *testing.T, size int) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	compressor := zlib.NewWriter(&out)
+	if _, err := compressor.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
+	}
+	if err := compressor.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestCompressedSettings(t *testing.T) {
+	const expanded = 70524
+	payload := syntheticSettings(t, expanded)
+	header := func(size int) []byte {
+		b := make([]byte, 44)
+		copy(b, "backup.dat")
+		le.PutUint32(b[40:], uint32(size))
+		return b
+	}
+	damaged := bytes.Clone(payload)
+	damaged[len(damaged)-1] ^= 1
+	wrong := header(expanded)
+	wrong[0] = '?'
+	for _, tc := range []struct {
+		name       string
+		data, info []byte
+		valid      bool
+	}{
+		{"expanded size", payload, header(expanded), true},
+		{"short packet", payload[:len(payload)-1], header(expanded), false},
+		{"damaged checksum", damaged, header(expanded), false},
+		{"extra bytes", append(bytes.Clone(payload), 0), header(expanded), false},
+		{"second stream", append(bytes.Clone(payload), payload...), header(expanded), false},
+		{"incorrect size", payload, header(expanded + 1), false},
+		{"wrong name", payload, wrong, false},
+		{"short header", payload, wrong[:43], false},
+		{"damaged at wire size", damaged, header(len(damaged)), false},
+		{"empty", syntheticSettings(t, 0), header(0), false},
+		{"oversized", syntheticSettings(t, maxSettings+1), header(maxSettings + 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fileCamera{data: tc.data, header: tc.info, separateChecksum: true}
+			j := newJob()
+			c.bind(&j.wire)
+			got, err := j.wire.receive()
+			if (err == nil) != tc.valid || !bytes.Equal(got, tc.data) {
+				t.Fatal(err)
+			}
+			legacy := savedSettings{backupEntry: backupEntry{Unverified: "Size mismatch"}, Data: tc.data, FileInfo: tc.info}
+			if entry := legacy.summary(); entry.Reverified != tc.valid || (entry.Unverified == "") != tc.valid {
+				t.Fatal("unexpected recheck result")
+			}
+		})
+	}
+}
+
+func TestRecheckSavedSettings(t *testing.T) {
+	old := preference
+	defer func() { preference = old }()
+	preference = filepath.Join(t.TempDir(), "destination")
+	info := make([]byte, 44)
+	copy(info, "backup.dat")
+	le.PutUint32(info[40:], 70524)
+	data := syntheticSettings(t, 70524)
+	if err := saveSettingsCopy("Travel", "01.12", data, &backupInfoError{"Size mismatch", info}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := listBackups()
+	if err != nil || len(list.Items) != 1 || !list.Items[0].Reverified || list.Items[0].Unverified != "" {
+		t.Fatal("recheck failed")
+	}
+	id := list.Items[0].ID
+	b, err := loadBackup(id)
+	if err != nil || b.Unverified == "" || !bytes.Equal(b.Data, data) || !bytes.Equal(b.FileInfo, info) {
+		t.Fatal("original record changed")
+	}
+	b.Name = "Changed without recomputing digest"
+	raw, _ := json.Marshal(b)
+	if err := os.WriteFile(filepath.Join(settingsDir(), id+".fpbackup"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadBackup(id); err == nil {
+		t.Fatal("reverified despite invalid digest")
 	}
 }

@@ -132,7 +132,7 @@ func settingsAction(q request) (any, error) {
 			return nil, err
 		}
 	case "backupPrepare":
-		if target.Unverified != "" {
+		if target.summary().Unverified != "" {
 			return nil, errors.New("cannot restore an unverified copy")
 		}
 		q.Name = target.Name

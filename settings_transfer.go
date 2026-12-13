@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 )
@@ -225,11 +227,41 @@ type backupInfoError struct {
 
 func (e *backupInfoError) Error() string { return e.reason }
 
+// RFC 1950 header, DEFLATE with up to a 32 KiB window.
+func hasZlibHeader(data []byte) bool {
+	return len(data) >= 2 && data[0]&15 == 8 && data[0]>>4 <= 7 && (int(data[0])*256+int(data[1]))%31 == 0
+}
+
+// C922 on X-E5 firmware 01.12 reports the expanded length. Read through
+// EOF to verify Adler-32, without retaining the expanded settings. A
+// bytes.Reader also lets us reject bytes following the single zlib stream.
+func expandedSettingsSize(data []byte) (int, error) {
+	src := bytes.NewReader(data)
+	r, err := zlib.NewReader(src)
+	if err != nil {
+		return 0, errors.New("Invalid zlib header")
+	}
+	defer r.Close()
+	n, err := io.Copy(io.Discard, io.LimitReader(r, maxSettings+1))
+	switch {
+	case n > maxSettings:
+		return 0, errors.New("Expanded settings exceed the backup limit")
+	case err != nil:
+		return 0, errors.New("Compressed settings are incomplete or the zlib checksum failed")
+	case n == 0:
+		return 0, errors.New("Compressed settings are empty")
+	case src.Len() != 0:
+		return 0, errors.New("Unexpected data after compressed settings")
+	}
+	return int(n), nil
+}
+
 // XApp reads a NUL-terminated name and a little-endian size at byte 40.
 // Never use a camera-supplied name as a path or print it in diagnostics.
-func (w *settingsWire) checkInfo(info []byte, size int, separateSum bool) error {
+func checkBackupInfo(info, data []byte, separateSum bool, trace func(string)) error {
+	size := len(data)
 	if len(info) < 44 {
-		w.trace(fmt.Sprintf("C922 · header %d B · expected at least 44 B", len(info)))
+		trace(fmt.Sprintf("C922 · header %d B · expected at least 44 B", len(info)))
 		return &backupInfoError{"Incomplete camera file header", info}
 	}
 	field, _, _ := bytes.Cut(info[:40], []byte{0})
@@ -249,17 +281,26 @@ func (w *settingsWire) checkInfo(info []byte, size int, separateSum bool) error 
 		label = "backup.dat (normalized)"
 	}
 	declared := int(u32(info[40:44]))
-	w.trace(fmt.Sprintf("C922 · header %d B · name %s · reported %d B · payload %d B · including checksum %d B", len(info), label, declared, size, size+2))
+	trace(fmt.Sprintf("C922 · header %d B · name %s · reported %d B · payload %d B · including checksum %d B", len(info), label, declared, size, size+2))
 	if !validName {
 		return &backupInfoError{"Unexpected camera filename", info}
 	}
 	switch {
+	case hasZlibHeader(data):
+		expanded, err := expandedSettingsSize(data)
+		if err != nil {
+			return &backupInfoError{err.Error(), info}
+		}
+		trace(fmt.Sprintf("zlib verified · compressed %d B · expanded %d B · C922 %d B", size, expanded, declared))
+		if declared != expanded {
+			return &backupInfoError{fmt.Sprintf("Camera reported %d bytes but settings expand to %d bytes", declared, expanded), info}
+		}
 	case declared == size:
-		w.trace("File size matches the settings payload")
+		trace("File size matches the settings payload")
 	case separateSum && declared == size+2:
 		// Accept an exact wire count only for a distinct two-byte terminator.
 		// The checksum itself is never part of the saved settings.
-		w.trace("File size matches payload plus separate checksum")
+		trace("File size matches payload plus separate checksum")
 	default:
 		return &backupInfoError{fmt.Sprintf("Camera reported %d bytes for a %d-byte payload", declared, size), info}
 	}
@@ -326,7 +367,7 @@ func (w *settingsWire) receive() (data []byte, err error) {
 		w.trace("C922 read failed · " + e.Error())
 		return data, &backupInfoError{"Camera file details unavailable", nil}
 	}
-	if e = w.checkInfo(info, len(data), separateSum); e != nil {
+	if e = checkBackupInfo(info, data, separateSum, w.trace); e != nil {
 		return data, e
 	}
 	return data, nil
