@@ -24,10 +24,13 @@ func unavailable(err error) bool {
 	return false
 }
 func (c *camera) query(op uint16, args ...uint32) ([]byte, error) {
+	return c.retry(op, nil, args...)
+}
+func (c *camera) retry(op uint16, payload []byte, args ...uint32) ([]byte, error) {
 	var data []byte
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
-		data, err = c.call(op, nil, args...)
+		data, err = c.call(op, payload, args...)
 		if !errors.Is(err, rejected(0x2019)) || attempt == 2 {
 			break
 		}
@@ -48,17 +51,22 @@ func decodeHandles(b []byte) ([]uint32, error) {
 }
 
 func (c *camera) gallery() error {
+	if err := c.initializeList(); err != nil {
+		return err
+	}
+	return c.scan(false)
+}
+func (c *camera) initializeList() error {
+	c.current = 0
+	c.cover = nil
 	_, e := c.query(0x9054, currentImage)
 	if e == nil {
-		_, e = c.query(0x9055, currentImage)
+		c.cover, e = c.query(0x9055, currentImage)
 	}
 	if e != nil && !unavailable(e) {
 		return fmt.Errorf("current image · %w", e)
 	}
-	if e = c.filterInfo(); e != nil {
-		return e
-	}
-	return c.scan(false)
+	return c.filterInfo()
 }
 func (c *camera) filterInfo() error {
 	// Some models require these queries before D621. Others reject them if
@@ -69,7 +77,14 @@ func (c *camera) filterInfo() error {
 	}{
 		{0x9050, nil}, {0x1015, []uint32{0xd22b}}, {0x9053, []uint32{0, 30000}},
 	} {
-		if _, err := c.query(q.op, q.args...); err != nil && !unavailable(err) {
+		b, err := c.query(q.op, q.args...)
+		if err == nil {
+			c.searchInfo(q.op, b)
+		}
+		if q.op == 0x1015 && len(b) == 4 {
+			c.current = u32(b)
+		}
+		if err != nil && !unavailable(err) {
 			return fmt.Errorf("gallery filters · %w", err)
 		}
 	}

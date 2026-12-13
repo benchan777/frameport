@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#172d28;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:17px 4%;border-bottom:1px solid #d7dcd6}header strong{font-size:21px;letter-spacing:-.8px}header i{display:inline-block;width:21px;height:21px;border:5px solid #166650;vertical-align:-3px;margin-right:9px;border-radius:7px;transform:rotate(-12deg)}button,input{font:inherit;color:inherit;padding:9px 15px;border:1px solid #ccd4ce;border-radius:9px;background:#fff}button{cursor:pointer;font-weight:550}button:hover{background:#e1eee7}button:disabled{opacity:.45;cursor:default}button.primary{color:white;background:#14694f;border-color:#14694f}button.primary:hover{background:#11503f}button.link{background:none;border:none;color:#14694f;padding:6px}main{margin:30px auto;max-width:1120px;width:92%}#intro{display:grid;grid-template-columns:37% 1fr;background:white;border:1px solid #dbe1d9;border-radius:19px;overflow:hidden}.art{background:linear-gradient(140deg,#1b453d,#0c2825);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between}.art svg{width:100%;margin:25px auto}.small{font:600 11px ui-monospace,monospace;letter-spacing:1.6px;color:#ace3c8}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:15px 0}h2{font-size:18px;letter-spacing:-.4px;margin:0}p{margin:7px 0 16px;color:#596762}.art p{color:#c2d6cd;margin:0}.steps{padding:32px 36px}.num{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#e5f3eb;color:#126248;font-size:14px;margin-right:8px}hr{border:0;border-top:1px solid #e1e5df;margin:22px 0}input{width:145px}#note,#wifi{font-size:13px;margin-top:10px;overflow-wrap:anywhere}#wifi{background:#edf5ef;padding:12px;border-radius:9px}#wifi input{width:100%;margin-top:4px}#usbrow{margin:17px 0;justify-content:space-between}#usbrow p{margin:0;font-size:13px}#msg{color:#934124;white-space:pre-wrap}footer{border:0;border-top:1px solid #d7dcd6;color:#556861;font-size:13px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:20px 0}.tile{padding:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:12px ui-monospace,monospace}.tile img,.tile span{display:block;width:100%;height:126px;line-height:126px;object-fit:contain;background:#e9ece8;margin-bottom:7px;border-radius:5px}.tile[aria-pressed=true]{background:#d7efe1;box-shadow:0 0 0 2px #126248}.spread{justify-content:space-between}#progress{font-size:13px;color:#156349}[hidden]{display:none!important}@media(max-width:730px){#intro{grid-template-columns:1fr}.art svg,.art p{display:none}.art,.steps{padding:20px}}
 #scanbar{padding:12px 0;color:#48655d}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#53635f;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#e8eee8;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #c3d8cb;border-top-color:#126248;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}</style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.5</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.6</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
 <main><section id="setup"><div id="intro"><div class="art"><div><div class="small">FUJIFILM &nbsp; / &nbsp; X-E5</div><h1>Import your<br>photos</h1></div>
 <svg viewBox="69 140 342 215" role="img" aria-label="Silver Fujifilm X-E5 with Fujinon 23 mm lens" style="filter:drop-shadow(0 12px 10px #031b1888)">
 <defs><clipPath id="body"><path fill-rule="evenodd" clip-rule="evenodd" d="M94 175H99V169H133V166H139V164H211V174H214L217 164H389V186H397Q402 193 397 200H388V268H390V277H388V334L384 336H97L94 334V200H85Q80 194 85 186H94Z M84 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M390 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></clipPath></defs>
@@ -18,8 +18,8 @@
 <div class="row" id="usbrow"><p><b>Using USB?</b> Set Connection Mode to USB Card Reader and connect a data cable.</p><button id="usb">Open Image Capture</button></div></section>
 <section hidden id="gallery"><div class="row spread"><h2 id="count"></h2><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button><button hidden id="cancel">Stop after photo</button></div></div>
 <div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
-<div id="empty"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
-<div id="grid"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><pre id="log"></pre></details></section>
+<div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
+<div id="grid"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
 <p role="status" id="progress"></p><p role="alert" id="msg"></p></main>
 <footer><span>Save to &nbsp; <b id="dest" style="overflow-wrap:anywhere"></b></span><button id="choose">Choose folder…</button><button class="link" id="show">Show in Finder</button></footer>
 <script>
@@ -85,8 +85,24 @@ async function paint(){
  tile.replaceChildren(pic,x.name);tile.dataset.ok=x.photo?'yes':'no'
  tile.onclick=()=>{if(selected.has(i))selected.delete(i);else selected.add(i);refresh()};refresh()
  }
- }finally{if(painting===here)painting=0}
+ }finally{if(painting===here){painting=0;if($('diag').open)logs().catch(fail)}}
 }
+async function logs(){
+ const v=version,details=await api('diagnostics')
+ if(v===version)$('log').textContent=details
+}
+$('diag').ontoggle=()=>{if($('diag').open)logs().catch(fail)}
+on('copylog',async()=>{
+ const x=await api('copyDiagnostics')
+ $('log').textContent=x.log
+ if(x.ok){$('copied').textContent='Copied';setTimeout(()=>{$('copied').textContent=''},3000);return}
+ const box=document.createElement('textarea');box.value=$('log').textContent
+ box.style.position='fixed';box.style.opacity=0;document.body.append(box);box.select()
+ let ok=false;try{ok=document.execCommand('copy')}catch{}box.remove()
+ if(!ok){const sel=getSelection();sel.selectAllChildren($('log'))}
+ $('copied').textContent=ok?'Copied':'Press ⌘C to copy the selected text'
+ setTimeout(()=>{$('copied').textContent=''},3000)
+})
 function endScan(){
  clearTimeout(timer);scanEpoch++;scanning=false;$('spin').hidden=true
 }
@@ -97,13 +113,15 @@ function scheduleCheck(delay){
 function updateList(x){
  round++;stable=x.count===total?stable+1:0;total=x.count
  $('log').textContent=x.details
+ $('cover').hidden=!x.cover||!!total
+ if(x.cover)$('cover').src='data:image/jpeg;base64,'+x.cover
  pageInfo();paint().catch(fail)
- const more=round<48&&(!total||x.expected>total||stable<5)
+ const more=round<36&&(!total||x.expected>total||stable<5)
  $('spin').hidden=!more
- $('scanning').textContent=more?(total?'Checking for more photos':'Checking the camera')+' · '+round+' / 48':(total?'Gallery updated':'Scan finished without an image list')
+ $('scanning').textContent=more?(total?'Checking for more photos':x.cover?'Loading the photo list':round<3?'Reading the camera card':round<7?'Checking gallery filters':'Waiting for the camera index'):(total?'Gallery updated':'Scan finished without an image list')
  if(!total){
- $('emptytitle').textContent=more?'Reading the camera card…':'No photos reported yet'
- $('emptytext').textContent=more?'Thumbnails will appear here as the X-E5 makes them available.':'Try Refresh or Clear gallery filters. Gallery diagnostics shows the camera’s replies.'
+ $('emptytitle').textContent=x.cover?'Current camera preview':more?'Reading the camera card…':'No photos reported yet'
+ $('emptytext').textContent=more&&round<7?'Thumbnails will appear here as the X-E5 makes them available.':'The camera has not sent a photo list. Open Gallery diagnostics below and choose Copy diagnostics.'
  }
  if(more)scheduleCheck(round<6?800:2000)
 }
@@ -130,6 +148,6 @@ on('save',async()=>{
  busy=true;cancel=false;pageInfo();$('cancel').hidden=false
  const ids=[...selected];let done=0
  try{for(const i of ids){if(cancel)break;$('progress').textContent='Importing '+(done+1)+' of '+ids.length+'…';await api('import',i);selected.delete(i);done++}}
- finally{busy=false;$('cancel').hidden=true;pageInfo();$('progress').textContent='Saved '+done+' of '+ids.length+' to '+$('dest').textContent}
+ finally{if($('diag').open)logs().catch(fail);busy=false;$('cancel').hidden=true;pageInfo();$('progress').textContent='Saved '+done+' of '+ids.length+' to '+$('dest').textContent}
 })
 </script></html>

@@ -8,12 +8,20 @@ import (
 
 // Only numeric status, lengths and counts go into the on-screen diagnostics.
 type scanState struct {
-	checks   int
-	seen     map[uint32]bool
-	details  map[uint32]string
-	expected uint32
+	checks  int
+	current uint32
+	cover   []byte
+	timeline
+	search    []byte
+	dated     uint32
+	recovered bool
+	reopened  bool
+	seen      map[uint32]bool
+	details   map[uint32]string
+	expected  uint32
 }
 
+func (c *camera) xe5() bool { return strings.Contains(strings.ToUpper(c.name), "X-E5") }
 func (c *camera) note(k uint32, s string) {
 	if c.details == nil {
 		c.details = make(map[uint32]string)
@@ -43,6 +51,15 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 			}
 		}
 		return
+	case 0xdf28, 0xd244, 0xd235:
+		if len(b) == 2 {
+			c.note(k, fmt.Sprint(u16(b)))
+			return
+		}
+		if len(b) == 4 {
+			c.note(k, fmt.Sprint(u32(b)))
+			return
+		}
 	case 0xd620, 0xd621, 0x9053, 0x9052, 0x1007:
 		if len(b) >= 4 {
 			c.note(k, fmt.Sprintf("%d (%d B)", u32(b), len(b)))
@@ -57,13 +74,20 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 	c.note(k, fmt.Sprintf("%d B", len(b)))
 }
 func (c *camera) summary() map[string]any {
-	lines := []string{fmt.Sprintf("Frameport 0.5 · %s · check %d", c.name, c.checks)}
-	for _, k := range []uint32{0xdf00, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x1007} {
+	lines := []string{fmt.Sprintf("Frameport 0.6 · %s · check %d", c.name, c.checks)}
+	for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x1007} {
 		if s, ok := c.details[k]; ok {
 			lines = append(lines, fmt.Sprintf("%04X  %s", k, s))
 		}
 	}
-	return map[string]any{"name": c.name, "count": len(c.ids), "version": version, "expected": c.expected, "details": strings.Join(lines, "\n")}
+	var cover []byte
+	if len(c.ids) == 0 && len(c.cover) < 2<<20 {
+		cover = c.cover
+	}
+	if c.reopened {
+		lines = append(lines, "Viewer initialized again")
+	}
+	return map[string]any{"cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": strings.Join(lines, "\n") + "\n\nCamera requests · first 45 and latest 100\n" + c.history()}
 }
 
 // Keep existing indices stable when the camera prepends newer files.
@@ -81,27 +105,52 @@ func (c *camera) merge(ids []uint32) {
 }
 func (c *camera) scan(clear bool) error {
 	c.checks++
+	if !clear && !c.reopened && c.xe5() && len(c.ids) == 0 && c.checks >= 7 {
+		c.reopened = true
+		return c.viewer(true)
+	}
 	if clear {
-		// Empty XApp search criteria. Only requested via the clear-filter button.
-		_, err := c.call(0x9051, words(0))
-		if err != nil {
+		c.recovered = true
+		if _, err := c.retry(0x9051, words(0)); err != nil {
 			return err
 		}
-		c.note(0x9051, "search cleared")
-	}
-	if c.checks > 1 {
+		c.note(0x9051, "search cleared by user")
+		if e := c.initializeList(); e != nil {
+			return e
+		}
+	} else if c.checks > 1 {
 		_, e := c.query(0x1015, 0xd212)
 		if e != nil && !unavailable(e) {
 			return e
 		}
 		if len(c.ids) == 0 && c.checks == 3 {
-			_, e = c.query(0x9052)
+			criteria, e := c.query(0x9052)
+			if e == nil {
+				c.describeSearch(criteria)
+			}
 			if e != nil && !unavailable(e) {
 				return e
 			}
 		}
-		if clear || len(c.ids) == 0 && (c.checks == 2 || c.checks%6 == 0) {
-			if e = c.filterInfo(); e != nil {
+		if c.xe5() && len(c.ids) == 0 && !c.recovered && c.checks >= 3 && c.expected == 0 && c.dated == 0 && len(c.search) > 0 {
+			c.recovered = true
+			c.traceLine("Empty index · requesting all reported folders")
+			if _, err := c.retry(0x9051, c.search); err != nil {
+				if !unavailable(err) {
+					return err
+				}
+			} else {
+				c.note(0x9051, "all reported folders")
+				b, err := c.query(0x9053, 0, 30000)
+				if err != nil && !unavailable(err) {
+					return err
+				}
+				if err == nil {
+					c.searchInfo(0x9053, b)
+				}
+			}
+		} else if len(c.ids) == 0 && (c.checks == 2 || c.checks%6 == 0) {
+			if e = c.initializeList(); e != nil {
 				return e
 			}
 		}
@@ -128,6 +177,16 @@ func (c *camera) scan(clear bool) error {
 		return fmt.Errorf("gallery index · %w", err)
 	}
 	if len(c.ids) > 0 {
+		return nil
+	}
+	if c.xe5() {
+		if c.current != 0 && c.current != currentImage && c.current != 0xffffffff {
+			if _, _, e := c.info(c.current); e == nil {
+				c.merge([]uint32{c.current})
+			} else if !unavailable(e) {
+				return e
+			}
+		}
 		return nil
 	}
 	// Do not settle on an empty index. Try a separate list even when the

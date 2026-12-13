@@ -59,13 +59,18 @@ type rejected uint16
 
 func (e rejected) Error() string { return fmt.Sprintf("camera response %04X", uint16(e)) }
 func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err error) {
+	if c.start.IsZero() {
+		c.start = time.Now()
+	}
+	t := time.Now()
 	defer func() {
+		c.record(t, code, args, data, out, err)
 		key := uint32(code)
 		if code == 0x1015 && len(args) > 0 {
 			key = args[0]
 		}
 		switch key {
-		case 0xd212, 0xd620, 0xd621, 0x9054, 0x9055, 0x9053, 0x9050, 0x9052, 0x1007, 0xd22b:
+		case 0xdf28, 0xd244, 0xd235, 0x9051, 0xd212, 0xd620, 0xd621, 0x9054, 0x9055, 0x9053, 0x9050, 0x9052, 0x1007, 0xd22b:
 			c.observe(key, out, err)
 		}
 		if err != nil {
@@ -106,13 +111,19 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 }
 func (c *camera) get(p uint32) ([]byte, error) { return c.call(0x1015, nil, p) }
 func (c *camera) set(p uint32, val uint16) error {
-	_, e := c.call(0x1016, le.AppendUint16(nil, val), p)
+	_, e := c.retry(0x1016, le.AppendUint16(nil, val), p)
 	return e
 }
 func (c *camera) setup() error {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	hello := make([]byte, 82)
 	copy(hello, words(82, 1, 0x8f53e4f2, 0x5d48a5ad, 0xb7fb287, 0xd0ded5d3, 0))
+	// MngPTP::Open serializes the host-order IPv4 number little endian.
+	if a, ok := c.LocalAddr().(*net.TCPAddr); ok {
+		if ip := a.IP.To4(); ip != nil {
+			le.PutUint32(hello[24:], binary.BigEndian.Uint32(ip))
+		}
+	}
 	for i, v := range "Frameport" {
 		hello[28+i*2] = byte(v)
 	}
@@ -127,6 +138,7 @@ func (c *camera) setup() error {
 		return errors.New("connection declined. Start pairing again on the camera")
 	}
 	c.name = wide(b[28:])
+	c.traceLine("Wi-Fi session accepted")
 	time.Sleep(100 * time.Millisecond)
 	if _, e = c.call(0x1002, nil, 1); e != nil {
 		return e
@@ -154,26 +166,34 @@ func (c *camera) setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	return c.viewer(false)
+}
+func (c *camera) viewer(reopen bool) error {
+	var e error
+	var b []byte
 	var reject rejected
-	for _, p := range []uint32{0xdf25, 0xdf24} {
-		if _, e = c.get(p); e != nil && !errors.As(e, &reject) {
-			return e
-		}
-	}
 	if e = c.set(0xdf01, 20); e != nil {
 		return e
 	}
 	if _, e = c.get(0xd212); e != nil {
 		return e
 	}
-	b, e = c.get(0xdf28)
+	if reopen {
+		if _, e = c.query(0x1015, 0xdf28); e != nil {
+			return e
+		}
+	}
+	b, e = c.query(0x1015, 0xdf28)
 	if e != nil {
 		return e
 	}
 	if len(b) != 4 {
 		return errors.New("unknown gallery version")
 	}
-	if _, e = c.call(0x1016, b, 0xdf28); e != nil {
+	if u32(b) > 3 && c.xe5() {
+		return fmt.Errorf("camera requires gallery version %d. XApp 2.7.6 supports up to 3", u32(b))
+	}
+	if _, e = c.retry(0x1016, b, 0xdf28); e != nil {
 		return e
 	}
 	for _, p := range []uint32{0xd226, 0xd227} {
@@ -181,7 +201,7 @@ func (c *camera) setup() error {
 			return e
 		}
 	}
-	if _, e = c.get(0xd244); e != nil && !errors.As(e, &reject) {
+	if _, e = c.query(0x1015, 0xd244); e != nil && !errors.As(e, &reject) {
 		return e
 	}
 	return c.gallery()
@@ -202,9 +222,19 @@ func (c *camera) info(id uint32) (string, uint32, error) {
 	return name, u32(b[8:]), nil
 }
 func (c *camera) download(w io.Writer, id, size uint32) error {
+	chunk := uint32(1 << 20)
+	if c.xe5() {
+		b, e := c.query(0x1015, 0xd235)
+		if e != nil && !unavailable(e) {
+			return e
+		}
+		if len(b) == 4 && u32(b) > 0 {
+			chunk = min(u32(b), 0xbfffe0)
+		}
+	}
 	for pos := uint32(0); pos < size; {
-		n := min(size-pos, 1<<20)
-		b, e := c.call(0x101b, nil, id, pos, n)
+		n := min(size-pos, chunk)
+		b, e := c.query(0x101b, id, pos, n)
 		if e != nil {
 			return e
 		}

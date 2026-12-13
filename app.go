@@ -153,9 +153,19 @@ func action(q request) (any, error) {
 		cam = c
 		version++
 		return c.summary(), nil
-	case "scanGallery", "clearFilter":
+	case "copyDiagnostics", "diagnostics", "scanGallery", "clearFilter":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
+		}
+		if q.Action == "copyDiagnostics" {
+			log := cam.summary()["details"].(string)
+			cmd := exec.Command("/usr/bin/pbcopy")
+			cmd.Stdin = strings.NewReader(log)
+			cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+			return map[string]any{"ok": cmd.Run() == nil, "log": log}, nil
+		}
+		if q.Action == "diagnostics" {
+			return cam.summary()["details"], nil
 		}
 		e := cam.scan(q.Action == "clearFilter")
 		if e != nil {
@@ -183,6 +193,7 @@ func action(q request) (any, error) {
 		if e := cam.set(0xd226, 2); e != nil {
 			return nil, e
 		}
+		defer func() { _ = cam.set(0xd226, 0) }()
 		name, size, e := cam.info(id)
 		if e != nil {
 			return nil, e
