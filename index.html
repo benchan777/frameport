@@ -47,6 +47,9 @@ dialog::backdrop{background:#041c165e}
 #importTitle{font-weight:650;font-size:16px;letter-spacing:-.25px}
 #meters{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:12px}
 .meter{min-width:0}
+.eta{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:12px;line-height:17px;color:var(--muted);font-weight:500}
+.eta:empty{display:none}
+.eta::before{content:"";width:10px;height:10px;border-radius:50%;border:1.3px solid currentColor;background:linear-gradient(currentColor,currentColor) 50% 32%/1px 4px no-repeat,linear-gradient(currentColor,currentColor) 67% 55%/3px 1px no-repeat}
 .meterLine{display:flex;align-items:baseline;gap:9px;font-size:13px}
 .meterLine label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;flex:1}
 .meterLine span{color:var(--muted);white-space:nowrap}
@@ -115,7 +118,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #quickStart{padding:10px 20px}
 #stepMode{font-size:13px}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.16</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.17</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="preferences" aria-labelledby="settingsTitle">
 <div class="row spread"><h2 id="settingsTitle">Settings</h2><button aria-label="Close settings" id="closeSettings">×</button></div>
 <div id="appearanceLabel">Appearance</div>
@@ -125,7 +128,6 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 </div>
 <section id="connectionPrefs" aria-labelledby="prefsTitle">
 <h3 id="prefsTitle">Connection</h3>
-<label><span><b>Use a single Connect button</b><small>Start Bluetooth and Wi-Fi setup together. Turn this off for step-by-step controls.</small></span><input type="checkbox" role="switch" class="toggle" id="single" checked></label>
 <label><span><b>Open gallery automatically</b><small>Start loading previews once Frameport verifies the camera network.</small></span><input type="checkbox" role="switch" class="toggle" id="autoGallery" checked></label>
 <label><span><b>Restore previous Wi-Fi</b><small>When you disconnect or quit, ask macOS to rejoin the network Frameport switched away from.</small></span><input type="checkbox" role="switch" class="toggle" id="restore" checked></label>
 </section>
@@ -175,9 +177,9 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="row spread"><span id="importTitle" role="status"></span><button id="cancel">Stop after photo</button><button hidden id="dismissImport">Dismiss</button></div>
 <div id="meters">
 <div class="meter"><div class="meterLine"><label for="batchBar">Overall</label><span id="batchCount"></span><b id="batchPct"></b></div>
-<progress max="1" value="0" id="batchBar"></progress></div>
+<progress max="1" value="0" id="batchBar" aria-describedby="batchEta"></progress><div class="eta" id="batchEta"></div></div>
 <div class="meter"><div class="meterLine"><label id="fileName" for="fileBar">Current photo</label><span id="fileBytes"></span><b id="filePct"></b></div>
-<progress max="1" value="0" id="fileBar"></progress></div>
+<progress max="1" value="0" id="fileBar" aria-describedby="fileEta"></progress><div class="eta" id="fileEta"></div></div>
 </div>
 <div id="transferError" role="alert"></div>
 </section>
@@ -283,14 +285,11 @@ on('useManual',async()=>{
  await readRadio()
 })
 let openError=''
-let session=0,quickRun=false,pairSent=false,launchSent=false,openingTried=false
-let handling=false,ending=false,quickOverride=null,lastProbe=0,manualProbe=false
-function quickMode(){
- return quickOverride ?? $('single').checked
-}
+let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
+let handling=false,ending=false,lastProbe=0,manualProbe=false
 function connectionView(){
  const running=!$('stop').hidden
- const quick=running?quickRun:quickMode()
+ const quick=quickRun
  $('setup').classList.toggle('quick',quick)
  $('quickStart').hidden=running
  $('stepMode').hidden=running
@@ -307,14 +306,13 @@ function connectionView(){
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
 }
-for(const id of ['single','autoGallery','restore']){
+for(const id of ['autoGallery','restore']){
  $(id).onchange=async()=>{
   const input=$(id),next=input.checked
   input.disabled=true
   $('settingsError').textContent=''
   try{
    await api('option',0,{option:id,enabled:next})
-   if(id==='single')quickOverride=null
   }catch(e){
    input.checked=!next
    $('settingsError').textContent='Couldn’t save this setting. '+e.message
@@ -326,9 +324,9 @@ for(const id of ['single','autoGallery','restore']){
 }
 on('stepMode',()=>{
  if(ending||openingGallery||!$('stop').hidden)return
- quickOverride=!quickMode()
+ quickRun=!quickRun
  connectionView()
- $(quickOverride?'quickStart':'scan').focus()
+ $(quickRun?'quickStart':'scan').focus()
 })
 function available(show){
  $('connect').classList.toggle('available',show)
@@ -423,7 +421,7 @@ async function stop(){
   showRAW('rawSetup');showRAW('rawGallery')
   $('alternate').hidden=$('startwifi').hidden=$('stop').hidden=$('pair').hidden=true
   $('state').textContent='Gallery offline';$('note').textContent=''
-  $('setup').inert=false;ending=false;quickOverride=null
+  $('setup').inert=false;ending=false;quickRun=true
   hideKey();available(false);connectionView()
  }
 }
@@ -668,6 +666,89 @@ for(const theme of ['light','dark'])$(theme).onclick=async()=>{
  catch(e){applyTheme(prev);$('settingsError').textContent='Could not save appearance. '+e.message}
  finally{$('light').disabled=$('dark').disabled=false}
 }
+// Elapsed times use the monotonic clock and rates are in bytes per ms.
+// Estimate future originals from this batch only. Gallery metadata can
+// describe a small preview instead of the original RAW file.
+function timeLeft(ms){
+ if(!Number.isFinite(ms)||ms<=0)return 'Estimating…'
+ if(ms<1000)return 'Less than 1s left'
+ const seconds=Math.ceil(ms/1000)
+ if(seconds<60)return 'About '+seconds+'s left'
+ if(seconds<3600){
+  const m=Math.floor(seconds/60),s=seconds%60
+  return 'About '+m+'m'+(s?' '+s+'s':'')+' left'
+ }
+ const minutes=Math.ceil(seconds/60),m=minutes%60
+ return 'About '+Math.floor(minutes/60)+'h'+(m?' '+m+'m':'')+' left'
+}
+class ImportEstimate{
+ constructor(){
+  this.rate=0
+  this.totalBytes=0
+  this.totalMs=0
+  this.done=0
+ }
+ begin(now){
+  this.started=this.moved=now
+  this.lastBytes=0
+  this.firstByte=null
+  this.samples=[]
+ }
+ finish(size,now){
+  this.totalBytes+=size
+  this.totalMs+=now-this.started
+  this.done++
+ }
+ update(now,bytes,size,following){
+  const elapsed=now-this.started
+  if(bytes>this.lastBytes){
+   if(now-this.moved>=3000)this.samples=[]
+   this.moved=now
+   this.lastBytes=bytes
+   if(this.firstByte===null)this.firstByte=now
+   this.samples.push({now,bytes})
+   while(this.samples.length>2&&this.samples[1].now<=now-3000)this.samples.shift()
+   const first=this.samples[0],span=now-first.now
+   if(span>=500){
+    const speed=(bytes-first.bytes)/span
+    this.rate=this.rate?this.rate*.75+speed*.25:speed
+   }
+  }
+  if(size&&bytes>=size){
+   return {file:'Saving…',batch:following?timeLeft(this.average(size)*following):'Saving…'}
+  }
+  if(now-this.moved>=3000)return {file:'Waiting for camera…',batch:'Waiting for camera…'}
+  const avg=this.average(size)
+  if(!size||!bytes||!this.rate){
+   const remaining=avg*(following+1)-elapsed
+   return {file:'Estimating…',batch:this.done&&remaining>0?timeLeft(remaining):'Estimating…'}
+  }
+  const current=(size-bytes)/this.rate
+  return {file:timeLeft(current),batch:timeLeft(current+avg*following)}
+ }
+ average(size){
+  if(!this.done)return this.rate?size/this.rate+(this.firstByte-this.started):0
+  const actual=this.totalMs/this.done
+  if(!this.rate)return actual
+  // Balance completed photo times (including setup and saving) with
+  // recent Wi-Fi speed so a sustained slowdown changes the batch ETA.
+  const recent=this.totalBytes/this.done/this.rate
+  return actual*.65+recent*.35
+ }
+}
+function showEstimates(p,received){
+ const now=performance.now()
+ if(p.saved){
+  p.estimate.finish(p.size,now)
+  $('fileEta').textContent=''
+  $('batchEta').textContent=''
+  return
+ }
+ const left=p.estimate.update(now,received,p.size,p.count-p.slot-1)
+ $('fileEta').textContent=left.file
+ $('batchEta').textContent=cancel?left.file:left.batch
+}
+
 let serial=0
 function progressBar(key,fraction){
  const pct=Math.floor(fraction*100)
@@ -678,6 +759,7 @@ function progressBar(key,fraction){
 function drawImport(p){
  const received=p.size?Math.min(p.received,p.size):0
  const part=p.saved?1:p.size?Math.min(received/p.size,.9999):0
+ showEstimates(p,received)
  progressBar('file',part)
  progressBar('batch',(p.slot+part)/p.count)
  $('batchCount').textContent=(p.slot+Number(p.saved))+' of '+p.count+' saved'
@@ -695,7 +777,7 @@ async function importOne(i,p){
  async function sample(){
   try{
    const status=await api('importProgress',i,{token})
-   if(running&&status){Object.assign(p,status);drawImport(p)}
+   if(running){if(status)Object.assign(p,status);drawImport(p)}
   }catch{/* The import request reports any file or connection error. */}
   finally{if(running)timer=setTimeout(sample,120)}
  }
@@ -712,11 +794,12 @@ function dismissImport(){
 $('dismissImport').onclick=dismissImport
 $('cancel').onclick=()=>{
  cancel=true;$('cancel').disabled=true
+ $('batchEta').textContent=$('fileEta').textContent
  $('importTitle').textContent='Stopping after this photo…'
 }
 on('save',async()=>{
  if(busy||!selected.size||gallery?.offline)return
- const ids=[...selected],count=ids.length
+ const ids=[...selected],count=ids.length,estimate=new ImportEstimate()
  let done=0,failed=false
  busy=true;cancel=false;pageInfo()
  $('progress').textContent='';$('transferError').textContent=''
@@ -730,7 +813,8 @@ on('save',async()=>{
    if(cancel)break
    $('importTitle').textContent='Importing photo '+(done+1)+' of '+count
    $('cancel').hidden=done+1===count
-   const p={count,slot:done,name:gallery.cache.get(i)?.x.name||'',size:0,received:0,saved:false}
+   estimate.begin(performance.now())
+   const p={estimate,count,slot:done,name:gallery.cache.get(i)?.x.name||'',size:0,received:0,saved:false}
    drawImport(p)
    await importOne(i,p)
    selected.delete(i);done++
@@ -741,6 +825,7 @@ on('save',async()=>{
   if($('fileBytes').textContent.endsWith('…'))$('fileBytes').textContent='Not saved'
   $('transferError').textContent=e.message
  }finally{
+  $('batchEta').textContent=$('fileEta').textContent=''
   try{await api('batchEnd',0,{count,done,stopped:cancel&&!failed})}catch{}
   const complete=done===count
   $('importPanel').dataset.result=complete?'done':'stopped'

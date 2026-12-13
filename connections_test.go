@@ -16,12 +16,12 @@ func preferencesInTemp(t *testing.T) {
 }
 func TestConnectionPreferences(t *testing.T) {
 	preferencesInTemp(t)
-	if preferences() != (connectionSettings{true, true, true}) {
+	if preferences() != (connectionSettings{true, true}) {
 		t.Fatal("defaults")
 	}
-	for i := 0; i < 8; i++ {
-		want := connectionSettings{i&1 != 0, i&2 != 0, i&4 != 0}
-		for id, v := range map[string]bool{"single": want.Single, "autoGallery": want.Gallery, "restore": want.Restore} {
+	for i := 0; i < 4; i++ {
+		want := connectionSettings{i&1 != 0, i&2 != 0}
+		for id, v := range map[string]bool{"autoGallery": want.Gallery, "restore": want.Restore} {
 			if e := setOption(id, v); e != nil {
 				t.Fatal(e)
 			}
@@ -88,5 +88,19 @@ func TestRememberOnlyActualSwitch(t *testing.T) {
 	}
 	if finishWiFi() != "" || calls != 1 {
 		t.Fatal("disabled")
+	}
+}
+
+func TestOlderConnectionFile(t *testing.T) {
+	preferencesInTemp(t)
+	if err := writePreference(settingsFile(), `{"Single":false,"Gallery":false,"Restore":true}`); err != nil {
+		t.Fatal(err)
+	}
+	loadConnections()
+	if preferences() != (connectionSettings{false, true}) || strings.Contains(page, `id="single"`) {
+		t.Fatal("old setting migration")
+	}
+	if setOption("single", true) == nil {
+		t.Fatal("obsolete preference")
 	}
 }

@@ -11,12 +11,12 @@ import (
 	"time"
 )
 
-type connectionSettings struct{ Single, Gallery, Restore bool }
+type connectionSettings struct{ Gallery, Restore bool }
 
 var options = struct {
 	sync.Mutex
 	connectionSettings
-}{connectionSettings: connectionSettings{true, true, true}}
+}{connectionSettings: connectionSettings{true, true}}
 
 func preferences() connectionSettings {
 	options.Lock()
@@ -27,7 +27,7 @@ func settingsFile() string { return filepath.Join(filepath.Dir(preference), "con
 func loadConnections() {
 	options.Lock()
 	defer options.Unlock()
-	v := connectionSettings{true, true, true}
+	v := connectionSettings{true, true}
 	if data, e := os.ReadFile(settingsFile()); e == nil {
 		candidate := v
 		if json.Unmarshal(data, &candidate) == nil {
@@ -41,8 +41,6 @@ func setOption(name string, on bool) error {
 	defer options.Unlock()
 	v := options.connectionSettings
 	switch name {
-	case "single":
-		v.Single = on
 	case "autoGallery":
 		v.Gallery = on
 	case "restore":
@@ -62,7 +60,7 @@ func setOption(name string, on bool) error {
 }
 func settingsHTML(body string) string {
 	v := preferences()
-	for id, on := range map[string]bool{"single": v.Single, "autoGallery": v.Gallery, "restore": v.Restore} {
+	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore} {
 		if !on {
 			needle := "id=\"" + id + "\""
 			body = strings.Replace(body, needle+" checked", needle, 1)
