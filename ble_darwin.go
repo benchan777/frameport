@@ -144,6 +144,8 @@ func command(self ID, _ SEL, arg ID) {
 		return
 	}
 	switch action {
+	case "appearance":
+		applyAppAppearance()
 	case "choose", "compare":
 		panel := msg(cls("NSOpenPanel"), "openPanel")
 		msg(panel, "setCanChooseDirectories:", action == "choose")
@@ -599,9 +601,10 @@ func writeDone(k string) {
 }
 func makeDelegate() ID {
 	table := map[string]any{
-		"applicationShouldTerminateAfterLastWindowClosed:": func(ID, SEL, ID) bool { return true },
-		"radioAction:":                  command,
-		"centralManagerDidUpdateState:": changed,
+		"applicationShouldTerminateAfterLastWindowClosed:":              func(ID, SEL, ID) bool { return true },
+		"openFrameportSettings:":                                        showSettings,
+		"radioAction:":                                                  command,
+		"centralManagerDidUpdateState:":                                 changed,
 		"centralManager:didDiscoverPeripheral:advertisementData:RSSI:":  discovered,
 		"centralManager:didConnectPeripheral:":                          connected,
 		"centralManager:didFailToConnectPeripheral:error:":              lost,

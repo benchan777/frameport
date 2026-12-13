@@ -94,7 +94,10 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 	c.note(k, fmt.Sprintf("%d B", len(b)))
 }
 func (c *camera) summary() map[string]any {
-	lines := []string{fmt.Sprintf("Frameport 0.12 · %s · check %d", c.name, c.checks), fmt.Sprintf("Wi-Fi launch %d · %d gallery items", c.launch, len(c.ids))}
+	lines := []string{fmt.Sprintf("Frameport 0.13 · %s · check %d", c.name, c.checks), fmt.Sprintf("Wi-Fi launch %d · %d gallery items", c.launch, len(c.ids))}
+	if c.savedCount+c.failedCount > 0 {
+		lines = append(lines, fmt.Sprintf("Imports · %d saved · %d B · %d failed", c.savedCount, c.savedBytes, c.failedCount))
+	}
 	for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd400, 0xd401, 0xd52f, 0xd220, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x9803, 0x1008, 0x1007} {
 		if s, ok := c.details[k]; ok {
 			lines = append(lines, fmt.Sprintf("%04X  %s", k, s))

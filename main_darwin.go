@@ -24,6 +24,14 @@ func init() { runtime.LockOSThread() }
 
 type rect struct{ X, Y, W, H float64 }
 
+var webView ID
+
+func showSettings(_ ID, _ SEL, _ ID) {
+	if webView != 0 {
+		msg(webView, "evaluateJavaScript:completionHandler:", str("window.openSettings && window.openSettings()"), ID(0))
+	}
+}
+
 func main() {
 	for _, s := range []string{"Cocoa", "WebKit", "CoreBluetooth"} {
 		if _, e := purego.Dlopen("/System/Library/Frameworks/"+s+".framework/"+s, purego.RTLD_GLOBAL|purego.RTLD_LAZY); e != nil {
@@ -45,15 +53,31 @@ func main() {
 	menu := msg(cls("NSMenu"), "new")
 	item := msg(menu, "addItemWithTitle:action:keyEquivalent:", str("Frameport"), SEL(0), str(""))
 	sub := msg(cls("NSMenu"), "new")
+	settings := msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Settings…"), sel("openFrameportSettings:"), str(","))
+	msg(settings, "setTarget:", delegate)
+	msg(sub, "addItem:", msg(cls("NSMenuItem"), "separatorItem"))
 	msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Quit Frameport"), sel("terminate:"), str("q"))
 	msg(item, "setSubmenu:", sub)
 	msg(app, "setMainMenu:", menu)
+	address := serve()
+	applyAppAppearance = func() {
+		name := "NSAppearanceNameAqua"
+		if darkMode.Load() {
+			name = "NSAppearanceNameDarkAqua"
+		}
+		appearance := msg(cls("NSAppearance"), "appearanceNamed:", str(name))
+		if appearance != 0 {
+			msg(app, "setAppearance:", appearance)
+		}
+	}
+	applyAppAppearance()
 	bounds := rect{0, 0, 1024, 716}
 	win := msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", bounds, 15, 2, false)
 	msg(win, "setTitle:", str("Frameport"))
 	view := msg(msg(cls("WKWebView"), "alloc"), "initWithFrame:configuration:", bounds, msg(cls("WKWebViewConfiguration"), "new"))
+	webView = view
 	msg(win, "setContentView:", view)
-	url := msg(cls("NSURL"), "URLWithString:", str(serve()))
+	url := msg(cls("NSURL"), "URLWithString:", str(address))
 	msg(view, "loadRequest:", msg(cls("NSURLRequest"), "requestWithURL:", url))
 	msg(win, "center")
 	msg(win, "makeKeyAndOrderFront:", ID(0))

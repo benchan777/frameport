@@ -1,10 +1,77 @@
-<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Frameport</title>
+<!DOCTYPE html><html lang="en" data-theme="light"><meta charset="utf-8"><title>Frameport</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#172d28;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:17px 4%;border-bottom:1px solid #d7dcd6}header strong{font-size:21px;letter-spacing:-.8px}header i{display:inline-block;width:21px;height:21px;border:5px solid #166650;vertical-align:-3px;margin-right:9px;border-radius:7px;transform:rotate(-12deg)}button,input{font:inherit;color:inherit;padding:9px 15px;border:1px solid #ccd4ce;border-radius:9px;background:#fff}button{cursor:pointer;font-weight:550}button:hover{background:#e1eee7}button:disabled{opacity:.45;cursor:default}button.primary{color:white;background:#14694f;border-color:#14694f}button.primary:hover{background:#11503f}button.link{background:none;border:none;color:#14694f;padding:6px}main{margin:30px auto;max-width:1120px;width:92%}#intro{display:grid;grid-template-columns:37% 1fr;background:white;border:1px solid #dbe1d9;border-radius:19px;overflow:hidden}.art{background:linear-gradient(140deg,#1b453d,#0c2825);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between}.art svg{width:100%;margin:25px auto}.small{font:600 11px ui-monospace,monospace;letter-spacing:1.6px;color:#ace3c8}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:15px 0}h2{font-size:18px;letter-spacing:-.4px;margin:0}p{margin:7px 0 16px;color:#596762}.art p{color:#c2d6cd;margin:0}.steps{padding:32px 36px}.num{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#e5f3eb;color:#126248;font-size:14px;margin-right:8px}hr{border:0;border-top:1px solid #e1e5df;margin:22px 0}input{width:145px}#note,#wifi{font-size:13px;margin-top:10px;overflow-wrap:anywhere}#wifi{background:#edf5ef;padding:12px;border-radius:9px}#wifi input{width:100%;margin-top:4px}#usbrow{margin:17px 0;justify-content:space-between}#usbrow p{margin:0;font-size:13px}#msg{color:#934124;white-space:pre-wrap}footer{border:0;border-top:1px solid #d7dcd6;color:#556861;font-size:13px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:20px 0}.tile{padding:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:12px ui-monospace,monospace}.tile img,.tile span{display:block;width:100%;height:126px;line-height:126px;object-fit:contain;background:#e9ece8;margin-bottom:7px;border-radius:5px}.tile[aria-pressed=true]{background:#d7efe1;box-shadow:0 0 0 2px #126248}.spread{justify-content:space-between}#progress{font-size:13px;color:#156349}[hidden]{display:none!important}@media(max-width:730px){#intro{grid-template-columns:1fr}.art svg,.art p{display:none}.art,.steps{padding:20px}}
 #scanbar{padding:12px 0;color:#48655d}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#53635f;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#e8eee8;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #c3d8cb;border-top-color:#126248;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(min-width:800px) and (max-height:810px){main{margin:20px auto}header,footer{padding:13px 4%}.art{padding:28px 32px}.art svg{margin:10px auto}.steps{padding:28px 34px}}#progress:empty,#msg:empty{display:none}#compareDiag[open]{padding-bottom:5px}.raw{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin:10px 0 3px;color:#845215}.raw:before{display:inline-block;content:"";background:currentColor;width:7px;height:7px;border-radius:100%;flex:none}.raw[data-ok=true]{color:#14694f}.raw[hidden]{display:none}#rawGallery{margin:0}.tile img{background:#e8ece8}.tile span{line-height:1.5;display:grid;place-items:center;white-space:normal;padding:8px}.tile:focus-visible{outline:3px solid #14694f;outline-offset:3px}
 .tile[data-pending]{min-height:163px;background:#edf0eb;border-color:#e3e8e3;color:#53645d;opacity:1}.tile[data-pending]::before{display:block;content:"";background:#e5eae5;border-radius:5px;height:126px;margin-bottom:7px}
+:root{color-scheme:light;--panel:#fff;--soft:#eaf1eb;--line:#d7e1da;--muted:#526760;--green:#116b50;--accent:#178362;--track:#e2ebe5;--alert:#9b4029;--shadow:#11271b0a}
+:root[data-theme=dark]{color-scheme:dark;--panel:#212825;--soft:#263d34;--line:#3b4943;--muted:#b1c5bb;--green:#90e1bd;--accent:#6ed6ad;--track:#3a4942;--alert:#ffa88c;--shadow:#0003}
+[data-theme=dark] body{background:#151a18;color:#eff5f1}
+[data-theme=dark] header,[data-theme=dark] footer,[data-theme=dark] hr,[data-theme=dark] #intro{border-color:var(--line)}
+[data-theme=dark] header i{border-color:var(--green)}
+[data-theme=dark] button,[data-theme=dark] #intro{background:var(--panel);border-color:var(--line)}
+[data-theme=dark] input{background:#151b18;border-color:#506358}
+[data-theme=dark] button:hover{background:#34473e}
+[data-theme=dark] button.primary{background:var(--green);border-color:transparent;color:#0d3325}
+[data-theme=dark] button.primary:hover{background:#b5f0d5}
+[data-theme=dark] .link{background:none;color:var(--green);border-color:transparent}
+[data-theme=dark] p,[data-theme=dark] details,[data-theme=dark] footer,[data-theme=dark] #scanbar{color:var(--muted)}
+[data-theme=dark] .art{background:linear-gradient(140deg,#153c35,#091f1d)}
+[data-theme=dark] .art p{color:#c2d6cd}
+[data-theme=dark] .num,[data-theme=dark] #wifi,[data-theme=dark] #empty{background:var(--soft)}
+[data-theme=dark] .raw{color:#f9c483}
+[data-theme=dark] .num,[data-theme=dark] #progress,[data-theme=dark] .raw[data-ok=true]{color:var(--green)}
+[data-theme=dark] #msg,#settingsError{color:var(--alert)}
+[data-theme=dark] .tile img,[data-theme=dark] .tile span,[data-theme=dark] .tile[data-pending]::before{background:#141a17}
+[data-theme=dark] .tile[data-pending]{color:var(--muted)}
+[data-theme=dark] .tile[aria-pressed=true]{background:var(--soft);border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+[data-theme=dark] .spinner{border-color:var(--track);border-top-color:var(--green)}
+button:focus-visible,summary:focus-visible,input:focus-visible,.tile:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#settings,#themeOptions button,#closeSettings{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#settings{padding:8px 12px}
+#settings svg,#themeOptions svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+dialog{background:var(--panel);color:inherit;padding:22px 24px 26px;border:1px solid var(--line);border-radius:18px;width:min(380px,92vw);box-shadow:0 18px 70px #0003}
+dialog::backdrop{background:#041c165e}
+#closeSettings{font-size:22px;line-height:1;padding:0;width:30px;height:30px;border:0;background:transparent;color:var(--muted)}
+#closeSettings:hover{background:var(--soft)}
+#themeOptions{display:flex;gap:5px;padding:4px;border-radius:12px;background:var(--track)}
+#themeOptions button{flex:1;border:1px solid transparent;background:transparent;color:var(--muted);padding:11px}
+#themeOptions button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 4px #0002;color:var(--green);border-color:var(--line)}
+#appearanceLabel{font-weight:600;margin:18px 0 9px}
+#settingsError:empty{display:none}
+#advanced{margin:0}
+#advanced[open]{flex-basis:100%}
+#advanced label{display:inline-block;margin-top:10px}
+#advanced input{margin-left:8px}
+#importPanel{position:sticky;top:8px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px 21px 19px;box-shadow:0 3px 14px var(--shadow);margin:16px 0 20px;font-variant-numeric:tabular-nums}
+#importPanel button{padding:6px 11px;font-size:13px}
+#importTitle{font-weight:650;font-size:16px;letter-spacing:-.25px}
+#meters{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:12px}
+.meter{min-width:0}
+.meterLine{display:flex;align-items:baseline;gap:9px;font-size:13px}
+.meterLine label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;flex:1}
+.meterLine span{color:var(--muted);white-space:nowrap}
+.meterLine b{color:var(--green);min-width:38px;text-align:right}
+progress{appearance:none;-webkit-appearance:none;border:0;display:block;width:100%;height:8px;margin:8px 0 0;border-radius:6px;background:var(--track);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--track);border-radius:6px}
+progress::-webkit-progress-value{background:var(--accent);border-radius:6px;transition:width .12s linear}
+progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
+#fileBar::-webkit-progress-value{transition:none}
+#transferError{color:var(--alert);margin-top:10px;overflow-wrap:anywhere}
+#transferError:empty{display:none}
+#importPanel[data-result=done] #importTitle{color:var(--green)}
+@media(max-width:835px){#meters{grid-template-columns:1fr;gap:12px}}
+@media(max-width:520px){#importPanel{padding:12px}.meterLine{font-size:12px;gap:5px}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.12</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.13</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<dialog id="preferences" aria-labelledby="settingsTitle">
+<div class="row spread"><h2 id="settingsTitle">Settings</h2><button aria-label="Close settings" id="closeSettings">×</button></div>
+<div id="appearanceLabel">Appearance</div>
+<div id="themeOptions" role="group" aria-labelledby="appearanceLabel">
+<button id="light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>Light</button>
+<button id="dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.5A9 9 0 0 1 9.5 3.2a9 9 0 1 0 11.3 11.3Z"/></svg>Dark</button>
+</div><p role="alert" id="settingsError"></p>
+</dialog>
+
 <main><section id="setup"><div id="intro"><div class="art"><div><div class="small">FUJIFILM &nbsp; / &nbsp; X-E5</div><h1>Import your<br>photos</h1></div>
 <svg viewBox="69 140 342 215" role="img" aria-label="Silver Fujifilm X-E5 with Fujinon 23 mm lens" style="filter:drop-shadow(0 12px 10px #031b1888)">
 <defs><clipPath id="body"><path fill-rule="evenodd" clip-rule="evenodd" d="M94 175H99V169H133V166H139V164H211V174H214L217 164H389V186H397Q402 193 397 200H388V268H390V277H388V334L384 336H97L94 334V200H85Q80 194 85 186H94Z M84 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M390 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></clipPath></defs>
@@ -16,13 +83,24 @@
 <div id="note" role="status"></div><div id="rawSetup" class="raw" role="status" hidden></div><button id="startwifi" hidden class="primary" style="margin-top:10px">Start camera Wi-Fi</button> <button id="alternate" hidden>Alternate Wi-Fi start</button><div id="wifi" hidden><b id="network"></b><div id="launchStatus" style="font-size:12px;margin:3px 0 6px"></div><input id="password" aria-label="Camera Wi-Fi password" readonly type="password"><button class="link" id="reveal">Show password</button></div><hr>
 <h2><span class="num">2</span>Join camera Wi-Fi</h2>
 <p>Use the Mac Wi-Fi menu to join the camera network. Stay connected even if macOS reports no internet. Approve access on the camera if asked.</p>
-<div class="row"><input aria-label="Camera IP address" id="ip" value="192.168.0.1"><button class="primary" id="connect">Open gallery</button></div></div></div>
+<div class="row"><button class="primary" id="connect">Open gallery</button>
+<details id="advanced"><summary>Advanced</summary><label for="ip">Camera IP address <input id="ip" value="192.168.0.1" spellcheck="false" placeholder="192.168.0.1"></label></details></div></div></div>
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
-<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button><button hidden id="cancel">Stop after photo</button></div></div>
+<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
+<section hidden id="importPanel" aria-label="Import progress">
+<div class="row spread"><span id="importTitle" role="status"></span><button id="cancel">Stop after photo</button><button hidden id="dismissImport">Dismiss</button></div>
+<div id="meters">
+<div class="meter"><div class="meterLine"><label for="batchBar">Overall</label><span id="batchCount"></span><b id="batchPct"></b></div>
+<progress max="1" value="0" id="batchBar"></progress></div>
+<div class="meter"><div class="meterLine"><label id="fileName" for="fileBar">Current photo</label><span id="fileBytes"></span><b id="filePct"></b></div>
+<progress max="1" value="0" id="fileBar"></progress></div>
+</div>
+<div id="transferError" role="alert"></div>
+</section>
 <div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
 <div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
 <div id="grid"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
-<details id="compareDiag" style="margin-top:14px;color:#526760;font-size:13px"><summary style="cursor:pointer">XApp diagnostics</summary>
+<details id="compareDiag" style="margin-top:14px;font-size:13px"><summary style="cursor:pointer">XApp diagnostics</summary>
 <p>Optional · Open an existing XApp log or classic .pcap file to summarize requests locally. For this connection, use Gallery diagnostics.</p>
 <button id="compare">Open XApp log…</button> <button id="copyCompare" hidden>Copy summary</button> <span role="status" id="checkCompare"></span><pre style="max-height:240px;overflow:auto" id="comparison"></pre></details>
 <p role="status" id="progress"></p><p role="alert" id="msg"></p></main>
@@ -32,9 +110,9 @@ const $=id=>document.getElementById(id)
 let version=0,total=0,page=0,poll,selected=new Set(),busy=false,cancel=false
 let gallery=null,heartbeat
 const size=24
-async function api(action,index=0){
+async function api(action,index=0,extra={}){
  const g=gallery
- const response=await fetch(location.pathname,{method:'POST',headers:{'X-Frameport':'1'},body:JSON.stringify({action,index,version,ip:$('ip').value.trim()})})
+ const response=await fetch(location.pathname,{method:'POST',headers:{'X-Frameport':'1'},body:JSON.stringify({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})})
  const x=await response.json()
  if(g&&g===gallery){
   if(['preview','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
@@ -123,7 +201,7 @@ function showTile(tile,i,x){
  const pic=x.image?document.createElement('img'):noPreview()
  if(x.image){pic.alt='';pic.onerror=()=>pic.replaceWith(noPreview());pic.src='data:image/jpeg;base64,'+x.image}
  tile.replaceChildren(pic,x.name);tile.dataset.ok=x.photo?'yes':'no'
- tile.onclick=()=>{if(selected.has(i))selected.delete(i);else selected.add(i);refresh()}
+ tile.onclick=()=>{dismissImport();if(selected.has(i))selected.delete(i);else selected.add(i);refresh()}
 }
 function load(){
  $('grid').replaceChildren();pageInfo();paint()
@@ -255,15 +333,120 @@ on('connect',async()=>{
  try{enter(await api('connect'))}
  finally{$('connect').disabled=false;$('progress').textContent=''}
 })
-on('leave',async()=>{endScan();clearInterval(heartbeat);gallery=null;$('state').textContent='Disconnecting…';$('leave').disabled=true;try{await api('disconnect')}finally{$('leave').disabled=false};await stop();$('gallery').hidden=$('leave').hidden=true;$('setup').hidden=false;$('state').textContent='Gallery offline';$('progress').textContent='';$('grid').replaceChildren()})
+on('leave',async()=>{dismissImport();endScan();clearInterval(heartbeat);gallery=null;$('state').textContent='Disconnecting…';$('leave').disabled=true;try{await api('disconnect')}finally{$('leave').disabled=false};await stop();$('gallery').hidden=$('leave').hidden=true;$('setup').hidden=false;$('state').textContent='Gallery offline';$('progress').textContent='';$('grid').replaceChildren()})
 on('prev',()=>{page--;return load()});on('next',()=>{page++;return load()})
-on('select',()=>{for(const t of $('grid').children)if(!t.disabled)selected.add(+t.dataset.i);refresh()})
-on('clear',()=>{selected.clear();refresh()})
-on('cancel',()=>{cancel=true})
+on('select',()=>{dismissImport();for(const t of $('grid').children)if(!t.disabled)selected.add(+t.dataset.i);refresh()})
+on('clear',()=>{dismissImport();selected.clear();refresh()})
+function applyTheme(value){
+ document.documentElement.dataset.theme=value
+ for(const id of ['light','dark'])$(id).setAttribute('aria-pressed',String(id===value))
+}
+applyTheme(document.documentElement.dataset.theme)
+window.openSettings=()=>{
+ const d=$('preferences')
+ if(!d.open){$('settingsError').textContent='';d.showModal()}
+ $(document.documentElement.dataset.theme).focus()
+}
+$('settings').onclick=window.openSettings
+$('closeSettings').onclick=()=>$('preferences').close()
+$('preferences').onclick=e=>{
+ if(e.target!==$('preferences'))return
+ const r=e.target.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()
+}
+document.addEventListener('keydown',e=>{
+ if(e.metaKey&&e.key===','){e.preventDefault();window.openSettings()}
+})
+for(const theme of ['light','dark'])$(theme).onclick=async()=>{
+ const prev=document.documentElement.dataset.theme
+ if(theme===prev)return
+ $('settingsError').textContent=''
+ $('light').disabled=$('dark').disabled=true
+ applyTheme(theme)
+ try{await api('appearance',0,{theme})}
+ catch(e){applyTheme(prev);$('settingsError').textContent='Could not save appearance. '+e.message}
+ finally{$('light').disabled=$('dark').disabled=false}
+}
+let serial=0
+function progressBar(key,fraction){
+ const pct=Math.floor(fraction*100)
+ $(key+'Bar').value=fraction
+ $(key+'Pct').textContent=pct+'%'
+ $(key+'Bar').setAttribute('aria-valuetext',pct+'%')
+}
+function drawImport(p){
+ const received=p.size?Math.min(p.received,p.size):0
+ const part=p.saved?1:p.size?Math.min(received/p.size,.9999):0
+ progressBar('file',part)
+ progressBar('batch',(p.slot+part)/p.count)
+ $('batchCount').textContent=(p.slot+Number(p.saved))+' of '+p.count+' saved'
+ $('fileName').textContent=p.name||'Photo '+(p.slot+1)
+ $('fileName').title=p.name||''
+ const unit=p.size>=1000000?1000000:1000
+ const format=n=>(n/unit).toFixed(1)
+ $('fileBytes').textContent=!p.size?'Preparing…':received===p.size&&!p.saved?'Saving…':
+  format(received)+' / '+format(p.size)+(unit===1000000?' MB':' KB')
+}
+async function importOne(i,p){
+ const token=++serial
+ let running=true,timer
+ // Poll a local byte counter. Never queue polls behind the camera lock.
+ async function sample(){
+  try{
+   const status=await api('importProgress',i,{token})
+   if(running&&status){Object.assign(p,status);drawImport(p)}
+  }catch{/* The import request reports any file or connection error. */}
+  finally{if(running)timer=setTimeout(sample,120)}
+ }
+ timer=setTimeout(sample,75)
+ try{
+  const result=await api('import',i,{token})
+  Object.assign(p,{name:result.name,size:result.size,received:result.size,saved:true})
+  drawImport(p)
+ }finally{running=false;clearTimeout(timer)}
+}
+function dismissImport(){
+ if(!busy){$('importPanel').hidden=true;$('scanbar').hidden=false}
+}
+$('dismissImport').onclick=dismissImport
+$('cancel').onclick=()=>{
+ cancel=true;$('cancel').disabled=true
+ $('importTitle').textContent='Stopping after this photo…'
+}
 on('save',async()=>{
- busy=true;cancel=false;pageInfo();$('cancel').hidden=false
- const ids=[...selected];let done=0
- try{for(const i of ids){if(cancel)break;$('progress').textContent='Importing '+(done+1)+' of '+ids.length+'…';await api('import',i);selected.delete(i);done++}}
- finally{if($('diag').open)logs().catch(fail);busy=false;$('cancel').hidden=true;pageInfo();paint();$('progress').textContent='Saved '+done+' of '+ids.length+' to '+$('dest').textContent}
+ if(busy||!selected.size||gallery?.offline)return
+ const ids=[...selected],count=ids.length
+ let done=0,failed=false
+ busy=true;cancel=false;pageInfo()
+ $('progress').textContent='';$('transferError').textContent=''
+ $('scanbar').hidden=true
+ $('importPanel').dataset.result='running'
+ $('importPanel').hidden=false
+ $('dismissImport').hidden=true
+ $('cancel').disabled=false
+ try{
+  for(const i of ids){
+   if(cancel)break
+   $('importTitle').textContent='Importing photo '+(done+1)+' of '+count
+   $('cancel').hidden=done+1===count
+   const p={count,slot:done,name:gallery.cache.get(i)?.x.name||'',size:0,received:0,saved:false}
+   drawImport(p)
+   await importOne(i,p)
+   selected.delete(i);done++
+   if(gallery?.offline&&done<count)throw Error('Camera disconnected. Reconnect to finish importing.')
+  }
+ }catch(e){
+  failed=true
+  if($('fileBytes').textContent.endsWith('…'))$('fileBytes').textContent='Not saved'
+  $('transferError').textContent=e.message
+ }finally{
+  try{await api('batchEnd',0,{count,done,stopped:cancel&&!failed})}catch{}
+  const complete=done===count
+  $('importPanel').dataset.result=complete?'done':'stopped'
+  $('importTitle').textContent=(complete?'':failed?'Import failed · ':'Stopped · ')+'Saved '+done+' of '+count
+  $('cancel').hidden=true;$('dismissImport').hidden=false
+  if($('diag').open)logs().catch(fail)
+  busy=false;pageInfo();paint()
+ }
 })
 </script></html>

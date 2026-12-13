@@ -108,8 +108,10 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 }
 
 type request struct {
-	Action, IP     string
-	Index, Version int
+	Action, IP, Theme     string
+	Index, Version, Token int
+	Count, Done           int
+	Stopped               bool
 }
 
 func disconnect() {
@@ -121,6 +123,10 @@ func disconnect() {
 }
 func action(q request) (any, error) {
 	switch q.Action {
+	case "importProgress":
+		return progressSnapshot(q), nil
+	case "appearance":
+		return true, changeAppearance(q.Theme)
 	case "radio":
 		radioLock.Lock()
 		defer radioLock.Unlock()
@@ -202,6 +208,19 @@ func action(q request) (any, error) {
 		cam = c
 		version++
 		return c.summary(), nil
+	case "batchEnd":
+		if cam != nil && version == q.Version && q.Done >= 0 && q.Done <= q.Count {
+			state := "complete"
+			if q.Done < q.Count {
+				if q.Stopped {
+					state = "stopped after photo"
+				} else {
+					state = "interrupted"
+				}
+			}
+			cam.traceLine(fmt.Sprintf("Import batch · %s · %d of %d saved", state, q.Done, q.Count))
+		}
+		return true, nil
 	case "keepAlive":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
@@ -264,10 +283,30 @@ func action(q request) (any, error) {
 		}
 		return map[string]any{"name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
+		start := time.Now()
+		state := "transfer mode"
+		var meter *importMeter
+		cam.traceLine(fmt.Sprintf("Import started · object %08X", id))
+		defer func() {
+			var bytes, size uint32
+			if meter != nil {
+				bytes = meter.received.Load()
+				size = meter.total
+			}
+			if state == "saved" {
+				cam.savedCount++
+				cam.savedBytes += uint64(size)
+			} else {
+				cam.failedCount++
+				state = "failed during " + state
+			}
+			cam.traceLine(fmt.Sprintf("Import %s · received %d of %d B · %d ms", state, bytes, size, time.Since(start).Milliseconds()))
+		}()
 		if e := cam.set(0xd226, 2); e != nil {
 			return nil, e
 		}
 		defer func() { _ = cam.set(0xd226, 0) }()
+		state = "original metadata"
 		name, size, restore, e := cam.originalInfo(id)
 		if restore {
 			defer func() { _ = cam.set(0xd227, 0) }()
@@ -275,7 +314,24 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		return save(folder, name, size, func(w io.Writer) error { return cam.download(w, id, size) })
+		state = "opening destination"
+		meter = &importMeter{version: version, index: q.Index, token: q.Token, name: name, total: size}
+		cam.meter = meter
+		activeImport.Store(meter)
+		defer func() { activeImport.Store(nil); cam.meter = nil }()
+		saved, err := save(folder, name, size, func(w io.Writer) error {
+			state = "download"
+			e := cam.download(w, id, size)
+			if e == nil {
+				state = "file verification or save"
+			}
+			return e
+		})
+		if err != nil {
+			return nil, err
+		}
+		state = "saved"
+		return map[string]any{"name": saved, "size": size}, nil
 	}
 	return nil, errors.New("unknown request")
 }
@@ -285,6 +341,7 @@ func serve() string {
 		panic(e)
 	}
 	initFolder(home)
+	loadAppearance()
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		panic(e)
@@ -300,7 +357,11 @@ func serve() string {
 		}
 		if r.Method == "GET" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			io.WriteString(w, page)
+			body := page
+			if darkMode.Load() {
+				body = strings.Replace(page, `data-theme="light"`, `data-theme="dark"`, 1)
+			}
+			io.WriteString(w, body)
 			return
 		}
 		var q request

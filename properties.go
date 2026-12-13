@@ -91,6 +91,7 @@ func (c *camera) originalInfo(id uint32) (string, uint32, bool, error) {
 	}
 	restore := false
 	if size == 0 {
+		c.traceLine("Import size · using original file metadata")
 		if e = c.set(0xd227, 1); e == nil {
 			restore = true
 		} else if !unavailable(e) {

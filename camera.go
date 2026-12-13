@@ -23,6 +23,7 @@ type camera struct {
 	tx     uint32
 	name   string
 	ids    []uint32
+	meter  *importMeter
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -39,20 +40,10 @@ func wide(b []byte) string {
 	}
 	return string(utf16.Decode(s))
 }
-func frame(r io.Reader) ([]byte, error) {
-	var h [4]byte
-	if _, e := io.ReadFull(r, h[:]); e != nil {
-		return nil, e
-	}
-	n := u32(h[:])
-	if n < 12 || n > 16<<20 {
-		return nil, errors.New("invalid frame length")
-	}
-	b := make([]byte, n)
-	copy(b, h[:])
-	_, e := io.ReadFull(r, b[4:])
-	return b, e
-}
+
+var errFrameLength = errors.New("invalid frame length")
+
+func frame(r io.Reader) ([]byte, error) { return readPacket(r, nil, 0, 0, 0) }
 func packet(kind, code uint16, tx uint32, b []byte) []byte {
 	return append(words(uint32(len(b)+12), uint32(code)<<16|uint32(kind), tx), b...)
 }
@@ -108,7 +99,13 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		}
 	}
 	for {
-		b, e := frame(c)
+		var b []byte
+		var e error
+		if c.meter != nil && code == 0x101b && len(args) == 3 {
+			b, e = readPacket(c, c.meter, c.tx, args[1], args[2])
+		} else {
+			b, e = frame(c)
+		}
 		if e != nil {
 			return nil, e
 		}

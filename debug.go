@@ -8,8 +8,10 @@ import (
 )
 
 type timeline struct {
-	start         time.Time
-	first, latest []string
+	start                   time.Time
+	first, latest           []string
+	savedCount, failedCount int
+	savedBytes              uint64
 }
 
 func (c *camera) traceLine(s string) {
@@ -45,6 +47,9 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 				tag += fmt.Sprintf("=%d", u32(payload))
 			}
 		}
+	}
+	if op == 0x101b && len(args) == 3 {
+		tag += fmt.Sprintf(" offset %d · requested %d B", args[1], args[2])
 	}
 	if op == 0x9803 && len(args) == 2 {
 		tag += fmt.Sprintf(" property %04X", args[1])
