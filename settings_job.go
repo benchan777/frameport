@@ -132,6 +132,9 @@ func settingsAction(q request) (any, error) {
 			return nil, err
 		}
 	case "backupPrepare":
+		if target.Unverified != "" {
+			return nil, errors.New("cannot restore an unverified copy")
+		}
 		q.Name = target.Name
 	default:
 		return nil, errors.New("unknown backup action")
@@ -218,11 +221,20 @@ func (j *settingsJob) transfer(name string, target savedSettings) (string, error
 	}
 	w := &j.wire
 	data, err := w.receive()
-	if err != nil {
+	var issue *backupInfoError
+	if err != nil && !errors.As(err, &issue) {
 		return "", err
 	}
-	if err = saveSettings(name, fw, data); err != nil {
+	if issue != nil {
+		j.log("File details unverified · " + issue.reason)
+	}
+	if err = saveSettingsCopy(name, fw, data, issue); err != nil {
 		return "", fmt.Errorf("cannot save settings on this Mac · %w", err)
+	}
+	j.log(fmt.Sprintf("Local copy saved and SHA-256 checked · %d B", len(data)))
+	if issue != nil {
+		// An ambiguous safety copy must never unlock restore.
+		return "", fmt.Errorf("%s. Saved an unverified copy. Restore is disabled for this copy.", issue.reason)
 	}
 	if err = w.finish(); err != nil {
 		return "", fmt.Errorf("backup saved but camera completion is unconfirmed · %w", err)

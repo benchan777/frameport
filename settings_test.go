@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,6 +16,8 @@ import (
 // delivering some file notifications before the triggering operation completes.
 type fileCamera struct {
 	data, uploaded    []byte
+	separateChecksum  bool
+	header            []byte
 	offset            int
 	mode              string
 	restore, finished int
@@ -59,7 +62,7 @@ func (c *fileCamera) bind(w *settingsWire) {
 				b := make([]byte, 6)
 				le.PutUint16(b, uint16(off/120))
 				b = append(b, c.data[off:end]...)
-				if end == len(c.data) {
+				if end == len(c.data) && (!c.separateChecksum || off == end) {
 					b[0] = 255
 					b[1] = 255
 					var s int
@@ -70,7 +73,7 @@ func (c *fileCamera) bind(w *settingsWire) {
 						s++
 					}
 					b = append(b, byte(s), byte(s>>8))
-					emit(fileState, 3)
+					w.events <- fileEvent{kind: "state", key: fileState, data: []byte{3, 0, 255, 255}}
 				} else {
 					emit(fileState, 2)
 				}
@@ -100,9 +103,20 @@ func (c *fileCamera) bind(w *settingsWire) {
 			c.uploaded = append(c.uploaded, op.data[6:6+n]...)
 		case fileInfo:
 			if op.kind == "read" {
+				if c.header != nil {
+					reply(c.header)
+					return
+				}
+				if c.mode == "noInfo" {
+					w.events <- fileEvent{err: errors.New("C922 unavailable")}
+					return
+				}
 				b := make([]byte, 44)
 				copy(b, "backup.dat")
 				le.PutUint32(b[40:], uint32(len(c.data)))
+				if c.mode == "wireSize" {
+					le.PutUint32(b[40:], uint32(len(c.data)+2))
+				}
 				if c.mode == "size" {
 					b[40]++
 				}
@@ -204,7 +218,7 @@ func TestSettingsLibrary(t *testing.T) {
 func TestSettingsSafetyCopy(t *testing.T) {
 	old := preference
 	defer func() { preference = old }()
-	for _, mode := range []string{"backupConfirm", "backupCancel", "mismatch", "checksum"} {
+	for _, mode := range []string{"backupConfirm", "backupCancel", "mismatch", "checksum", "size"} {
 		preference = filepath.Join(t.TempDir(), "preference")
 		j := newJob()
 		c := fileCamera{data: []byte("current settings"), mode: mode}
@@ -245,7 +259,7 @@ func TestSettingsSafetyCopy(t *testing.T) {
 				t.Fatal(e)
 			}
 		}
-		if e := <-out; (e != nil) != (mode == "mismatch" || mode == "checksum") {
+		if e := <-out; (e != nil) != (mode == "mismatch" || mode == "checksum" || mode == "size") {
 			t.Fatal(mode, e)
 		}
 		if mode == "backupConfirm" {
@@ -392,5 +406,104 @@ func TestBackupReadiness(t *testing.T) {
 				t.Fatal("file transfer without approval")
 			}
 		})
+	}
+}
+
+func TestXE5BackupHeader(t *testing.T) {
+	old := preference
+	defer func() { preference = old }()
+	for _, tc := range []struct {
+		name       string
+		length     int
+		mode       string
+		unverified bool
+	}{
+		{"backup.dat", 2129, "", false},
+		{"BACKUP.DAT   ", 2129, "", false},
+		{"backup.dat", 2131, "", false},
+		{"backup.dat", 2130, "", true},
+		{"backup.dat", 2128, "", true},
+		{"private-camera-file", 2129, "", true},
+		{"", 2129, "", true},
+		{"backup.dat", 2129, "short", true},
+		{"backup.dat", 2129, "noInfo", true},
+		{"backup.dat", 2129, "checksum", false},
+	} {
+		t.Run(tc.name+"_"+tc.mode, func(t *testing.T) {
+			preference = filepath.Join(t.TempDir(), "preferences")
+			j := newJob()
+			data := make([]byte, 2129)
+			for i := range data {
+				data[i] = byte(i * 19)
+			}
+			info := make([]byte, 44)
+			copy(info, tc.name)
+			le.PutUint32(info[40:], uint32(tc.length))
+			if tc.mode == "short" {
+				info = info[:42]
+			}
+			if tc.mode == "noInfo" {
+				info = nil
+			}
+			c := fileCamera{data: data, mode: tc.mode, header: info, separateChecksum: true}
+			c.bind(&j.wire)
+			var log strings.Builder
+			j.wire.trace = func(s string) { log.WriteString(s + "\n") }
+			j.ready <- "01.12"
+			_, err := j.transfer("Travel", savedSettings{})
+			lib, e := listBackups()
+			if e != nil {
+				t.Fatal(e)
+			}
+			if tc.mode == "checksum" {
+				if err == nil || len(lib.Items) != 0 || c.finished != 0 {
+					t.Fatal("bad checksum saved")
+				}
+				return
+			}
+			if (err != nil) != tc.unverified || len(lib.Items) != 1 || (c.finished == 1) == tc.unverified {
+				t.Fatal(err, lib, c.finished)
+			}
+			trace := log.String()
+			if !strings.Contains(trace, "Block 17 · state 2 · sequence 17 · size 89 · total 2129 B") ||
+				!strings.Contains(trace, "Block 18 · state 2 · sequence 65535 · size 2 · total 2129 B") ||
+				!strings.Contains(trace, "File state 3 · sequence 65535") || !strings.Contains(trace, "Checksum verified") || !strings.Contains(trace, "C922") || strings.Contains(trace, "private-camera-file") {
+				t.Fatal(trace)
+			}
+			id := lib.Items[0].ID
+			b, e := loadBackup(id)
+			if e != nil || !bytes.Equal(b.Data, data) || (b.Unverified != "") != tc.unverified {
+				t.Fatal("saved copy", e)
+			}
+			if tc.unverified {
+				if !bytes.Equal(b.FileInfo, info) {
+					t.Fatal("missing header")
+				}
+				if _, e = settingsAction(request{Action: "backupRename", ID: id, Name: "Renamed"}); e != nil {
+					t.Fatal(e)
+				}
+				if _, e = settingsAction(request{Action: "backupPrepare", ID: id}); e == nil || !strings.Contains(e.Error(), "unverified") {
+					t.Fatal("unverified restore", e)
+				}
+			} else {
+				raw, _ := json.Marshal(b)
+				if bytes.Contains(raw, []byte("Unverified")) || bytes.Contains(raw, []byte("FileInfo")) {
+					t.Fatal("changed original backup format")
+				}
+			}
+		})
+	}
+}
+
+func TestSeparateChecksumTinyBlock(t *testing.T) {
+	j := newJob()
+	c := fileCamera{data: bytes.Repeat([]byte{1}, 121), separateChecksum: true}
+	c.bind(&j.wire)
+	got, err := j.wire.receive()
+	if err != nil || !bytes.Equal(got, c.data) {
+		t.Fatal(err)
+	}
+	if j.wire.checkInfo(append(append([]byte("backup.dat"), make([]byte, 30)...), words(123)...), 121, false) == nil {
+		t.Fatal("unexpected checksum allowance for combined block")
 	}
 }

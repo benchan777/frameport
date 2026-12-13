@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -215,13 +216,62 @@ func (w *settingsWire) finish() error {
 	return nil
 }
 
-// Accept only a complete camera-generated backup.dat. A short last packet
-// contains a little-endian sum of all the file bytes, modulo 65536.
+// Only return bytes alongside an error for a completed, checksummed transfer
+// whose file metadata could not be verified. Keep the header local for review.
+type backupInfoError struct {
+	reason string
+	header []byte
+}
+
+func (e *backupInfoError) Error() string { return e.reason }
+
+// XApp reads a NUL-terminated name and a little-endian size at byte 40.
+// Never use a camera-supplied name as a path or print it in diagnostics.
+func (w *settingsWire) checkInfo(info []byte, size int, separateSum bool) error {
+	if len(info) < 44 {
+		w.trace(fmt.Sprintf("C922 · header %d B · expected at least 44 B", len(info)))
+		return &backupInfoError{"Incomplete camera file header", info}
+	}
+	field, _, _ := bytes.Cut(info[:40], []byte{0})
+	end := len(field)
+	for end > 0 && (field[end-1] == ' ' || field[end-1] == 0xff) {
+		end--
+	}
+	name := string(field[:end])
+	label := "backup.dat"
+	validName := len(name) == len("backup.dat") && strings.EqualFold(name, "backup.dat")
+	switch {
+	case name == "":
+		label = "empty"
+	case !validName:
+		label = fmt.Sprintf("unexpected (%d B)", len(name))
+	case string(field) != "backup.dat":
+		label = "backup.dat (normalized)"
+	}
+	declared := int(u32(info[40:44]))
+	w.trace(fmt.Sprintf("C922 · header %d B · name %s · reported %d B · payload %d B · including checksum %d B", len(info), label, declared, size, size+2))
+	if !validName {
+		return &backupInfoError{"Unexpected camera filename", info}
+	}
+	switch {
+	case declared == size:
+		w.trace("File size matches the settings payload")
+	case separateSum && declared == size+2:
+		// Accept an exact wire count only for a distinct two-byte terminator.
+		// The checksum itself is never part of the saved settings.
+		w.trace("File size matches payload plus separate checksum")
+	default:
+		return &backupInfoError{fmt.Sprintf("Camera reported %d bytes for a %d-byte payload", declared, size), info}
+	}
+	return nil
+}
+
+// The final packet can hold just the checksum, or data followed by the checksum.
 func (w *settingsWire) receive() (data []byte, err error) {
 	if err = w.begin(false); err != nil {
 		return nil, err
 	}
-	final := false
+	final, separateSum := false, false
 	var checksum uint16
 	var seq, first int
 	for {
@@ -239,7 +289,7 @@ func (w *settingsWire) receive() (data []byte, err error) {
 		if e != nil {
 			return nil, e
 		}
-		if len(b) < 8 {
+		if len(b) < 6 {
 			return nil, errors.New("short settings block")
 		}
 		n := int(u32(b[2:]))
@@ -247,14 +297,12 @@ func (w *settingsWire) receive() (data []byte, err error) {
 		if seq == 0 && u16(b) == 1 {
 			first = 1
 		} // Accept either numbering base and enforce continuity.
-		if seq == 0 || seq%100 == 0 || final {
-			w.trace(fmt.Sprintf("Block %d · sequence %d · size %d", seq, u16(b), n))
-		}
-		if n < 2 || n > segment+2 || n > len(b)-6 || (!final && (n > segment || int(u16(b)) != seq+first)) {
+		if n < 1 || (final && n < 2) || n > segment+2 || n > len(b)-6 || (!final && (n > segment || int(u16(b)) != seq+first)) {
 			return nil, fmt.Errorf("invalid settings block %d (sequence %d, size %d)", seq, u16(b), n)
 		}
 		part := b[6 : 6+n]
 		if final {
+			separateSum = n == 2
 			checksum = u16(part[n-2:])
 			part = part[:n-2]
 		}
@@ -262,20 +310,25 @@ func (w *settingsWire) receive() (data []byte, err error) {
 			return nil, errors.New("settings exceed the backup limit")
 		}
 		data = append(data, part...)
+		// Bound the trace so the terminal status and header remain visible.
+		if seq < 24 || seq%1000 == 0 || final {
+			w.trace(fmt.Sprintf("Block %d · state %d · sequence %d · size %d · total %d B", seq, state, u16(b), n, len(data)))
+		}
 		seq++
 		w.progress(len(data), 0)
 	}
 	if len(data) == 0 || checksum != settingsSum(data) {
 		return nil, errors.New("settings checksum failed")
 	}
+	w.trace(fmt.Sprintf("Checksum verified · %d B · separate checksum %t · reading C922", len(data), separateSum))
 	info, e := w.do("read", fileInfo, nil)
 	if e != nil {
-		return nil, e
+		w.trace("C922 read failed · " + e.Error())
+		return data, &backupInfoError{"Camera file details unavailable", nil}
 	}
-	if len(info) < 44 || string(bytes.SplitN(info[:40], []byte{0}, 2)[0]) != "backup.dat" || int(u32(info[40:])) != len(data) {
-		return nil, fmt.Errorf("camera file details do not match the %d bytes received", len(data))
+	if e = w.checkInfo(info, len(data), separateSum); e != nil {
+		return data, e
 	}
-	w.trace(fmt.Sprintf("Verified checksum and length · %d bytes", len(data)))
 	return data, nil
 }
 

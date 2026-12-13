@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.23
+
+Handle case and padding variations in the X-E5 backup filename and a file size that includes a separate two-byte checksum. Preserve checksum-valid transfers with unresolved file details as unverified local copies. Block their use for restore and stop if a safety backup is unverified. Show block totals, checksum status, file header details and local verification in Transfer diagnostics.
+
 ## 0.22
 
 Register the X-E5's general Bluetooth notifications and read available camera status before requesting a settings backup. If the readiness notification is missing after ten seconds, check the Bluetooth link and read the backup state once when supported. Never repeat a restore write. Include connection stages and notification status in Transfer diagnostics.

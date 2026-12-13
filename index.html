@@ -143,7 +143,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #backupBar:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent),var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.8s infinite linear}@keyframes backupSweep{from{background-position:100% 0}to{background-position:0 0}}
 #backupLog{max-height:140px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.22</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.23</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="backups" aria-labelledby="backupTitle">
  <div class="row spread"><h2 id="backupTitle">Backup &amp; Restore</h2><button class="link" id="backupClose" aria-label="Close Backup &amp; Restore">×</button></div>
  <p id="backupHelp">Backup and restore use Bluetooth only. Turn on the X-E5, leave camera menus and disconnect any phone using the camera.</p>
@@ -323,9 +323,16 @@ function updateBackupView(){
    meta.textContent=new Date(item.Date).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+' · FW '+item.Firmware
    row.className=controls.className='row'
    info.append(title,meta)
+   if(item.Unverified){
+    const warning=document.createElement('small')
+    warning.textContent='Unverified · Restore unavailable'
+    warning.title=item.Unverified
+    info.append(warning)
+   }
    for(const action of ['Restore','Rename','Delete']){
     const b=document.createElement('button');b.textContent=action;b.setAttribute('aria-label',action+' '+item.Name)
     b.className=action==='Restore'?'':action==='Delete'?'link danger':'link'
+    if(action==='Restore' && item.Unverified)b.disabled=true
     b.onclick=()=>choose(item,action);controls.append(b)
    }
    row.append(info,controls);items.append(row)

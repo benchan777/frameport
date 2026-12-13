@@ -29,7 +29,7 @@ func settingsCommand(self ID, action string) {
 			return
 		}
 		settingsLost, awaitingBackup = false, false
-		nativeSettings.log("Frameport 0.22 · Looking for X-E5 over Bluetooth")
+		nativeSettings.log("Frameport 0.23 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)

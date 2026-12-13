@@ -20,11 +20,13 @@ type backupEntry struct {
 	ID, Name, Firmware, Model string
 	Date                      time.Time
 	Size                      int
+	Unverified                string `json:",omitempty"`
 }
 type savedSettings struct {
 	backupEntry
-	Data   []byte
-	Digest string
+	Data     []byte
+	Digest   string
+	FileInfo []byte `json:",omitempty"`
 }
 
 var backupID = regexp.MustCompile(`^[a-zA-Z0-9_-]{26}$`)
@@ -59,7 +61,7 @@ func loadBackup(id string) (savedSettings, error) {
 	}
 	defer f.Close()
 	raw, e := io.ReadAll(io.LimitReader(f, 6<<20))
-	if e != nil || json.Unmarshal(raw, &b) != nil || b.ID != id || b.Model != "X-E5" || len(b.Data) < 1 || len(b.Data) > maxSettings || b.Size != len(b.Data) || b.Digest != b.digest() {
+	if e != nil || json.Unmarshal(raw, &b) != nil || b.ID != id || b.Model != "X-E5" || len(b.Data) < 1 || len(b.Data) > maxSettings || b.Size != len(b.Data) || (len(b.FileInfo) != 0 && b.Unverified == "") || b.Digest != b.digest() {
 		return savedSettings{}, bad
 	}
 	return b, nil
@@ -101,7 +103,14 @@ func storeBackup(b savedSettings) error {
 	return nil
 }
 func saveSettings(name, firmware string, data []byte) error {
+	return saveSettingsCopy(name, firmware, data, nil)
+}
+func saveSettingsCopy(name, firmware string, data []byte, issue *backupInfoError) error {
 	b := savedSettings{backupEntry: backupEntry{ID: rand.Text(), Name: name, Model: "X-E5", Firmware: firmware, Date: time.Now().UTC(), Size: len(data)}, Data: data}
+	if issue != nil {
+		b.Unverified = issue.reason
+		b.FileInfo = issue.header
+	}
 	return storeBackup(b)
 }
 
