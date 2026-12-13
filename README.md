@@ -1,4 +1,4 @@
-# Frameport 0.3 • Fujifilm X-E5
+# Frameport 0.4 • Fujifilm X-E5
 
 Experimental Apple silicon Mac app for wireless photo import. Built for macOS 14 or later, including M5 Macs. This is an independent project. It has not been run on macOS or tested with a physical X-E5. Start with a backed-up card and one JPEG.
 
@@ -15,7 +15,7 @@ Frameport requests full-size files as exposed by the camera. For best results di
 
 ## If wireless import fails
  
-Quit previous builds before launching 0.3. Cancel the pending attempt on the X-E5 and start a new pairing session. If it stalls, record the exact status under Pair over Bluetooth before pressing Stop. Do not share the confirmation code or network password.
+Quit previous builds before launching 0.4. Cancel the pending attempt on the X-E5 and start a new pairing session. If it stalls, record the exact status under Pair over Bluetooth before pressing Stop. Do not share the confirmation code or network password.
 
 - Check Privacy & Security → Bluetooth and Local Network. Keep the camera nearby and close XApp on the phone. Restart pairing if necessary. The Bluetooth implementation targets the standard X-E5 advertised name and secure pairing service. Custom names, other pairing variants or changes in firmware can prevent discovery or connection.
 - If a photo fails, check free space and folder permissions. Try one JPEG after reconnecting. Keep the camera's originals until you've inspected the files. For troubleshooting, record the displayed step, error and firmware number. Keep the Wi-Fi key private.

@@ -175,39 +175,9 @@ func (c *camera) setup() error {
 	if _, e = c.get(0xd244); e != nil && !errors.As(e, &reject) {
 		return e
 	}
-	if _, e = c.call(0x9054, nil, 0x10000001); e != nil {
-		if errors.Is(e, rejected(0x2009)) {
-			return errors.New("no preview object. Check the SD card for photos")
-		}
-		return e
-	}
-	if _, e = c.call(0x9055, nil, 0x10000001); e != nil {
-		return e
-	}
-	if _, e = c.call(0x9050, nil); e != nil {
-		return e
-	}
-	if _, e = c.get(0xd22b); e != nil {
-		return e
-	}
-	if _, e = c.call(0x9053, nil, 0, 30000); e != nil {
-		return e
-	}
-	if _, e = c.get(0xd620); e != nil {
-		return e
-	}
-	b, e = c.get(0xd621)
-	if e != nil {
-		return e
-	}
-	if len(b) < 4 || u32(b) > 500000 || int(u32(b))*4+4 > len(b) {
-		return errors.New("bad gallery index")
-	}
-	for i := 0; i < int(u32(b)); i++ {
-		c.ids = append(c.ids, u32(b[4+i*4:]))
-	}
-	return nil
+	return c.gallery()
 }
+
 func (c *camera) info(id uint32) (string, uint32, error) {
 	b, e := c.call(0x1008, nil, id)
 	if e != nil {

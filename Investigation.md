@@ -1,4 +1,4 @@
-# How XApp retrieves photos • Frameport 0.3
+# How XApp retrieves photos • Frameport 0.4
 
 ## Evidence from the supplied package
 
@@ -44,3 +44,11 @@ The X-E5 screenshots show Bluetooth connectivity and Wi-Fi credentials while the
 BTCameraService and BTRequester list two groups of notification subscriptions. Frameport now requests the supported characteristics in that order, including access point and transfer status. It only subscribes to time and location requests and does not send the Mac's clock or location. The app checks transfer and access point state, then lets the user request Wi-Fi separately. BTCameraModel, APStateVal and CameraConnectActivity distinguish off (8000), starting (8002), reserved transfer (8003) and launched (8001). Only the last state reveals the network details. The header reports Bluetooth separately from the gallery. After a launch request, Frameport waits for notifications and checks readable status for up to 25 seconds.
 
 Mock tests covered subscription order, timeout, retry, and withholding network details until a launched notification. X-T5 and GFX100 II gallery simulations and the browser interface copy test passed again. No physical X-E5 was available to confirm whether the additional subscriptions clear the pending confirmation screen.
+
+## Gallery update in 0.4
+
+On the reported X-E5, Frameport 0.3 reached gallery initialization and converted the 0x2009 response to operation 0x9054 into the message “no preview object”. That response identifies an invalid object handle. It does not establish the number of photos on the card. In the uploaded Android package, ImportImageConstantsKt.CurrentImageHandle is 0x10000001. ImportImageModel.startInitialize uses a separate initial current-image step before general initialization.
+
+Frameport 0.4 can proceed past a missing current-image reference or thumbnail and request the actual gallery index. It retries busy metadata operations, skips unsupported optional filter data, and can request the standard PTP object list if the Fujifilm index is rejected or reports zero entries despite a positive count. This alternate path is an interoperability choice. It has not been verified on the physical X-E5. No handles are inferred from the count. The radio code is unchanged from 0.3.
+
+Tests used a simulated PTP stream returning 0x2009 for the current image and a valid independent file handle. The app retrieved the metadata and file contents. Other tests covered missing thumbnails, unsupported filters, busy responses, an empty gallery, alternate listing, malformed data, disconnection and permission denial. Both existing vcam gallery profiles passed the JPEG comparison again.
