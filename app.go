@@ -41,6 +41,7 @@ type radio struct {
 	RAW                         rawTransfer
 	Message, Network, Key, Link string
 	CanStart, CanPair           bool
+	StartHistory                string
 	Launch                      uint32
 }
 
@@ -150,7 +151,7 @@ func action(q request) (any, error) {
 		s := status
 		s.Launch = launchMode.Load()
 		return s, nil
-	case "scan", "pair", "stop", "startwifi", "alternate":
+	case "scan", "pair", "stop", "startwifi", "alternate", "autowifi":
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
@@ -230,6 +231,9 @@ func action(q request) (any, error) {
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e
+		}
+		if snap.StartHistory != "" {
+			c.traceLine("Camera Wi-Fi starts" + snap.StartHistory)
 		}
 		if snap.Join.Log != "" {
 			c.traceLine(snap.Join.Log)

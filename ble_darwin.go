@@ -29,7 +29,8 @@ var link string
 var wifi wifiState
 var rawBLE rawTransfer
 var list []string
-var subscribed, polls int
+var subscribed int
+var startup wifiStartup
 var firstRead bool
 
 func report(s string) { update(radio{RAW: rawBLE, Message: s, Link: link}) }
@@ -71,7 +72,7 @@ func resetRadio() {
 	rawBLE = rawTransfer{}
 	list = nil
 	subscribed = 0
-	polls = 0
+	startup = wifiStartup{}
 	firstRead = false
 	named = false
 	identified = false
@@ -98,34 +99,76 @@ func resetRadio() {
 	}
 	report("")
 }
+
+// All launch writes and polls run on CoreBluetooth's main queue. A
+// matching timer token is required even for the first poll of a retry.
+func startCameraWiFi(request byte) {
+	if wifi.ready() {
+		showNetwork()
+		return
+	}
+	if device == 0 || link != "Bluetooth connected" || rawBLE.Pending {
+		return
+	}
+	startup.sent()
+	write(launch, []byte{request, 0})
+}
+func waitingForWiFi() {
+	if startup.automatic {
+		report(startup.label() + " · " + wifi.label())
+	} else {
+		report(wifi.label() + " · waiting for the gallery…")
+	}
+}
+func pollCameraWiFi(action string) {
+	if action != fmt.Sprintf("poll:%d", wait.serial) || step != "waiting" || device == 0 || link != "Bluetooth connected" {
+		return
+	}
+	if wifi.ready() {
+		showNetwork()
+		return
+	}
+	startup.ticks++
+	if startup.retryDue(wifi) {
+		startup.record(wifi)
+		startCameraWiFi(3)
+		return
+	}
+	if startup.ticks >= wifiStatusLimit {
+		startup.record(wifi)
+		wait.advance()
+		launchMode.Store(0)
+		step = "offer"
+		phase = "Waiting for camera Wi-Fi"
+		message := "Timed out waiting for camera Wi-Fi. " + wifi.label() + "."
+		if startup.automatic {
+			message = fmt.Sprintf("Camera Wi-Fi didn’t become ready after %d attempts. %s. Try starting Wi-Fi manually.", startup.attempt, wifi.label())
+			if startup.attempt == 1 {
+				message = "Timed out waiting for camera Wi-Fi. " + wifi.label() + ". Check the camera before retrying."
+			}
+		}
+		update(radio{RAW: rawBLE, Link: link, CanStart: true, Message: message})
+		return
+	}
+	if readable(ap) {
+		msg(device, "readValueForCharacteristic:", found[ap])
+	}
+	schedule("poll", 1)
+}
 func command(self ID, _ SEL, arg ID) {
 	action := text(arg)
 	if strings.HasPrefix(action, "poll:") {
-		if action == fmt.Sprintf("poll:%d", wait.serial) && step == "waiting" {
-			polls++
-			if polls >= 25 {
-				offerLaunch("Timed out waiting for camera Wi-Fi. ")
-				return
-			}
-			if readable(ap) {
-				msg(device, "readValueForCharacteristic:", found[ap])
-			}
-			schedule("poll", 1)
-		}
+		pollCameraWiFi(action)
 		return
 	}
-	if action == "startwifi" || action == "alternate" {
+	if action == "autowifi" || action == "startwifi" || action == "alternate" {
 		if step == "offer" {
-			if wifi.ready() {
-				showNetwork()
-				return
-			}
-			polls = 0
+			startup = wifiStartup{automatic: action == "autowifi"}
 			request := byte(3)
 			if action == "alternate" {
 				request = 4
 			}
-			write(launch, []byte{request, 0})
+			startCameraWiFi(request)
 		}
 		return
 	}
@@ -340,7 +383,7 @@ func write(k string, b []byte) {
 	case rafSetting:
 		begin("Requesting RAW transfer")
 	case launch:
-		begin("Requesting the camera gallery")
+		begin(startup.label())
 	}
 	flags := msg(found[k], "properties")
 	if flags&8 == 0 && flags&4 == 0 {
@@ -453,20 +496,27 @@ func showNetwork() {
 		return
 	}
 	wait.advance()
+	if step != "ready" {
+		startup.record(wifi)
+	}
 	step = "ready"
-	update(radio{RAW: rawBLE, Link: link, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
+	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
 	wifi.parse(b)
 	switch step {
-	case "read" + ap, "offer":
+	case "offer":
+		if wifi.ready() {
+			showNetwork()
+		}
+	case "read" + ap:
 		firstRead = false
 		offerLaunch("")
 	case "waiting":
 		if wifi.ready() {
 			showNetwork()
 		} else {
-			report(wifi.label() + " · waiting for the gallery…")
+			waitingForWiFi()
 		}
 	case "ready":
 		if !wifi.ready() && link == "Bluetooth connected" {
@@ -599,7 +649,7 @@ func writeDone(k string) {
 		}
 		step = "waiting"
 		phase = "Waiting for the camera to start Wi-Fi"
-		report(wifi.label() + " · waiting for the gallery…")
+		waitingForWiFi()
 		schedule("poll", 1)
 	}
 }

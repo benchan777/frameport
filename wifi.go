@@ -44,3 +44,45 @@ func (w wifiState) label() string {
 	}
 	return fmt.Sprintf("Unrecognized Wi-Fi status (%04X)", w.state)
 }
+
+// Only quick setup repeats the standard gallery request. The X-E5 can
+// acknowledge the BLE write without actually starting its access point.
+const maxWiFiStarts = 4
+const wifiStatusLimit = 25
+
+type wifiStartup struct {
+	automatic      bool
+	attempt, ticks int
+	history        string
+}
+
+func (s *wifiStartup) sent() {
+	s.attempt++
+	s.ticks = 0
+}
+
+func (s *wifiStartup) retryDue(w wifiState) bool {
+	if !s.automatic || s.attempt < 1 || s.attempt >= maxWiFiStarts || !w.valid || w.state != 0x8000 {
+		return false
+	}
+	// Give the last retry time to work even if pairing took ~25 seconds.
+	delay := [maxWiFiStarts - 1]int{6, 8, 12}
+	return s.ticks >= delay[s.attempt-1]
+}
+
+func (s *wifiStartup) label() string {
+	if !s.automatic {
+		return "Starting camera Wi-Fi"
+	}
+	return fmt.Sprintf("Starting camera Wi-Fi · attempt %d of %d", s.attempt, maxWiFiStarts)
+}
+func (s *wifiStartup) record(w wifiState) {
+	if s.attempt == 0 {
+		return
+	}
+	state := "unknown"
+	if w.valid {
+		state = fmt.Sprintf("%04X", w.state)
+	}
+	s.history += fmt.Sprintf(" · #%d %ds %s", s.attempt, s.ticks, state)
+}

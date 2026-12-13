@@ -1,0 +1,76 @@
+# Frameport releases
+
+This history was assembled from the surviving release snapshots. The version numbers follow the app’s original release order.
+
+## 0.18
+
+Retry X-E5 Wi-Fi activation three times before falling back to manual controls.
+
+## 0.17
+
+Estimate batch and photo time remaining and simplify connection settings.
+
+## 0.16
+
+Allow switching in both directions between automatic and manual setup.
+
+## 0.15
+
+Automate Bluetooth setup and gallery opening and restore the previous network.
+
+## 0.14
+
+Join the camera network automatically with a manual fallback.
+
+## 0.13
+
+Add import progress, light and dark appearance and advanced IP settings.
+
+## 0.12
+
+Reuse cached previews on page changes and keep idle gallery sessions alive.
+
+## 0.11
+
+Request RAW transfers over Bluetooth and validate RAF originals.
+
+## 0.10
+
+Add XApp text log diagnostics and refine gallery startup.
+
+## 0.9
+
+Compare camera requests with local XApp captures and read original file properties.
+
+## 0.8
+
+Handle delayed object metadata and busy camera responses.
+
+## 0.7
+
+Revise X-E5 playback initialization and photo list polling.
+
+## 0.6
+
+Record request timing and investigate empty gallery indexes and filters.
+
+## 0.5
+
+Load gallery items progressively and display camera diagnostics.
+
+## 0.4
+
+Continue gallery setup when the camera has no current preview.
+
+## 0.3
+
+Track camera Wi-Fi startup and expose the network handoff.
+
+## 0.2
+
+Confirm the camera identity and handle Bluetooth pairing retries.
+
+## 0.1
+
+Introduce wireless X-E5 pairing, Wi-Fi browsing and photo import with a folder chooser.
+
