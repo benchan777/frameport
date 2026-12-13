@@ -9,11 +9,14 @@ import (
 )
 
 func TestXE5Trace(t *testing.T) {
-	for _, test := range []string{"events", "sequential", "empty"} {
+	for _, test := range []string{"events", "sequential", "empty", "busy", "alternate", "altNoPreview"} {
 		t.Run(test, func(t *testing.T) {
 			a, b := net.Pipe()
 			defer a.Close()
 			c := camera{Conn: a, name: "X-E5"}
+			if test == "alternate" || test == "altNoPreview" {
+				c.launch = 4
+			}
 			done := make(chan error, 1)
 			go func() {
 				defer b.Close()
@@ -49,6 +52,17 @@ func TestXE5Trace(t *testing.T) {
 							if u32(x[12:]) == 0xdf28 {
 								sets++
 							}
+						case 0x9054:
+							if c.launch != 4 || u32(x[12:]) != currentImage {
+								return fmt.Errorf("unexpected preview")
+							}
+							if test == "altNoPreview" {
+								resp = 0x2009
+							} else {
+								data = make([]byte, 53)
+							}
+						case 0x9055:
+							data = []byte{1}
 						case 0x9050:
 							data = words(0)
 						case 0x9052:
@@ -59,6 +73,13 @@ func TestXE5Trace(t *testing.T) {
 							prop := u32(x[12:])
 							data = words(0)
 							switch prop {
+							case 0xdf24, 0xdf25:
+								data = words(5)
+							case 0xd22b:
+								if test != "alternate" {
+									return fmt.Errorf("unexpected D22B")
+								}
+								data = words(35)
 							case 0xdf28:
 								data = words(3)
 							case 0xd244:
@@ -79,7 +100,7 @@ func TestXE5Trace(t *testing.T) {
 								if events < 4 {
 									return fmt.Errorf("index before mode event")
 								}
-								if test == "events" && events >= 7 {
+								if (test == "events" || c.launch == 4) && events >= 7 {
 									data = words(2)
 									if prop == 0xd621 {
 										data = words(2, 35, 42)
@@ -89,7 +110,9 @@ func TestXE5Trace(t *testing.T) {
 								return fmt.Errorf("unexpected property %X", prop)
 							}
 						case 0x1008:
-							if test == "sequential" && u32(x[12:]) <= 2 {
+							if test == "busy" && events < 22 {
+								resp = 0x2019
+							} else if (test == "sequential" || test == "busy") && u32(x[12:]) <= 2 {
 								data = make([]byte, 53)
 								data[52] = 6
 								data = append(data, []byte("A\x00.\x00J\x00P\x00G\x00\x00\x00")...)
@@ -118,7 +141,7 @@ func TestXE5Trace(t *testing.T) {
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			want := map[string][]uint32{"events": {35, 42}, "sequential": {1, 2}}[test]
+			want := map[string][]uint32{"events": {35, 42}, "alternate": {35, 42}, "altNoPreview": {35, 42}, "sequential": {1, 2}, "busy": {1, 2}}[test]
 			if !reflect.DeepEqual(c.ids, want) {
 				t.Fatal(c.ids)
 			}

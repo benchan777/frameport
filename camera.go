@@ -18,9 +18,10 @@ var u16 = le.Uint16
 type camera struct {
 	net.Conn
 	scanState
-	tx   uint32
-	name string
-	ids  []uint32
+	launch uint32
+	tx     uint32
+	name   string
+	ids    []uint32
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -146,7 +147,7 @@ func (c *camera) setup() error {
 		return errors.New("connection declined. Start pairing again on the camera")
 	}
 	c.name = wide(b[28:])
-	c.traceLine("Wi-Fi session accepted")
+	c.traceLine(fmt.Sprintf("Wi-Fi session accepted · Bluetooth launch %d", c.launch))
 	time.Sleep(100 * time.Millisecond)
 	if _, e = c.call(0x1002, nil, 1); e != nil {
 		return e
@@ -173,6 +174,17 @@ func (c *camera) setup() error {
 			return errors.New("camera approval timed out")
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+	if c.launch == 4 && c.xe5() {
+		for _, p := range []uint32{0xdf25, 0xdf24} {
+			b, err := c.query(0x1015, p)
+			if err != nil && !unavailable(err) {
+				return err
+			}
+			if len(b) == 4 {
+				c.traceLine(fmt.Sprintf("Remote capability %04X · %08X", p, u32(b)))
+			}
+		}
 	}
 	return c.viewer()
 }
@@ -216,13 +228,20 @@ func (c *camera) viewer() error {
 				return e
 			}
 		}
-		c.traceLine("Index first · playback requests 9054 and D22B skipped")
+		if c.launch == 4 {
+			c.traceLine("Alternate Wi-Fi start · one playback preview before index")
+		} else {
+			c.traceLine("Index first · playback requests 9054 and D22B skipped")
+		}
 	}
 	return c.gallery()
 }
 
 func (c *camera) info(id uint32) (string, uint32, error) {
 	b, e := c.query(0x1008, id)
+	return metadata(b, e)
+}
+func metadata(b []byte, e error) (string, uint32, error) {
 	if e != nil {
 		return "", 0, e
 	}

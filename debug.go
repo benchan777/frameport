@@ -17,11 +17,11 @@ func (c *camera) traceLine(s string) {
 		c.start = time.Now()
 	}
 	s = fmt.Sprintf("%6.2fs  %s", time.Since(c.start).Seconds(), s)
-	if len(c.first) < 45 {
+	if len(c.first) < 70 {
 		c.first = append(c.first, s)
 		return
 	}
-	if len(c.latest) >= 100 {
+	if len(c.latest) >= 180 {
 		c.latest = c.latest[1:]
 	}
 	c.latest = append(c.latest, s)

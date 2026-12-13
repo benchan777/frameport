@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -30,22 +31,20 @@ func (c *camera) scanXE5(clear bool) error {
 			return e
 		}
 	}
-	if len(c.ids) > 0 && c.direct != 0 {
-		return c.nextDirect()
-	}
 	c.stage = "Waiting for the camera index"
-	if clear {
-		c.recovered = true
-		if _, e := c.retry(0x9051, words(0)); e != nil {
-			return e
+	if clear && len(c.ids) == 0 {
+		if _, err := c.retry(0x9051, words(0)); err != nil {
+			return err
 		}
-		c.applied = false
 		c.note(0x9051, "search cleared by user")
+		c.direct = 0
+		c.pending = false
+		c.refused = false
 		if err := c.filterInfo(); err != nil {
 			return err
 		}
 	}
-	if len(c.ids) == 0 && c.checks == 3 {
+	if c.checks == 3 && len(c.ids) == 0 {
 		b, e := c.query(0x9052)
 		if e == nil {
 			c.describeSearch(b)
@@ -53,53 +52,46 @@ func (c *camera) scanXE5(clear bool) error {
 			return e
 		}
 	}
-	if err := c.readIndex(); err != nil || len(c.ids) > 0 {
-		return err
+	// Check for the authoritative list even after a busy metadata response.
+	// A busy response does not invalidate the current object number.
+	if c.direct == 0 || c.pending || c.checks%8 == 0 {
+		before := len(c.ids)
+		if err := c.readIndex(); err != nil {
+			return err
+		}
+		if len(c.ids) > before {
+			c.direct = 0
+			c.pending = false
+			return nil
+		}
 	}
-	if c.expected > 0 || c.dated > 0 {
-		c.stage = "Waiting for the camera’s photo IDs"
+	if c.direct != 0 {
+		if c.pending && c.checks%8 == 0 {
+			if e := c.dates(); e != nil {
+				return e
+			}
+		}
+		return c.nextDirect()
+	}
+	if len(c.ids) > 0 {
 		return nil
 	}
-	if !c.recovered && c.checks >= 7 && c.formatMask != 0 {
-		c.recovered = true
-		c.stage = "Checking JPEG, HEIF and RAW formats"
-		c.traceLine(fmt.Sprintf("Searching supported photo formats · D604=%04X", c.formatMask))
-		payload := le.AppendUint16(le.AppendUint16(words(1, 8), 0xd604), c.formatMask)
-		if _, e := c.retry(0x9051, payload); e != nil {
-			if unavailable(e) {
-				return nil
-			}
-			return e
-		}
-		c.applied = true
-		c.note(0x9051, fmt.Sprintf("photo formats %04X", c.formatMask))
+	if c.checks%8 == 0 {
 		if err := c.dates(); err != nil {
 			return err
 		}
-		return c.readIndex()
 	}
-	if c.applied && c.checks >= 12 {
-		if _, e := c.retry(0x9051, words(0)); e != nil {
-			return e
-		}
-		c.applied = false
-		c.note(0x9051, "temporary photo search ended")
-		if err := c.filterInfo(); err != nil {
-			return err
-		}
-		return c.readIndex()
-	}
-	if c.checks == 14 || c.countHint > 0 && c.checks == 4 {
-		c.traceLine("Checking Fuji sequential object numbering")
+	if !c.refused && c.checks >= 4 && c.expected == 0 && c.dated == 0 {
+		c.traceLine("No index yet · checking object metadata")
 		c.direct = 1
+		if c.current != 0 && c.current != currentImage && c.current != 0xffffffff {
+			c.direct = c.current
+			c.traceLine("Using the current photo ID from D22B")
+		}
 		return c.nextDirect()
-	}
-	if c.checks%6 == 0 {
-		return c.dates()
 	}
 	return nil
 }
-
 func (c *camera) dates() error {
 	b, e := c.query(0x9053, 0, 30000)
 	if e == nil {
@@ -115,15 +107,30 @@ func (c *camera) dates() error {
 func (c *camera) nextDirect() error {
 	for i := 0; i < 4 && c.direct != 0; i++ {
 		id := c.direct
-		name, _, e := c.info(id)
+		b, err := c.call(0x1008, nil, id)
+		name, _, e := metadata(b, err)
+		if errors.Is(e, rejected(0x2019)) {
+			c.pending = true
+			c.busyHits++
+			c.stage = fmt.Sprintf("Camera busy · retrying photo %d", id)
+			c.note(0x1008, fmt.Sprintf("2019 · camera busy on object %d (%d checks)", id, c.busyHits))
+			return nil
+		}
+		c.pending = false
 		if e != nil || name == "" {
+			c.refused = true
 			c.direct = 0
 			if e != nil && !unavailable(e) {
 				return e
 			}
 			return nil
 		}
+		c.note(0x1008, fmt.Sprintf("metadata returned for object %d", id))
 		c.merge([]uint32{id})
+		if id == c.current && id != 1 {
+			c.direct = 0
+			return nil
+		}
 		c.direct++
 		if id >= 500000 || c.countHint != 0 && id >= c.countHint {
 			c.direct = 0

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,6 +23,7 @@ import (
 var page string
 var folder string
 var cam *camera
+var launchMode atomic.Uint32
 var lock sync.Mutex
 var version int
 
@@ -97,9 +99,6 @@ type request struct {
 
 func disconnect() {
 	if cam != nil {
-		if cam.applied && !cam.lost {
-			cam.call(0x9051, words(0))
-		}
 		cam.call(0x1003, nil)
 		cam.Close()
 		cam = nil
@@ -111,11 +110,9 @@ func action(q request) (any, error) {
 		radioLock.Lock()
 		defer radioLock.Unlock()
 		return status, nil
-	case "scan", "pair", "stop", "startwifi":
+	case "scan", "pair", "stop", "startwifi", "alternate":
 		bluetooth(q.Action)
 		return true, nil
-	case "usb":
-		return true, exec.Command("/usr/bin/open", "-b", "com.apple.Image_Capture").Run()
 	}
 	lock.Lock()
 	defer lock.Unlock()
@@ -148,7 +145,7 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
 		}
-		c := &camera{Conn: conn}
+		c := &camera{Conn: conn, launch: launchMode.Load()}
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e

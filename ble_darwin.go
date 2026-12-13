@@ -62,6 +62,7 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
+	launchMode.Store(0)
 	wait.advance()
 	wait.attempt = 0
 	link = ""
@@ -111,14 +112,19 @@ func command(self ID, _ SEL, arg ID) {
 		}
 		return
 	}
-	if action == "startwifi" {
+	if action == "startwifi" || action == "alternate" {
 		if step == "offer" {
 			if wifi.ready() {
 				showNetwork()
 				return
 			}
 			polls = 0
-			write(launch, []byte{3, 0})
+			request := byte(3)
+			if action == "alternate" {
+				request = 4
+			}
+			launchMode.Store(uint32(request))
+			write(launch, []byte{request, 0})
 		}
 		return
 	}

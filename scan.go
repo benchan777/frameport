@@ -12,18 +12,21 @@ type scanState struct {
 	current uint32
 	cover   []byte
 	timeline
-	search     []byte
-	dated      uint32
-	recovered  bool
-	lost       bool
-	formatMask uint16
-	applied    bool
-	stage      string
-	direct     uint32
-	countHint  uint32
-	seen       map[uint32]bool
-	details    map[uint32]string
-	expected   uint32
+	search       []byte
+	dated        uint32
+	recovered    bool
+	lost         bool
+	formatMask   uint16
+	previewTried bool
+	stage        string
+	direct       uint32
+	countHint    uint32
+	pending      bool
+	busyHits     int
+	refused      bool
+	seen         map[uint32]bool
+	details      map[uint32]string
+	expected     uint32
 }
 
 func (c *camera) xe5() bool { return strings.Contains(strings.ToUpper(c.name), "X-E5") }
@@ -86,8 +89,8 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 	c.note(k, fmt.Sprintf("%d B", len(b)))
 }
 func (c *camera) summary() map[string]any {
-	lines := []string{fmt.Sprintf("Frameport 0.7 · %s · check %d", c.name, c.checks)}
-	for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd400, 0xd401, 0xd52f, 0xd220, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x1007} {
+	lines := []string{fmt.Sprintf("Frameport 0.8 · %s · check %d", c.name, c.checks)}
+	for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd400, 0xd401, 0xd52f, 0xd220, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x1008, 0x1007} {
 		if s, ok := c.details[k]; ok {
 			lines = append(lines, fmt.Sprintf("%04X  %s", k, s))
 		}
@@ -99,7 +102,7 @@ func (c *camera) summary() map[string]any {
 	if c.lost {
 		lines = append(lines, "Connection lost")
 	}
-	return map[string]any{"stage": c.stage, "direct": c.direct != 0, "cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": strings.Join(lines, "\n") + "\n\nCamera requests · first 45 and latest 100\n" + c.history()}
+	return map[string]any{"stage": c.stage, "waiting": c.pending, "direct": c.direct != 0 && !c.pending, "cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": strings.Join(lines, "\n") + "\n\nCamera requests · first 70 and latest 180\n" + c.history()}
 }
 
 // Keep existing indices stable when the camera prepends newer files.
