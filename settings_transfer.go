@@ -29,14 +29,61 @@ type fileEvent struct {
 	err       error
 }
 type settingsWire struct {
-	send     func(fileEvent)
-	events   chan fileEvent
-	lost     chan struct{}
-	pending  []fileEvent
-	progress func(int, int)
-	trace    func(string)
-	timeout  time.Duration
-	active   bool
+	send       func(fileEvent)
+	events     chan fileEvent
+	lost       chan struct{}
+	pending    []fileEvent
+	progress   func(int, int)
+	trace      func(string)
+	timeout    time.Duration
+	active     bool
+	setup      []fileEvent
+	probeAfter time.Duration
+}
+
+const powerKey = "F90F7D3A-3B64-45C6-AB21-933900184837"
+
+// BTCameraService.firstDiscoverCharacteristics, analyzeWriteDescriptor
+// and secondDiscoverCharacteristics in XApp 2.7.6(1). The first four
+// subscriptions precede the status reads. No Wi-Fi launch or settings writes.
+func settingsSetup(props func(string) uint) []fileEvent {
+	keys := subscriptions()
+	var ops []fileEvent
+	subscribe := func(group []string) {
+		for _, k := range group {
+			if props(k)&0x30 != 0 {
+				ops = append(ops, fileEvent{kind: "subscribe", key: k})
+			}
+		}
+	}
+	subscribe(keys[:4])
+	for _, k := range []string{transfer, ap, loggingSetting, powerKey, remoteBootSetting} {
+		if props(k)&2 != 0 {
+			ops = append(ops, fileEvent{kind: "read", key: k})
+		}
+	}
+	subscribe(keys[4:])
+	return ops
+}
+
+func (w *settingsWire) prepare() error {
+	count := 0
+	for _, op := range w.setup {
+		b, err := w.do(op.kind, op.key, nil)
+		if err != nil {
+			return fmt.Errorf("Bluetooth setup · %s %s · %w", op.kind, op.key[:4], err)
+		}
+		if op.kind == "subscribe" {
+			count++
+			w.trace("Subscribed · " + op.key[:4])
+		} else if len(b) == 2 {
+			w.trace(fmt.Sprintf("Status %s · 0x%04X", op.key[:4], u16(b)))
+		} else {
+			w.trace(fmt.Sprintf("Status %s · %d bytes", op.key[:4], len(b)))
+		}
+	}
+	w.trace(fmt.Sprintf("Bluetooth setup complete · %d general subscriptions", count))
+	return nil
 }
 
 func shortValue(n uint16) []byte { return le.AppendUint16(nil, n) }
@@ -69,11 +116,23 @@ func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
 	}
 	timer := time.NewTimer(w.timeout)
 	defer timer.Stop()
+	var probe <-chan time.Time
+	if kind == "state" && key == backupState && w.probeAfter > 0 {
+		t := time.NewTimer(w.probeAfter)
+		defer t.Stop()
+		probe = t.C
+	}
 	for {
 		select {
 		case <-w.lost:
 			return nil, errors.New("Bluetooth disconnected")
+		case <-probe:
+			probe = nil
+			w.send(fileEvent{kind: "probe", key: backupState})
 		case <-timer.C:
+			if kind == "state" && key == backupState {
+				return nil, errors.New("F14E was acknowledged, but the camera did not report backup readiness on 1143. Keep the X-E5 awake, close camera menus and disconnect XApp before retrying")
+			}
 			return nil, fmt.Errorf("no response to %s on %s", kind, key[:4])
 		case e := <-w.events:
 			if e.err != nil {
@@ -104,16 +163,22 @@ func (w *settingsWire) begin(restore bool) error {
 		if _, err := w.do("subscribe", k, nil); err != nil {
 			return err
 		}
+		w.trace("Subscribed · " + k[:4])
 	}
 	w.trace("Request " + req[:4])
 	if err := w.write(req, shortValue(1)); err != nil {
 		return err
 	}
+	w.trace(req[:4] + " write acknowledged · waiting for " + state[:4])
 	b, err := w.do("state", state, nil)
 	if err != nil {
 		return err
 	}
-	if len(b) != 2 || u16(b) != 1 {
+	if len(b) != 2 {
+		return fmt.Errorf("unexpected %s response length · %d bytes", state[:4], len(b))
+	}
+	w.trace(fmt.Sprintf("%s · state %d", state[:4], u16(b)))
+	if u16(b) != 1 {
 		return errors.New("the X-E5 declined the request. Close camera menus and check the battery")
 	}
 	w.active = true

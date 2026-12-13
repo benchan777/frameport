@@ -29,6 +29,8 @@ Switch between **Use manual steps** and **Use automatic setup** before connectin
 
 Open **Backup & Restore** in the window header to view saved backups at any time, including during an import. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.
 
+If backup stalls, open **Transfer diagnostics**. The F14E write acknowledgement confirms delivery of the request. Frameport waits for state 1 on 1143 before starting the transfer. It checks the link and subscription after ten seconds of silence and requests the state directly if the camera supports reading it. The setup reads camera status over Bluetooth without starting Wi-Fi.
+
 Select **Restore** on a saved copy and choose **Prepare restore**. Frameport requires a matching camera firmware version, saves and checks a new safety backup, then asks before it sends the selected settings. Canceling leaves the safety backup on the Mac. Keep the camera charged and awake during transfer. Check the camera after a restore, especially if it disconnects. There is no automatic retry of a restore.
 
 **Show in Finder** opens `~/Library/Application Support/Frameport/Camera Backups`. Keep these files private. The local .fpbackup format wraps the unmodified settings data and metadata with a SHA-256 integrity check. It is not encrypted. Only restore your own trusted Frameport backups. The app does not import XApp archives.

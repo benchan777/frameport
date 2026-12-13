@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -298,5 +300,97 @@ func TestBackupListDuringPhotoTransfer(t *testing.T) {
 		if err == nil || err.Error() != "disconnect the photo session first" {
 			t.Fatalf("%s during gallery session returned %v", op, err)
 		}
+	}
+}
+
+func TestSettingsConnectionSetup(t *testing.T) {
+	// Only register characteristics that the device actually offers.
+	caps := map[string]uint{ap: 0x12, transfer: 0x22, loggingSetting: 0x10, remoteBootSetting: 2, powerKey: 2, ssid: 0x12}
+	w := &newJob().wire
+	w.setup = settingsSetup(func(k string) uint { return caps[k] })
+	w.timeout = time.Second
+	got := []string{}
+	w.send = func(op fileEvent) {
+		got = append(got, op.kind+" "+op.key[:4])
+		if op.kind == "read" {
+			op.data = shortValue(0)
+		}
+		w.events <- op
+	}
+	if err := w.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"subscribe A68E", "subscribe BD17", "read BD17", "read A68E", "read F90F", "read 7170", "subscribe BF6D", "subscribe 7582"}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestBackupReadiness(t *testing.T) {
+	for _, mode := range []string{"normal", "missed", "silent", "declined", "disconnected", "failedSubscription"} {
+		t.Run(mode, func(t *testing.T) {
+			w := &newJob().wire
+			w.probeAfter = time.Millisecond
+			w.timeout = 150 * time.Millisecond
+			var requests, probes, fileWrites int
+			w.send = func(op fileEvent) {
+				switch op.kind {
+				case "subscribe":
+					if mode == "failedSubscription" && op.key == backupState {
+						op.err = errors.New("subscription rejected")
+					}
+					w.events <- op
+				case "write":
+					if op.key == backupRequest {
+						if !bytes.Equal(op.data, []byte{1, 0}) {
+							t.Fatal("bad request")
+						}
+						requests++
+						w.events <- op
+						if mode == "normal" {
+							w.events <- fileEvent{kind: "state", key: backupState, data: shortValue(1)}
+						}
+					} else {
+						if op.key != blockSize && op.key != fileIndex {
+							t.Fatal(op.key)
+						}
+						fileWrites++
+						w.events <- op
+					}
+				case "probe":
+					probes++
+					if op.key != backupState || requests != 1 {
+						t.Fatal(op)
+					}
+					switch mode {
+					case "missed":
+						w.events <- fileEvent{kind: "state", key: backupState, data: shortValue(1)}
+					case "declined":
+						w.events <- fileEvent{kind: "state", key: backupState, data: shortValue(0)}
+					case "disconnected":
+						close(w.lost)
+					}
+				default:
+					t.Fatal(op)
+				}
+			}
+			err := w.begin(false)
+			if mode == "failedSubscription" {
+				if err == nil || requests+probes+fileWrites != 0 {
+					t.Fatal("request after rejected subscription")
+				}
+				return
+			}
+			if requests != 1 || probes > 1 || (probes == 0) != (mode == "normal") {
+				t.Fatal(requests, probes)
+			}
+			if mode == "normal" || mode == "missed" {
+				if err != nil || fileWrites != 2 {
+					t.Fatal(err, fileWrites)
+				}
+			} else if err == nil || fileWrites != 0 || w.active {
+				t.Fatal("file transfer without approval")
+			}
+		})
 	}
 }

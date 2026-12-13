@@ -204,6 +204,12 @@ func (j *settingsJob) transfer(name string, target savedSettings) (string, error
 	if restoring && fw != target.Firmware {
 		return "", errors.New("camera firmware does not match the backup")
 	}
+	if len(j.wire.setup) != 0 {
+		j.stage("Connecting", "Registering Bluetooth notifications with the X-E5…")
+		if err := j.wire.prepare(); err != nil {
+			return "", err
+		}
+	}
 	if restoring {
 		name = "Before restore · " + time.Now().Format("2006-01-02 15.04.05")
 		j.stage("Saving current settings", "Creating a safety backup before you confirm the restore.")

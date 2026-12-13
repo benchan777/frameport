@@ -13,9 +13,7 @@ const (
 	appInfo  = "8B5ECF55-FC6B-40D0-B4C1-76F64E5453C7"
 	identity = "F557D96B-8284-4667-8793-B971C1DECA2A"
 	client   = "85B9163E-62D1-49FF-A6F5-054B4630D4A1"
-	ssid     = "BF6DC9CF-3606-4EC9-A4C8-D77576E93EA4"
 	pass     = "E809256A-915C-4967-92E8-53B7D4CAD213"
-	ap       = "A68E3F66-0FCC-4395-8D4C-AA980B5877FA"
 	launch   = "600655E6-3637-42F1-8FB2-44EFC5C63B13"
 )
 
@@ -289,6 +287,9 @@ func connected(self ID, _ SEL, m, p ID) {
 		return
 	}
 	link = "Bluetooth connected"
+	if nativeSettings != nil {
+		nativeSettings.log("Bluetooth link established · discovering services")
+	}
 	step = "services"
 	begin("Checking Bluetooth services")
 	found = map[string]ID{}
@@ -301,6 +302,7 @@ func lost(_ ID, _ SEL, m, p, e ID) {
 	}
 	if nativeSettings != nil {
 		wait.advance()
+		nativeSettings.log("Bluetooth link lost · " + phase)
 		step = "failed"
 		settingsDropped()
 		return
@@ -399,6 +401,9 @@ func afterName() {
 		write(appInfo, []byte{0x80, 1, 1})
 		return
 	}
+	if nativeSettings != nil {
+		nativeSettings.log("App information characteristic unavailable")
+	}
 	afterAppInfo()
 }
 func write(k string, b []byte) {
@@ -450,7 +455,7 @@ func write(k string, b []byte) {
 }
 func readable(k string) bool { return found[k] != 0 && msg(found[k], "properties")&2 != 0 }
 func askGallery() {
-	list = subscriptions(ap, ssid)
+	list = subscriptions()
 	subscribeNext()
 }
 func subscribeNext() {
@@ -671,7 +676,7 @@ func wrote(_ ID, _ SEL, p, c, e ID) {
 		offerLaunch("")
 		return
 	}
-	if e != 0 && k == appInfo {
+	if e != 0 && k == appInfo && nativeSettings == nil {
 		afterAppInfo()
 		return
 	}
@@ -686,12 +691,18 @@ func writeDone(k string) {
 		afterName()
 	case identity:
 		identified = true
+		if nativeSettings != nil {
+			nativeSettings.log("Camera identifier acknowledged")
+		}
 		if found["2A25"] != 0 && msg(found["2A25"], "properties")&2 != 0 {
 			read("2A25")
 		} else {
 			write(client, deviceName())
 		}
 	case appInfo:
+		if nativeSettings != nil {
+			nativeSettings.log("App information written")
+		}
 		afterAppInfo()
 	case rafSetting:
 		rawBLE.finish(msg(found[k], "properties")&8 != 0, "")

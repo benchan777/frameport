@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -12,6 +13,10 @@ import (
 var nativeSettings *settingsJob
 var fileOp fileEvent
 var settingsLost bool
+
+// Only accept the first 1143 value for this session's F14E request. A read
+// and a notification use the same CoreBluetooth callback and can race.
+var awaitingBackup bool
 
 func settingsCommand(self ID, action string) {
 	switch action {
@@ -23,8 +28,8 @@ func settingsCommand(self ID, action string) {
 		if nativeSettings == nil {
 			return
 		}
-		settingsLost = false
-		nativeSettings.log("Looking for X-E5 over Bluetooth")
+		settingsLost, awaitingBackup = false, false
+		nativeSettings.log("Frameport 0.22 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)
@@ -56,6 +61,20 @@ func settingsCommand(self ID, action string) {
 				return
 			}
 			msg(device, "setNotifyValue:forCharacteristic:", op.kind == "subscribe", ch)
+		case "probe":
+			// A notification may already have arrived while this command
+			// was waiting on the main queue.
+			fileOp = fileEvent{}
+			if !awaitingBackup || op.key != backupState {
+				return
+			}
+			nativeSettings.log(fmt.Sprintf("Waiting for 1143 · link connected %t · notifications enabled %t · readable %t",
+				msg(device, "state") == 2, msg(ch, "isNotifying") != 0, props&2 != 0))
+			if props&2 != 0 {
+				nativeSettings.log("Reading 1143 once without repeating the backup request")
+				fileOp = op
+				msg(device, "readValueForCharacteristic:", ch)
+			}
 		case "read":
 			if props&2 == 0 {
 				nativeSettings.fail(errors.New("camera settings are not readable"))
@@ -66,6 +85,9 @@ func settingsCommand(self ID, action string) {
 			if props&8 == 0 || len(op.data) == 0 || len(op.data) > int(msg(device, "maximumWriteValueLengthForType:", 0)) {
 				nativeSettings.fail(fmt.Errorf("confirmed Bluetooth write unavailable on %s (%d bytes)", op.key[:4], len(op.data)))
 				return
+			}
+			if op.key == backupRequest {
+				awaitingBackup = true
 			}
 			data := msg(cls("NSData"), "dataWithBytes:length:", unsafe.Pointer(&op.data[0]), len(op.data))
 			msg(device, "writeValue:forCharacteristic:type:", data, ch, 0)
@@ -81,7 +103,21 @@ func settingsDropped() {
 func settingsReady(fw string) {
 	wait.advance()
 	step = "settings"
-	nativeSettings.log("Connected · X-E5 · firmware " + fw)
+	phase = "camera settings"
+	nativeSettings.log("X-E5 firmware " + fw + " · checking Bluetooth services")
+	// Capture capabilities here. The worker must never call CoreBluetooth.
+	props := func(k string) uint {
+		if found[k] == 0 {
+			return 0
+		}
+		return uint(msg(found[k], "properties"))
+	}
+	for _, k := range []string{fileState, backupState, backupRequest} {
+		nativeSettings.log(fmt.Sprintf("%s · properties 0x%02X", k[:4], props(k)))
+	}
+	w := &nativeSettings.wire
+	w.setup = settingsSetup(props)
+	w.probeAfter = 10 * time.Second // XApp waits up to ten seconds for 1143.
 	nativeSettings.ready <- fw
 }
 func afterAppInfo() {
@@ -99,6 +135,21 @@ func settingsEvent(kind string, c, e ID) {
 	k := uuid(c)
 	if settingsLost {
 		return
+	}
+	if kind == "read" && k == backupState {
+		if fileOp.kind == "probe" && e != 0 {
+			fileOp = fileEvent{}
+			nativeSettings.log(fmt.Sprintf("1143 read failed (%d) · still listening", int(msg(e, "code"))))
+			return
+		}
+		if !awaitingBackup {
+			nativeSettings.log("Ignored 1143 outside the backup request")
+			return
+		}
+		awaitingBackup = false
+		if fileOp.kind == "probe" {
+			fileOp = fileEvent{}
+		}
 	}
 	if kind == "read" && (k == fileState || k == backupState || k == restoreState) {
 		kind = "state"
@@ -131,7 +182,7 @@ func settingsEvent(kind string, c, e ID) {
 			msg(d, "getBytes:length:", unsafe.Pointer(&ev.data[0]), n)
 		}
 	} else if (kind == "subscribe" || kind == "unsubscribe") && ((msg(c, "isNotifying") != 0) != (kind == "subscribe")) {
-		ev.err = errors.New("camera settings notifications unavailable")
+		ev.err = fmt.Errorf("notification change not confirmed on %s", k[:4])
 	}
 	select {
 	case nativeSettings.wire.events <- ev:

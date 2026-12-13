@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.22
+
+Register the X-E5's general Bluetooth notifications and read available camera status before requesting a settings backup. If the readiness notification is missing after ten seconds, check the Bluetooth link and read the backup state once when supported. Never repeat a restore write. Include connection stages and notification status in Transfer diagnostics.
+
 ## 0.21
 
 Keep **Backup & Restore** visible during setup, gallery browsing and imports. Browse saved backups or show them in Finder without interrupting a photo session. Camera settings transfers still require a separate Bluetooth connection.
