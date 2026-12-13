@@ -69,6 +69,12 @@ func (c *camera) previewName(id uint32) (string, error) {
 	if n == "" && e == nil {
 		return "", errors.New("camera returned no filename")
 	}
+	if c.xe5() && e == nil && n != "" {
+		if c.propNames == nil {
+			c.propNames = make(map[uint32]string)
+		}
+		c.propNames[id] = n
+	}
 	return n, e
 }
 

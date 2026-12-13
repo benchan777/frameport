@@ -19,6 +19,7 @@ type camera struct {
 	net.Conn
 	scanState
 	launch uint32
+	raw    rawTransfer
 	tx     uint32
 	name   string
 	ids    []uint32
@@ -155,6 +156,9 @@ func (c *camera) setup() error {
 	}
 	c.name = wide(b[28:])
 	c.traceLine(fmt.Sprintf("Wi-Fi session accepted · Bluetooth launch %d", c.launch))
+	if c.xe5() {
+		c.traceLine(c.raw.summary())
+	}
 	time.Sleep(100 * time.Millisecond)
 	if _, e = c.call(0x1002, nil, 1); e != nil {
 		return e

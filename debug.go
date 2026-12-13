@@ -84,5 +84,11 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 			}
 		}
 	}
+	if e == nil && (op == 0x1008 || op == 0x9054) && len(out) >= 18 {
+		s += fmt.Sprintf(" · format %04X · object %d B · thumb %d B", u16(out[4:]), u32(out[8:]), u32(out[14:]))
+	}
+	if e == nil && (op == 0x100a || op == 0x9055) {
+		s += fmt.Sprintf(" · JPEG %t", len(out) > 2 && out[0] == 255 && out[1] == 216)
+	}
 	c.traceLine(fmt.Sprintf("#%d %s → %s · %d ms", c.tx, tag, s, time.Since(t).Milliseconds()))
 }

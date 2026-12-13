@@ -27,11 +27,12 @@ var step string
 
 var link string
 var wifi wifiState
+var rawBLE rawTransfer
 var list []string
 var subscribed, polls int
 var firstRead bool
 
-func report(s string) { update(radio{Message: s, Link: link}) }
+func report(s string) { update(radio{RAW: rawBLE, Message: s, Link: link}) }
 
 var wait pairingWait
 var phase string
@@ -67,6 +68,7 @@ func resetRadio() {
 	wait.attempt = 0
 	link = ""
 	wifi = wifiState{}
+	rawBLE = rawTransfer{}
 	list = nil
 	subscribed = 0
 	polls = 0
@@ -132,6 +134,11 @@ func command(self ID, _ SEL, arg ID) {
 			read(identity)
 		}
 		if action == fmt.Sprintf("timeout:%d", wait.serial) {
+			if step == "write"+rafSetting {
+				rawBLE.finish(false, "timed out")
+				offerLaunch("")
+				return
+			}
 			failPair("Timed out · " + phase + ".")
 		}
 		return
@@ -163,7 +170,7 @@ func command(self ID, _ SEL, arg ID) {
 	case "scan":
 		resetRadio()
 		step = "scan"
-		report("Looking for an X-E5 in pairing mode…")
+		report("Looking for an X-E5 nearby…")
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 	default:
 		resetRadio()
@@ -176,7 +183,7 @@ func changed(_ ID, _ SEL, m ID) {
 	switch msg(m, "state") {
 	case 5:
 		if step == "scan" {
-			report("Looking for an X-E5 in pairing mode…")
+			report("Looking for an X-E5 nearby…")
 			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 		}
 	case 4:
@@ -201,7 +208,7 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	step = "found"
-	report("Found " + n + " · Choose Pair and check the codes.")
+	report("Found " + n + " · Choose Connect. Confirm any matching codes.")
 }
 func connected(self ID, _ SEL, m, p ID) {
 	if m != manager || p != device || step != "connect" {
@@ -219,6 +226,7 @@ func lost(_ ID, _ SEL, m, p, e ID) {
 		return
 	}
 	link = "Bluetooth disconnected"
+	rawBLE.finish(false, "Bluetooth disconnected")
 	if step == "ready" {
 		showNetwork()
 		return
@@ -323,6 +331,8 @@ func write(k string, b []byte) {
 		begin("Acknowledging the X-E5 identifier")
 	case appInfo:
 		begin("Sending connection information")
+	case rafSetting:
+		begin("Requesting RAW transfer")
 	case launch:
 		begin("Requesting the camera gallery")
 	}
@@ -334,6 +344,11 @@ func write(k string, b []byte) {
 	data := msg(cls("NSData"), "dataWithBytes:length:", unsafe.Pointer(&b[0]), len(b))
 	if flags&8 == 0 {
 		if msg(device, "canSendWriteWithoutResponse") == 0 {
+			if k == rafSetting {
+				rawBLE.finish(false, "Bluetooth busy")
+				offerLaunch("")
+				return
+			}
 			failPair(phase + " · Bluetooth busy.")
 			return
 		}
@@ -397,7 +412,26 @@ func initialAP() {
 	}
 	offerLaunch("")
 }
+
+// This runs after subscribing and reading the AP state. Serialize the
+// optional RAW write with the same main-queue state machine as the launch.
+// AP notifications received during the write only update wifi.state.
 func offerLaunch(prefix string) {
+	if rawBLE.Pending {
+		return
+	}
+	if rawBLE.Diagnostic == "" {
+		var service string
+		var props uint64
+		if ch := found[rafSetting]; ch != 0 {
+			service = uuid(msg(ch, "service"))
+			props = uint64(msg(ch, "properties"))
+		}
+		if payload := rawBLE.begin(service, props, wifi.ready()); payload != nil {
+			write(rafSetting, payload)
+			return
+		}
+	}
 	wait.advance()
 	if wifi.ready() {
 		showNetwork()
@@ -406,7 +440,7 @@ func offerLaunch(prefix string) {
 	launchMode.Store(0)
 	step = "offer"
 	phase = "Waiting for camera pairing"
-	update(radio{Link: link, CanStart: true, Message: fmt.Sprintf("%s%s · %d subscriptions. Wait for the camera to finish pairing before starting Wi-Fi. If the codes differ, cancel on both devices.", prefix, wifi.label(), subscribed)})
+	update(radio{RAW: rawBLE, Link: link, CanStart: true, Message: fmt.Sprintf("%s%s · %d subscriptions. Once pairing finishes, start camera Wi-Fi.", prefix, wifi.label(), subscribed)})
 }
 func showNetwork() {
 	if !wifi.ready() {
@@ -414,7 +448,7 @@ func showNetwork() {
 	}
 	wait.advance()
 	step = "ready"
-	update(radio{Link: link, Message: "The camera reports Wi-Fi is ready. Join this network in the Mac Wi-Fi menu, then open the gallery.", Network: network, Key: key})
+	update(radio{RAW: rawBLE, Link: link, Message: "The camera reports Wi-Fi is ready. Join this network in the Mac Wi-Fi menu, then open the gallery.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
 	wifi.parse(b)
@@ -522,6 +556,11 @@ func wrote(_ ID, _ SEL, p, c, e ID) {
 		read(identity)
 		return
 	}
+	if e != 0 && k == rafSetting {
+		rawBLE.finish(false, fmt.Sprintf("Bluetooth error %d", int(msg(e, "code"))))
+		offerLaunch("")
+		return
+	}
 	if e != 0 && k == appInfo {
 		read(ssid)
 		return
@@ -544,6 +583,9 @@ func writeDone(k string) {
 		}
 	case appInfo:
 		read(ssid)
+	case rafSetting:
+		rawBLE.finish(msg(found[k], "properties")&8 != 0, "")
+		offerLaunch("")
 	case launch:
 		if wifi.ready() {
 			showNetwork()

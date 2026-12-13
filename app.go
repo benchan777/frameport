@@ -36,6 +36,7 @@ type scanningConn struct {
 var activeScan atomic.Pointer[scanningConn]
 
 type radio struct {
+	RAW                         rawTransfer
 	Message, Network, Key, Link string
 	CanStart                    bool
 	Launch                      uint32
@@ -76,6 +77,11 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 	}
 	if info.Size() != int64(size) {
 		return "", errors.New("incomplete photo")
+	}
+	if strings.EqualFold(filepath.Ext(name), ".raf") {
+		if e = checkRAF(f, size); e != nil {
+			return "", e
+		}
 	}
 	if e = f.Sync(); e != nil {
 		return "", e
@@ -173,6 +179,12 @@ func action(q request) (any, error) {
 		}
 		return true, nil
 	case "connect":
+		radioLock.Lock()
+		snap := status
+		radioLock.Unlock()
+		if snap.RAW.Pending {
+			return nil, errors.New("waiting for the camera to acknowledge RAW transfer")
+		}
 		ip := net.ParseIP(q.IP)
 		if ip.To4() == nil || !ip.IsPrivate() {
 			return nil, errors.New("enter the camera’s private IPv4 address")
@@ -182,7 +194,7 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
 		}
-		c := &camera{Conn: conn, launch: launchMode.Load()}
+		c := &camera{Conn: conn, launch: launchMode.Load(), raw: snap.RAW}
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e
