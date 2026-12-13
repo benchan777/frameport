@@ -1,0 +1,16 @@
+# macOS and local builds
+.DS_Store
+/build/
+/Frameport
+*.app/
+*.test
+*.dSYM/
+*.zip
+*.apk
+*.xapk
+*.pcap*
+*.log
+*.RAF
+*.raf
+debug.txt
+FTLPTPIPLog.txt
