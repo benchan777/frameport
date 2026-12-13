@@ -54,18 +54,25 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 		s = "transport failure"
 	} else if op == 0x1015 && len(args) > 0 {
 		switch args[0] {
+		case 0xd244:
+			if len(out) == 1 {
+				s += fmt.Sprintf(" · %d", out[0])
+			}
 		case 0xd212:
+			if len(out) > 2 && len(out) < 8 {
+				s += fmt.Sprintf(" short event %X", out)
+			}
 			if len(out) >= 2 && int(u16(out))*6+2 <= len(out) {
 				for i := 0; i < min(64, int(u16(out))); i++ {
 					p := out[2+6*i:]
 					s += fmt.Sprintf(" %04X", u16(p))
 					switch u16(p) {
-					case 0xdf00, 0xd222, 0xd244, 0xd620, 0xd220:
+					case 0xdf00, 0xd222, 0xd244, 0xd620, 0xd220, 0xd400, 0xd401, 0xd52f:
 						s += fmt.Sprintf("=%d", u32(p[2:]))
 					}
 				}
 			}
-		case 0xd621, 0xd620, 0xdf28, 0xd244, 0xd235:
+		case 0xd621, 0xd620, 0xdf28, 0xd235:
 			if len(out) >= 4 {
 				s += fmt.Sprintf(" · %d", u32(out))
 			}

@@ -62,9 +62,17 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 	if c.start.IsZero() {
 		c.start = time.Now()
 	}
+	if c.lost {
+		return nil, errors.New("connection lost · disconnect and reopen the gallery")
+	}
 	t := time.Now()
 	defer func() {
 		c.record(t, code, args, data, out, err)
+		var codeErr rejected
+		if err != nil && !errors.As(err, &codeErr) {
+			c.lost = true
+			c.Close()
+		}
 		key := uint32(code)
 		if code == 0x1015 && len(args) > 0 {
 			key = args[0]
@@ -166,9 +174,9 @@ func (c *camera) setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return c.viewer(false)
+	return c.viewer()
 }
-func (c *camera) viewer(reopen bool) error {
+func (c *camera) viewer() error {
 	var e error
 	var b []byte
 	var reject rejected
@@ -177,11 +185,6 @@ func (c *camera) viewer(reopen bool) error {
 	}
 	if _, e = c.get(0xd212); e != nil {
 		return e
-	}
-	if reopen {
-		if _, e = c.query(0x1015, 0xdf28); e != nil {
-			return e
-		}
 	}
 	b, e = c.query(0x1015, 0xdf28)
 	if e != nil {
@@ -203,6 +206,17 @@ func (c *camera) viewer(reopen bool) error {
 	}
 	if _, e = c.query(0x1015, 0xd244); e != nil && !errors.As(e, &reject) {
 		return e
+	}
+	if c.xe5() {
+		// DF00 can still be 6 at session open. Allow the asynchronous
+		// viewer transition to complete before touching the gallery.
+		for i := 0; i < 12 && c.details[0xdf00] != "20"; i++ {
+			time.Sleep(120 * time.Millisecond)
+			if _, e = c.query(0x1015, 0xd212); e != nil && !unavailable(e) {
+				return e
+			}
+		}
+		c.traceLine("Index first · playback requests 9054 and D22B skipped")
 	}
 	return c.gallery()
 }

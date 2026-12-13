@@ -97,6 +97,9 @@ type request struct {
 
 func disconnect() {
 	if cam != nil {
+		if cam.applied && !cam.lost {
+			cam.call(0x9051, words(0))
+		}
 		cam.call(0x1003, nil)
 		cam.Close()
 		cam = nil

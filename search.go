@@ -123,6 +123,8 @@ func dateTotal(b []byte) (uint32, bool) {
 func (c *camera) searchInfo(op uint16, b []byte) {
 	switch op {
 	case 0x9050:
+		c.formatMask = stillFormats(b)
+		c.traceLine(fmt.Sprintf("D604 · advertised still formats %04X", c.formatMask))
 		names, ok := descriptors(b)
 		if ok {
 			c.search = folderSearch(names)

@@ -1,0 +1,127 @@
+package main
+
+import (
+	"fmt"
+	"net"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestXE5Trace(t *testing.T) {
+	for _, test := range []string{"events", "sequential", "empty"} {
+		t.Run(test, func(t *testing.T) {
+			a, b := net.Pipe()
+			defer a.Close()
+			c := camera{Conn: a, name: "X-E5"}
+			done := make(chan error, 1)
+			go func() {
+				defer b.Close()
+				b.SetDeadline(time.Now().Add(4 * time.Second))
+				done <- func() error {
+					if _, e := frame(b); e != nil {
+						return e
+					}
+					hello := make([]byte, 82)
+					copy(hello, words(82, 2))
+					copy(hello[28:], []byte("X\x00-\x00E\x005\x00"))
+					b.Write(hello)
+					events, sets := 0, 0
+					for {
+						x, e := frame(b)
+						if e != nil {
+							return e
+						}
+						op, tx := u16(x[6:]), u32(x[8:])
+						resp := uint16(0x2001)
+						var data []byte
+						switch op {
+						case 0x1002:
+						case 0x1003:
+							if sets != 1 {
+								return fmt.Errorf("version sent %d times", sets)
+							}
+							return nil
+						case 0x1016:
+							if _, e = frame(b); e != nil {
+								return e
+							}
+							if u32(x[12:]) == 0xdf28 {
+								sets++
+							}
+						case 0x9050:
+							data = words(0)
+						case 0x9052:
+							data = words(0)
+						case 0x9053:
+							data = make([]byte, 27)
+						case 0x1015:
+							prop := u32(x[12:])
+							data = words(0)
+							switch prop {
+							case 0xdf28:
+								data = words(3)
+							case 0xd244:
+								data = []byte{1}
+							case 0xd212:
+								events++
+								data = []byte{0, 0}
+								if events == 1 {
+									data = []byte{1, 0, 0, 0xdf, 6, 0, 0, 0}
+								}
+								if events == 4 {
+									data = []byte{2, 0, 0, 0xdf, 20, 0, 0, 0, 0x22, 0xd2, 0, 0, 0, 0}
+								}
+								if events == 6 {
+									data = make([]byte, 7)
+								}
+							case 0xd620, 0xd621:
+								if events < 4 {
+									return fmt.Errorf("index before mode event")
+								}
+								if test == "events" && events >= 7 {
+									data = words(2)
+									if prop == 0xd621 {
+										data = words(2, 35, 42)
+									}
+								}
+							default:
+								return fmt.Errorf("unexpected property %X", prop)
+							}
+						case 0x1008:
+							if test == "sequential" && u32(x[12:]) <= 2 {
+								data = make([]byte, 53)
+								data[52] = 6
+								data = append(data, []byte("A\x00.\x00J\x00P\x00G\x00\x00\x00")...)
+							} else {
+								resp = 0x2009
+							}
+						default:
+							return fmt.Errorf("unexpected operation %X", op)
+						}
+						if data != nil {
+							b.Write(packet(2, op, tx, data))
+						}
+						b.Write(packet(3, resp, tx, nil))
+					}
+				}()
+			}()
+			if err := c.setup(); err != nil {
+				t.Fatal(err)
+			}
+			for i := 1; i < 36; i++ {
+				if err := c.scan(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c.Write(packet(1, 0x1003, c.tx+1, nil))
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			want := map[string][]uint32{"events": {35, 42}, "sequential": {1, 2}}[test]
+			if !reflect.DeepEqual(c.ids, want) {
+				t.Fatal(c.ids)
+			}
+		})
+	}
+}

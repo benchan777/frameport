@@ -57,6 +57,9 @@ func (c *camera) gallery() error {
 	return c.scan(false)
 }
 func (c *camera) initializeList() error {
+	if c.xe5() {
+		return c.filterInfo()
+	}
 	c.current = 0
 	c.cover = nil
 	_, e := c.query(0x9054, currentImage)
@@ -77,6 +80,9 @@ func (c *camera) filterInfo() error {
 	}{
 		{0x9050, nil}, {0x1015, []uint32{0xd22b}}, {0x9053, []uint32{0, 30000}},
 	} {
+		if c.xe5() && q.op == 0x1015 {
+			continue
+		}
 		b, err := c.query(q.op, q.args...)
 		if err == nil {
 			c.searchInfo(q.op, b)
