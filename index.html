@@ -117,8 +117,60 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #restoreResult{color:var(--green);font-weight:550}
 #quickStart{padding:10px 20px}
 #stepMode{font-size:13px}
+#backupLaunch{padding:8px 12px;display:inline-flex;align-items:center;gap:8px}
+#backupLaunch svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+#backups{width:min(560px,94vw);max-height:90vh;overflow:auto}
+#backups [hidden],#backupLaunch[hidden]{display:none}
+#backupClose{font-size:22px;line-height:1;color:var(--muted)}
+#newBackup,#backupChoice,#backupWork{padding:16px;background:var(--soft);border-radius:12px;overflow-wrap:anywhere}
+#backupLabel{display:block;margin-bottom:7px;font-weight:600}
+#backupName{flex:1;min-width:112px}
+#savedTitle{margin:15px 0 6px}
+#backupItems{max-height:33vh;overflow:auto}
+#backupItems article{padding:12px 0;border-top:1px solid var(--line);gap:6px}
+#backupItems article>div:first-child{flex:1;min-width:160px;overflow-wrap:anywhere}
+#backupItems small,#backupAmount{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#backupItems button,#backupFolder{font-size:13px;padding:6px 9px}
+#backupItems .row{gap:4px}
+#backupItems p{margin:0;padding:14px 0;border-top:1px solid var(--line)}
+#backupNotice{margin-top:12px;color:var(--green);overflow-wrap:anywhere}
+#backupNotice:empty{display:none}
+#backupNotice[data-error=true],#backups .danger{color:var(--alert)}
+#backupWork p{margin-bottom:10px}
+#backupWork b{color:var(--green)}
+#backupBar:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent),var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.8s infinite linear}@keyframes backupSweep{from{background-position:100% 0}to{background-position:0 0}}
+#backupLog{max-height:140px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.19</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.20</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Camera settings</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<dialog id="backups" aria-labelledby="backupTitle">
+ <div class="row spread"><h2 id="backupTitle">Camera settings</h2><button class="link" id="backupClose" aria-label="Close camera settings">×</button></div>
+ <p>Back up or restore your X-E5 over Bluetooth. Keep the camera on, close by and disconnected from your phone.</p>
+ <div id="backupWork" hidden>
+  <b id="backupStage"></b>
+  <p id="backupNote" role="status"></p>
+  <progress id="backupBar" max="1" aria-label="Settings transfer" hidden></progress>
+  <div id="backupAmount"></div>
+  <button id="backupStop" hidden>Stop</button>
+  <div id="backupConfirmBox" hidden>
+   <p>Make sure this is the right camera and the battery is charged. Keep Frameport open and the camera on until it finishes.</p>
+   <div class="row"><button id="backupCancel">Cancel</button><button class="primary" id="backupConfirm">Replace camera settings</button></div>
+  </div>
+ </div>
+ <div id="backupManage">
+  <form id="newBackup">
+   <label for="backupName" id="backupLabel">New backup</label>
+   <div class="row"><input id="backupName" required maxlength="64" autocomplete="off" placeholder="Backup name"><button type="button" id="backupUndo" hidden>Cancel</button><button class="primary" id="backupSubmit">Back up now</button></div>
+  </form>
+  <div id="backupChoice" hidden>
+   <b id="choiceTitle"></b><p id="choiceInfo"></p>
+   <div class="row"><button id="choiceCancel">Cancel</button><button id="choiceOK" class="primary"></button></div>
+  </div>
+  <div class="row spread" id="savedTitle"><b>Saved on this Mac</b><button class="link" id="backupFolder">Show in Finder</button></div>
+  <div id="backupItems"></div>
+ </div>
+ <div id="backupNotice" role="status"></div>
+ <details id="backupDebug" hidden><summary>Transfer diagnostics</summary><button class="link" id="copyBackup" type="button">Copy diagnostics</button><pre id="backupLog"></pre></details>
+</dialog>
 <dialog id="preferences" aria-labelledby="settingsTitle">
 <div class="row spread"><h2 id="settingsTitle">Settings</h2><button aria-label="Close settings" id="closeSettings">×</button></div>
 <div id="appearanceLabel">Appearance</div>
@@ -206,6 +258,119 @@ async function api(action,index=0,extra={}){
  }
  if(x?.error)throw Error(x.error);return x
 }
+// Camera settings use a separate, Bluetooth-only connection.
+{
+ const modal=$('backups'),name=$('backupName')
+ let editing=null,choice=null,op='',running=false,ticket='',timer
+ function notice(text,error=false){
+  $('backupNotice').textContent=text
+  $('backupNotice').dataset.error=String(error)
+ }
+ function resetForm(){
+  choice=editing=null
+  $('backupChoice').hidden=$('backupUndo').hidden=true
+  $('newBackup').hidden=false
+  $('backupSubmit').textContent='Back up now'
+  $('backupLabel').textContent='New backup'
+  name.value='X-E5 · '+new Date().toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+ }
+ function choose(item,action){
+  resetForm();notice('')
+  if(action==='Rename'){
+   editing=item;name.value=item.Name;$('backupUndo').hidden=false
+   $('backupSubmit').textContent='Save name';$('backupLabel').textContent='Rename backup'
+   name.focus();name.select();return
+  }
+  op=action;choice=item
+  $('backupChoice').hidden=false;$('newBackup').hidden=true
+  $('choiceTitle').textContent=action+' “'+item.Name+'”?'
+  $('choiceOK').textContent=action==='Restore'?'Prepare restore':'Delete backup'
+  $('choiceInfo').textContent=action==='Restore'?'Frameport will check firmware '+item.Firmware+' and back up the current settings first. You’ll confirm before anything is replaced.':'This permanently deletes this copy from your Mac. Your camera will stay unchanged.'
+  $('choiceOK').className=action==='Restore'?'primary':'danger'
+  $('choiceCancel').focus()
+ }
+ async function list(){
+  const result=await api('backupList'),items=$('backupItems')
+  items.replaceChildren()
+  for(const item of result.Items){
+   const row=document.createElement('article'),info=document.createElement('div'),title=document.createElement('b'),meta=document.createElement('small'),controls=document.createElement('div')
+   title.textContent=item.Name
+   meta.textContent=new Date(item.Date).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+' · FW '+item.Firmware
+   row.className=controls.className='row'
+   info.append(title,meta)
+   for(const action of ['Restore','Rename','Delete']){
+    const b=document.createElement('button');b.textContent=action;b.setAttribute('aria-label',action+' '+item.Name)
+    b.className=action==='Restore'?'':action==='Delete'?'link danger':'link'
+    b.onclick=()=>choose(item,action);controls.append(b)
+   }
+   row.append(info,controls);items.append(row)
+  }
+  if(!result.Items.length){const empty=document.createElement('p');empty.textContent='No X-E5 backups saved yet.';items.append(empty)}
+  if(result.Unreadable)notice(result.Unreadable+' unreadable backup(s) hidden. Check the folder in Finder.',true)
+ }
+ function busyUI(on){
+  running=on;$('backupClose').disabled=on
+  $('backupManage').hidden=on;$('backupWork').hidden=!on
+ }
+ async function watch(){
+  clearTimeout(timer)
+  try{
+   const s=await api('backupStatus')
+   $('backupDebug').hidden=!s.Log;$('backupLog').textContent=s.Log
+   if(!s.Busy){
+    busyUI(false);resetForm();notice(s.Message,s.Failed);await list();return
+   }
+   busyUI(true);ticket=s.Ticket
+   $('backupStage').textContent=s.Stage+' · '+s.Name
+   $('backupNote').textContent=s.Message
+   $('backupAmount').textContent=s.Bytes?s.Bytes.toLocaleString()+(s.Total?' / '+s.Total.toLocaleString():'')+' bytes':''
+   $('backupBar').hidden=s.Confirm
+   if(s.Total)$('backupBar').value=s.Bytes/s.Total
+   else $('backupBar').removeAttribute('value')
+   $('backupConfirmBox').hidden=!s.Confirm
+   $('backupStop').hidden=s.Stage!=='Connecting'
+  }catch(e){notice(e.message,true)}
+  if(running)timer=setTimeout(watch,300)
+ }
+ async function execute(action,extra={}){
+  if(running)return
+  notice('');busyUI(true);$('copyBackup').textContent='Copy diagnostics';$('backupDebug').open=false
+  $('backupStage').textContent='Connecting…';$('backupNote').textContent='';$('backupAmount').textContent=''
+  $('backupBar').hidden=$('backupConfirmBox').hidden=$('backupStop').hidden=true
+  try{await api(action,0,extra);await watch()}
+  catch(e){busyUI(false);notice(e.message,true)}
+ }
+ $('backupLaunch').onclick=async()=>{
+  if(ending||openingGallery||gallery||!$('stop').hidden)return
+  resetForm();notice('');modal.showModal()
+  try{await list();const s=await api('backupStatus');if(s.Busy)await watch();else{$('backupDebug').hidden=!s.Log;$('backupLog').textContent=s.Log}}catch(e){notice(e.message,true)}
+ }
+ modal.oncancel=e=>{if(running)e.preventDefault()}
+ $('backupClose').onclick=()=>{if(!running)modal.close()}
+ $('backupUndo').onclick=$('choiceCancel').onclick=resetForm
+ $('copyBackup').onclick=async()=>{
+  const sel=window.getSelection(),range=document.createRange()
+  range.selectNodeContents($('backupLog'));sel.removeAllRanges();sel.addRange(range)
+  if(document.execCommand('copy')){sel.removeAllRanges();$('copyBackup').textContent='Copied'}
+  else $('copyBackup').textContent='Press ⌘C to copy'
+ }
+ $('backupFolder').onclick=()=>api('backupFolder').catch(e=>notice(e.message,true))
+ $('newBackup').onsubmit=async e=>{
+  e.preventDefault()
+  if(!name.value.trim()){notice('Enter a name for the backup.',true);return}
+  if(!editing)return execute('backupCreate',{name:name.value})
+  try{await api('backupRename',0,{id:editing.ID,name:name.value});resetForm();await list()}catch(e){notice(e.message,true)}
+ }
+ $('choiceOK').onclick=async()=>{
+  if(op==='Restore')return execute('backupPrepare',{id:choice.ID})
+  try{await api('backupDelete',0,{id:choice.ID});resetForm();await list()}catch(e){notice(e.message,true)}
+ }
+ for(const id of ['backupConfirm','backupCancel','backupStop'])$(id).onclick=async()=>{
+  $('backupConfirmBox').hidden=$('backupStop').hidden=true
+  try{await api(id,0,{ticket})}catch(e){notice(e.message,true)}
+ }
+}
+
 function fail(e){$('msg').textContent=e.message}
 function on(id,fn){$(id).onclick=async()=>{$('msg').textContent='';try{await fn()}catch(e){fail(e)}}}
 on('compare',async()=>{
@@ -289,6 +454,7 @@ let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
 let handling=false,ending=false,lastProbe=0,manualProbe=false
 function connectionView(){
  const running=!$('stop').hidden
+ $('backupLaunch').hidden=running||!!gallery
  const quick=quickRun
  $('setup').classList.toggle('quick',quick)
  $('quickStart').hidden=running
@@ -535,6 +701,7 @@ function markOffline(){
  pageInfo()
 }
 function startGallery(x){
+ $('backupLaunch').hidden=true
  clearInterval(heartbeat)
  const g=gallery={cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
@@ -642,6 +809,7 @@ function applyTheme(value){
 }
 applyTheme(document.documentElement.dataset.theme)
 window.openSettings=()=>{
+ if($('backups').open)return
  const d=$('preferences')
  if(!d.open){$('settingsError').textContent='';d.showModal()}
  $(document.documentElement.dataset.theme).focus()

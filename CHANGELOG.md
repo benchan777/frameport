@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.20
+
+Add Bluetooth backup and restore for X-E5 settings. Save named backups on the Mac, verify each transfer and automatically back up current settings before asking for restore confirmation. Check firmware compatibility and keep settings transfers separate from photo imports. Tested with simulated camera responses.
+
 ## 0.19
 
 Remember the main window’s size and position between launches using macOS window autosave. Center the window on first launch or if the saved screen is unavailable.

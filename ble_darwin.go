@@ -59,6 +59,12 @@ func retryIdentity() {
 	schedule("retry", 1)
 }
 func failPair(reason string) {
+	if nativeSettings != nil {
+		wait.advance()
+		step = "failed"
+		nativeSettings.fail(fmt.Errorf("%s", reason))
+		return
+	}
 	wait.advance()
 	step = "failed"
 	report(reason + " Choose Stop and restart pairing.")
@@ -157,6 +163,10 @@ func pollCameraWiFi(action string) {
 }
 func command(self ID, _ SEL, arg ID) {
 	action := text(arg)
+	if action == "settingsConnect" || action == "settingsEnd" || action == "settingsIO" {
+		settingsCommand(self, action)
+		return
+	}
 	if strings.HasPrefix(action, "poll:") {
 		pollCameraWiFi(action)
 		return
@@ -229,6 +239,14 @@ func changed(_ ID, _ SEL, m ID) {
 	if manager != m {
 		return
 	}
+	if nativeSettings != nil {
+		switch msg(m, "state") {
+		case 2, 3, 4:
+			failPair("Check Bluetooth power and Frameport’s Bluetooth permission")
+			settingsDropped()
+			return
+		}
+	}
 	switch msg(m, "state") {
 	case 5:
 		if step == "scan" {
@@ -256,6 +274,13 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	}
 	msg(m, "stopScan")
 	device = msg(p, "retain")
+	if nativeSettings != nil {
+		step = "connect"
+		begin("Connecting to X-E5")
+		nativeSettings.stage("Connecting", "X-E5 found. Confirm only matching pairing codes.")
+		msg(manager, "connectPeripheral:options:", device, ID(0))
+		return
+	}
 	step = "found"
 	update(radio{CanPair: true, Link: link, Message: "Found " + n + " · Choose Connect. Confirm only matching codes."})
 }
@@ -272,6 +297,12 @@ func connected(self ID, _ SEL, m, p ID) {
 }
 func lost(_ ID, _ SEL, m, p, e ID) {
 	if m != manager || p != device {
+		return
+	}
+	if nativeSettings != nil {
+		wait.advance()
+		step = "failed"
+		settingsDropped()
 		return
 	}
 	link = "Bluetooth disconnected"
@@ -327,9 +358,13 @@ func characteristics(_ ID, _ SEL, p, s, e ID) {
 	if pending != 0 {
 		return
 	}
-	for _, k := range []string{identity, client, ssid, launch} {
+	required := []string{identity, client, ssid, launch}
+	if nativeSettings != nil {
+		required = []string{identity, client, backupRequest, backupState, fileState, fileResult, fileIndex, blockSize, fileBlock, fileInfo}
+	}
+	for _, k := range required {
 		if found[k] == 0 {
-			failPair("The camera did not expose the expected pairing services.")
+			failPair("Missing camera service " + k[:4])
 			return
 		}
 	}
@@ -364,7 +399,7 @@ func afterName() {
 		write(appInfo, []byte{0x80, 1, 1})
 		return
 	}
-	read(ssid)
+	afterAppInfo()
 }
 func write(k string, b []byte) {
 	step = "write" + k
@@ -441,6 +476,10 @@ func subscribeNext() {
 	initialAP()
 }
 func notified(_ ID, _ SEL, p, c, e ID) {
+	if nativeSettings != nil && step == "settings" && p == device {
+		settingsEvent("notify", c, e)
+		return
+	}
 	if p != device || step != "notify"+uuid(c) {
 		return
 	}
@@ -525,6 +564,10 @@ func handleAP(b []byte) {
 	}
 }
 func value(_ ID, _ SEL, p, c, e ID) {
+	if nativeSettings != nil && step == "settings" && p == device {
+		settingsEvent("read", c, e)
+		return
+	}
 	if p != device {
 		return
 	}
@@ -534,6 +577,9 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	if k == ap {
+		if nativeSettings != nil {
+			return
+		}
 		if step == "failed" || step == "" {
 			return
 		}
@@ -579,6 +625,10 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		msg(d, "getBytes:length:", unsafe.Pointer(&b[0]), n)
 	}
 	switch k {
+	case "2A26":
+		if nativeSettings != nil {
+			firmwareRead(b)
+		}
 	case identity:
 		reply := pairingReply(b)
 		if reply == nil {
@@ -604,6 +654,10 @@ func value(_ ID, _ SEL, p, c, e ID) {
 	}
 }
 func wrote(_ ID, _ SEL, p, c, e ID) {
+	if nativeSettings != nil && step == "settings" && p == device {
+		settingsEvent("write", c, e)
+		return
+	}
 	if p != device || step != "write"+uuid(c) {
 		return
 	}
@@ -618,7 +672,7 @@ func wrote(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	if e != 0 && k == appInfo {
-		read(ssid)
+		afterAppInfo()
 		return
 	}
 	if problem(e) {
@@ -638,7 +692,7 @@ func writeDone(k string) {
 			write(client, deviceName())
 		}
 	case appInfo:
-		read(ssid)
+		afterAppInfo()
 	case rafSetting:
 		rawBLE.finish(msg(found[k], "properties")&8 != 0, "")
 		offerLaunch("")
@@ -655,6 +709,7 @@ func writeDone(k string) {
 }
 func makeDelegate() ID {
 	table := map[string]any{
+		"windowShouldClose:":                                            allowWindowClose,
 		"applicationShouldTerminate:":                                   shouldQuit,
 		"locationManagerDidChangeAuthorization:":                        locationChanged,
 		"applicationShouldTerminateAfterLastWindowClosed:":              func(ID, SEL, ID) bool { return true },

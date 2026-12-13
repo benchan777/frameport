@@ -109,6 +109,7 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 }
 
 type request struct {
+	ID, Name, Ticket      string
 	Option                string
 	Enabled               bool
 	Action, IP, Theme     string
@@ -125,6 +126,15 @@ func disconnect() {
 	}
 }
 func action(q request) (any, error) {
+	if strings.HasPrefix(q.Action, "backup") {
+		return settingsAction(q)
+	}
+	if configActive() {
+		switch q.Action {
+		case "scan", "stop", "pair", "connect", "startwifi", "alternate", "autowifi", "joinWiFi":
+			return nil, errors.New("finish the camera settings transfer first")
+		}
+	}
 	switch q.Action {
 	case "option":
 		return true, setOption(q.Option, q.Enabled)

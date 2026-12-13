@@ -73,6 +73,7 @@ func main() {
 	applyAppAppearance()
 	bounds := rect{0, 0, 1024, 716}
 	win := msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", bounds, 15, 2, false)
+	msg(win, "setDelegate:", delegate)
 	msg(win, "setTitle:", str("Frameport"))
 	view := msg(msg(cls("WKWebView"), "alloc"), "initWithFrame:configuration:", bounds, msg(cls("WKWebViewConfiguration"), "new"))
 	webView = view

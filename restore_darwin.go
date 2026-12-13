@@ -76,6 +76,9 @@ func init() {
 var quitting atomic.Bool
 
 func shouldQuit(_ ID, _ SEL, _ ID) uint64 {
+	if configActive() {
+		return 0
+	}
 	if !preferences().Restore {
 		return 1
 	}

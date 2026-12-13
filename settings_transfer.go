@@ -1,0 +1,276 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// XApp 2.7.6(1) uses the BLE file service independently of the photo session.
+const (
+	backupRequest  = "F14E7A88-6F57-4872-A69B-B47EF3295C9B"
+	backupState    = "11438C83-CFB0-4511-841B-759E0D2321C8"
+	restoreRequest = "F1897EB9-A9AA-40F0-8CE6-2FA7915BC459"
+	restoreState   = "4B3A413C-230F-42BC-B3ED-B1DB2EADEE82"
+	fileInfo       = "C922AC69-9480-4348-8F4B-9EE29BC30D1D"
+	fileBlock      = "AC0C799A-FA6C-4DF5-BBC5-BB95CCE7E6EA"
+	blockSize      = "7F3400FE-17E7-4B80-8A0E-81B0343C1B49"
+	fileState      = "2E27ED9F-5506-41CD-BA48-DAC06669AD95"
+	fileIndex      = "051DD980-DF9D-4472-A2E1-35811DD24EE1"
+	fileResult     = "68052E8A-FB91-404F-8847-0EB4BE24308C"
+	segment        = 120
+	maxSettings    = 4 << 20
+)
+
+type fileEvent struct {
+	kind, key string
+	data      []byte
+	err       error
+}
+type settingsWire struct {
+	send     func(fileEvent)
+	events   chan fileEvent
+	lost     chan struct{}
+	pending  []fileEvent
+	progress func(int, int)
+	trace    func(string)
+	timeout  time.Duration
+	active   bool
+}
+
+func shortValue(n uint16) []byte { return le.AppendUint16(nil, n) }
+func settingsSum(data []byte) (s uint16) {
+	for _, v := range data {
+		s += uint16(v)
+	}
+	return
+}
+
+func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
+	// CoreBluetooth can deliver a state notification before the write or read
+	// callback that triggered it. Preserve its ordering without issuing a second I/O.
+	select {
+	case <-w.lost:
+		return nil, errors.New("Bluetooth disconnected")
+	default:
+	}
+	if kind == "state" {
+		if len(w.pending) > 0 {
+			e := w.pending[0]
+			w.pending = w.pending[1:]
+			if e.key != key {
+				return nil, errors.New("unexpected camera state")
+			}
+			return e.data, e.err
+		}
+	} else {
+		w.send(fileEvent{kind: kind, key: key, data: data})
+	}
+	timer := time.NewTimer(w.timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-w.lost:
+			return nil, errors.New("Bluetooth disconnected")
+		case <-timer.C:
+			return nil, fmt.Errorf("no response to %s on %s", kind, key[:4])
+		case e := <-w.events:
+			if e.err != nil {
+				return nil, e.err
+			}
+			if e.kind == kind && e.key == key {
+				return e.data, nil
+			}
+			if e.kind == "state" && kind == "state" {
+				return nil, fmt.Errorf("expected %s notification, got %s", key[:4], e.key[:4])
+			}
+			if e.kind == "state" && len(w.pending) < 4 {
+				w.pending = append(w.pending, e)
+				continue
+			}
+			return nil, fmt.Errorf("unexpected %s on %s", e.kind, e.key[:4])
+		}
+	}
+}
+func (w *settingsWire) write(key string, b []byte) error { _, err := w.do("write", key, b); return err }
+func (w *settingsWire) begin(restore bool) error {
+	state, req := backupState, backupRequest
+	if restore {
+		state, req = restoreState, restoreRequest
+	}
+	w.trace("Subscribing to " + state[:4] + " and file updates")
+	for _, k := range []string{fileState, state} {
+		if _, err := w.do("subscribe", k, nil); err != nil {
+			return err
+		}
+	}
+	w.trace("Request " + req[:4])
+	if err := w.write(req, shortValue(1)); err != nil {
+		return err
+	}
+	b, err := w.do("state", state, nil)
+	if err != nil {
+		return err
+	}
+	if len(b) != 2 || u16(b) != 1 {
+		return errors.New("the X-E5 declined the request. Close camera menus and check the battery")
+	}
+	w.active = true
+	w.trace("Camera ready · 120-byte blocks · file 0")
+	if err = w.write(blockSize, words(segment)); err != nil {
+		return err
+	}
+	return w.write(fileIndex, words(0))
+}
+func (w *settingsWire) state() (uint16, error) {
+	b, err := w.do("state", fileState, nil)
+	if err != nil {
+		return 0, err
+	}
+	if len(b) < 4 {
+		return 0, errors.New("incomplete transfer status")
+	}
+	if u16(b) == 0 {
+		return 0, errors.New("the camera reported a transfer error")
+	}
+	if u16(b) != 2 {
+		w.trace(fmt.Sprintf("File state %d · sequence %d", u16(b), u16(b[2:])))
+	}
+	return u16(b), nil
+}
+
+func (w *settingsWire) finish() error {
+	w.active = false // Never follow an uncertain completion with another result.
+	w.trace("Acknowledging file transfer")
+	if err := w.write(fileResult, shortValue(3)); err != nil {
+		return err
+	}
+	w.trace("Finish write acknowledged")
+	return nil
+}
+
+// Accept only a complete camera-generated backup.dat. A short last packet
+// contains a little-endian sum of all the file bytes, modulo 65536.
+func (w *settingsWire) receive() (data []byte, err error) {
+	if err = w.begin(false); err != nil {
+		return nil, err
+	}
+	final := false
+	var checksum uint16
+	var seq, first int
+	for {
+		state, e := w.state()
+		if e != nil {
+			return nil, e
+		}
+		if state == 3 && final {
+			break
+		}
+		if final || (state != 1 && state != 2) {
+			return nil, fmt.Errorf("unexpected backup state %d after %d blocks", state, seq)
+		}
+		b, e := w.do("read", fileBlock, nil)
+		if e != nil {
+			return nil, e
+		}
+		if len(b) < 8 {
+			return nil, errors.New("short settings block")
+		}
+		n := int(u32(b[2:]))
+		final = u16(b) == 0xffff
+		if seq == 0 && u16(b) == 1 {
+			first = 1
+		} // Accept either numbering base and enforce continuity.
+		if seq == 0 || seq%100 == 0 || final {
+			w.trace(fmt.Sprintf("Block %d · sequence %d · size %d", seq, u16(b), n))
+		}
+		if n < 2 || n > segment+2 || n > len(b)-6 || (!final && (n > segment || int(u16(b)) != seq+first)) {
+			return nil, fmt.Errorf("invalid settings block %d (sequence %d, size %d)", seq, u16(b), n)
+		}
+		part := b[6 : 6+n]
+		if final {
+			checksum = u16(part[n-2:])
+			part = part[:n-2]
+		}
+		if len(data)+len(part) > maxSettings {
+			return nil, errors.New("settings exceed the backup limit")
+		}
+		data = append(data, part...)
+		seq++
+		w.progress(len(data), 0)
+	}
+	if len(data) == 0 || checksum != settingsSum(data) {
+		return nil, errors.New("settings checksum failed")
+	}
+	info, e := w.do("read", fileInfo, nil)
+	if e != nil {
+		return nil, e
+	}
+	if len(info) < 44 || string(bytes.SplitN(info[:40], []byte{0}, 2)[0]) != "backup.dat" || int(u32(info[40:])) != len(data) {
+		return nil, fmt.Errorf("camera file details do not match the %d bytes received", len(data))
+	}
+	w.trace(fmt.Sprintf("Verified checksum and length · %d bytes", len(data)))
+	return data, nil
+}
+
+// XApp's PartialData serializer appends a two-byte field outside the declared
+// length on every write. Only the final payload also carries the checksum inside.
+func restoreBlock(data []byte, offset int, sum uint16) []byte {
+	end := min(offset+segment, len(data))
+	seq := uint16(offset / segment)
+	n := end - offset
+	tail := uint16(0)
+	if end == len(data) {
+		seq = 0xffff
+		n += 2
+		tail = sum
+	}
+	b := le.AppendUint32(shortValue(seq), uint32(n))
+	b = append(b, data[offset:end]...)
+	if seq == 0xffff {
+		b = le.AppendUint16(b, tail)
+	}
+	return le.AppendUint16(b, tail)
+}
+
+func (w *settingsWire) transmit(data []byte) error {
+	if len(data) == 0 || len(data) > maxSettings {
+		return errors.New("invalid settings length")
+	}
+	if err := w.begin(true); err != nil {
+		return err
+	}
+	info := make([]byte, 44)
+	copy(info, "backup.dat")
+	le.PutUint32(info[40:], uint32(len(data)))
+	if err := w.write(fileInfo, info); err != nil {
+		return err
+	}
+	state, err := w.state()
+	if err != nil {
+		return err
+	}
+	if state != 1 {
+		return fmt.Errorf("camera did not start restore (state %d)", state)
+	}
+	sum := settingsSum(data)
+	for offset := 0; offset < len(data); offset += segment {
+		if offset%12000 == 0 || offset+segment >= len(data) {
+			w.trace(fmt.Sprintf("Sending block %d of %d", offset/segment+1, (len(data)+segment-1)/segment))
+		}
+		if err = w.write(fileBlock, restoreBlock(data, offset, sum)); err != nil {
+			return err
+		}
+		state, err = w.state()
+		if err != nil {
+			return err
+		}
+		end := min(offset+segment, len(data))
+		if (end < len(data) && state != 2) || (end == len(data) && state != 3) {
+			return fmt.Errorf("unexpected restore state %d after %d bytes", state, end)
+		}
+		w.progress(end, len(data))
+	}
+	return w.finish()
+}

@@ -25,6 +25,16 @@ Frameport remembers the window size and position between launches.
 
 Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
 
+## Camera settings
+
+Disconnect the gallery, then open **Camera settings**. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.
+
+Select **Restore** on a saved copy and choose **Prepare restore**. Frameport requires a matching camera firmware version, saves and checks a new safety backup, then asks before it sends the selected settings. Canceling leaves the safety backup on the Mac. Keep the camera charged and awake during transfer. Check the camera after a restore, especially if it disconnects. There is no automatic retry of a restore.
+
+**Show in Finder** opens `~/Library/Application Support/Frameport/Camera Backups`. Keep these files private. The local .fpbackup format wraps the unmodified settings data and metadata with a SHA-256 integrity check. It is not encrypted. Only restore your own trusted Frameport backups. The app does not import XApp archives.
+
+The implementation follows the Bluetooth file service in Android XApp 2.7.6(1), version code 65. Its 120-byte packets, final checksum and camera state notifications were studied from the supplied package. Automated tests exercise simulated responses. A physical X-E5 restore remains unverified. Keep an independent XApp backup before testing this feature.
+
 ## History and verification
 
 [CHANGELOG.md](CHANGELOG.md) lists the release history. Commits for 0.1 through 0.18 represent saved or reconstructed source snapshots. Their Git timestamps reflect the import. The original development commits and intermediate edits were unavailable. Versions 0.15 and 0.16 were reconstructed using their saved UI files and adjacent source revisions. The early investigation notes describe the prototype and are historical.
