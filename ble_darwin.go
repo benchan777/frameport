@@ -123,7 +123,6 @@ func command(self ID, _ SEL, arg ID) {
 			if action == "alternate" {
 				request = 4
 			}
-			launchMode.Store(uint32(request))
 			write(launch, []byte{request, 0})
 		}
 		return
@@ -138,13 +137,18 @@ func command(self ID, _ SEL, arg ID) {
 		return
 	}
 	switch action {
-	case "choose":
+	case "choose", "compare":
 		panel := msg(cls("NSOpenPanel"), "openPanel")
-		msg(panel, "setCanChooseDirectories:", true)
-		msg(panel, "setCanChooseFiles:", false)
-		msg(panel, "setCanCreateDirectories:", true)
+		msg(panel, "setCanChooseDirectories:", action == "choose")
+		msg(panel, "setCanChooseFiles:", action == "compare")
+		msg(panel, "setCanCreateDirectories:", action == "choose")
 		msg(panel, "setAllowsMultipleSelection:", false)
-		msg(panel, "setPrompt:", str("Choose destination"))
+		if action == "choose" {
+			msg(panel, "setPrompt:", str("Choose destination"))
+		} else {
+			msg(panel, "setPrompt:", str("Read XApp requests"))
+			msg(panel, "setMessage:", str("Choose a classic .pcap file from your own XApp session. Only camera command codes and selected viewer settings appear in the summary."))
+		}
 		path := ""
 		if msg(panel, "runModal") == 1 {
 			path = text(msg(msg(panel, "URL"), "path"))
@@ -334,10 +338,16 @@ func write(k string, b []byte) {
 			return
 		}
 		msg(device, "writeValue:forCharacteristic:type:", data, found[k], 1)
+		if k == launch {
+			launchMode.Store(uint32(b[0]))
+		}
 		writeDone(k)
 		return
 	}
 	msg(device, "writeValue:forCharacteristic:type:", data, found[k], 0)
+	if k == launch {
+		launchMode.Store(uint32(b[0]))
+	}
 }
 func readable(k string) bool { return found[k] != 0 && msg(found[k], "properties")&2 != 0 }
 func askGallery() {
@@ -393,6 +403,7 @@ func offerLaunch(prefix string) {
 		showNetwork()
 		return
 	}
+	launchMode.Store(0)
 	step = "offer"
 	phase = "Waiting for camera pairing"
 	update(radio{Link: link, CanStart: true, Message: fmt.Sprintf("%s%s · %d subscriptions. Wait for the camera to finish pairing before starting Wi-Fi. If the codes differ, cancel on both devices.", prefix, wifi.label(), subscribed)})

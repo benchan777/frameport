@@ -86,7 +86,14 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 			err = fmt.Errorf("operation %04X %X: %w", code, args, err)
 		}
 	}()
-	c.SetDeadline(time.Now().Add(25 * time.Second))
+	limit := 25 * time.Second
+	if code == 0x1003 {
+		limit = 2 * time.Second
+	}
+	if code == 0x101b {
+		limit = 30 * time.Second
+	}
+	c.SetDeadline(time.Now().Add(limit))
 	c.tx++
 	if _, err = c.Write(packet(1, code, c.tx, words(args...))); err != nil {
 		return
@@ -175,14 +182,14 @@ func (c *camera) setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if c.launch == 4 && c.xe5() {
-		for _, p := range []uint32{0xdf25, 0xdf24} {
+	if c.xe5() {
+		for _, p := range []uint32{0xdf22, 0xdf25, 0xdf21, 0xdf24} {
 			b, err := c.query(0x1015, p)
 			if err != nil && !unavailable(err) {
 				return err
 			}
 			if len(b) == 4 {
-				c.traceLine(fmt.Sprintf("Remote capability %04X · %08X", p, u32(b)))
+				c.traceLine(fmt.Sprintf("Viewer capability %04X · %08X", p, u32(b)))
 			}
 		}
 	}
@@ -228,11 +235,10 @@ func (c *camera) viewer() error {
 				return e
 			}
 		}
-		if c.launch == 4 {
-			c.traceLine("Alternate Wi-Fi start · one playback preview before index")
-		} else {
-			c.traceLine("Index first · playback requests 9054 and D22B skipped")
-		}
+		c.opening = 1
+		c.stage = "Requesting the playback image"
+		c.traceLine("Playback · requesting current image before listing photos")
+		return nil
 	}
 	return c.gallery()
 }

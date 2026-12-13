@@ -9,11 +9,11 @@ import (
 )
 
 func TestXE5Trace(t *testing.T) {
-	for _, test := range []string{"events", "sequential", "empty", "busy", "alternate", "altNoPreview"} {
+	for _, test := range []string{"events", "sequential", "empty", "busy", "busyForever", "properties", "alternate", "altNoPreview"} {
 		t.Run(test, func(t *testing.T) {
 			a, b := net.Pipe()
 			defer a.Close()
-			c := camera{Conn: a, name: "X-E5"}
+			c := camera{Conn: a, name: "X-E5", launch: 3}
 			if test == "alternate" || test == "altNoPreview" {
 				c.launch = 4
 			}
@@ -29,7 +29,7 @@ func TestXE5Trace(t *testing.T) {
 					copy(hello, words(82, 2))
 					copy(hello[28:], []byte("X\x00-\x00E\x005\x00"))
 					b.Write(hello)
-					events, sets := 0, 0
+					events, sets, capReads, info, thumb, lookups := 0, 0, 0, 0, 0, 0
 					for {
 						x, e := frame(b)
 						if e != nil {
@@ -41,6 +41,12 @@ func TestXE5Trace(t *testing.T) {
 						switch op {
 						case 0x1002:
 						case 0x1003:
+							if capReads != 4 || info != 1 || thumb != 1 {
+								return fmt.Errorf("wrong prelude: %d caps, %d info, %d thumbs", capReads, info, thumb)
+							}
+							if test == "busyForever" && lookups != 3 {
+								return fmt.Errorf("retried %d times", lookups)
+							}
 							if sets != 1 {
 								return fmt.Errorf("version sent %d times", sets)
 							}
@@ -53,16 +59,22 @@ func TestXE5Trace(t *testing.T) {
 								sets++
 							}
 						case 0x9054:
-							if c.launch != 4 || u32(x[12:]) != currentImage {
+							info++
+							if u32(x[12:]) != currentImage {
 								return fmt.Errorf("unexpected preview")
 							}
-							if test == "altNoPreview" {
+							if test == "altNoPreview" || test == "busyForever" || test == "properties" {
 								resp = 0x2009
 							} else {
 								data = make([]byte, 53)
 							}
 						case 0x9055:
-							data = []byte{1}
+							thumb++
+							if test == "altNoPreview" || test == "busyForever" || test == "properties" {
+								resp = 0x2009
+							} else {
+								data = []byte{0xff, 0xd8, 0xff, 0xd9}
+							}
 						case 0x9050:
 							data = words(0)
 						case 0x9052:
@@ -73,13 +85,18 @@ func TestXE5Trace(t *testing.T) {
 							prop := u32(x[12:])
 							data = words(0)
 							switch prop {
-							case 0xdf24, 0xdf25:
+							case 0xdf24, 0xdf25, 0xdf22, 0xdf21:
+								if capReads >= 4 || prop != []uint32{0xdf22, 0xdf25, 0xdf21, 0xdf24}[capReads] {
+									return fmt.Errorf("unexpected capability %x", prop)
+								}
+								capReads++
 								data = words(5)
 							case 0xd22b:
-								if test != "alternate" {
-									return fmt.Errorf("unexpected D22B")
+								if test == "alternate" {
+									data = words(35)
+								} else if test == "busyForever" {
+									return fmt.Errorf("slow D22B query")
 								}
-								data = words(35)
 							case 0xdf28:
 								data = words(3)
 							case 0xd244:
@@ -109,8 +126,23 @@ func TestXE5Trace(t *testing.T) {
 							default:
 								return fmt.Errorf("unexpected property %X", prop)
 							}
+						case 0x9803:
+							if test == "properties" {
+								if u32(x[12:]) > 1 {
+									resp = 0x2009
+								} else if u32(x[16:]) == 0xdc04 {
+									data = words(1000000, 0)
+								} else if u32(x[16:]) == 0xdc07 {
+									data = append([]byte{6}, []byte("A\x00.\x00J\x00P\x00G\x00\x00\x00")...)
+								} else {
+									return fmt.Errorf("unexpected property")
+								}
+							} else {
+								resp = 0x2005
+							}
 						case 0x1008:
-							if test == "busy" && events < 22 {
+							lookups++
+							if test == "busy" && lookups < 3 || test == "busyForever" || test == "properties" {
 								resp = 0x2019
 							} else if (test == "sequential" || test == "busy") && u32(x[12:]) <= 2 {
 								data = make([]byte, 53)
@@ -141,7 +173,13 @@ func TestXE5Trace(t *testing.T) {
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			want := map[string][]uint32{"events": {35, 42}, "alternate": {35, 42}, "altNoPreview": {35, 42}, "sequential": {1, 2}, "busy": {1, 2}}[test]
+			want := map[string][]uint32{"events": {35, 42}, "alternate": {35, 42}, "altNoPreview": {35, 42}, "sequential": {1, 2}, "busy": {1, 2}, "properties": {1}}[test]
+			if test == "busyForever" && (!c.stalled || c.pending || len(c.ids) > 0) {
+				t.Fatal("unbounded retry or fake item")
+			}
+			if test == "properties" && c.propNames[1] != "A.JPG" {
+				t.Fatal(c.propNames)
+			}
 			if !reflect.DeepEqual(c.ids, want) {
 				t.Fatal(c.ids)
 			}

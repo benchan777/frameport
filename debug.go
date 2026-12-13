@@ -46,6 +46,12 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 			}
 		}
 	}
+	if op == 0x9803 && len(args) == 2 {
+		tag += fmt.Sprintf(" property %04X", args[1])
+	}
+	if (op == 0x9054 || op == 0x9055 || op == 0x1008 || op == 0x100a) && len(args) == 1 {
+		tag += fmt.Sprintf(" object %08X", args[0])
+	}
 	s := fmt.Sprintf("2001 · %d B", len(out))
 	var code rejected
 	if errors.As(e, &code) {

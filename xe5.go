@@ -25,13 +25,56 @@ func stillFormats(b []byte) uint16 {
 	}
 	return 0
 }
-func (c *camera) scanXE5(clear bool) error {
-	if c.checks > 1 {
-		if _, e := c.query(0x1015, 0xd212); e != nil && !unavailable(e) {
+
+// Let the UI show each slow playback command as it happens. Never
+// re-negotiate DF28 on Refresh, or repeatedly trigger a full media scan.
+func (c *camera) playbackStep() error {
+	switch c.opening {
+	case 1:
+		_, e := c.call(0x9054, nil, currentImage)
+		if e != nil && !unavailable(e) {
 			return e
 		}
+		c.hasPlayback = e == nil
+		if e == nil || errors.Is(e, rejected(0x2009)) {
+			c.opening = 2
+			c.stage = "Requesting the current thumbnail"
+		} else {
+			c.opening = 3
+			c.stage = "Reading folders and dates"
+		}
+	case 2:
+		b, e := c.call(0x9055, nil, currentImage)
+		if e != nil && !unavailable(e) {
+			return e
+		}
+		if len(b) > 2 && b[0] == 0xff && b[1] == 0xd8 {
+			c.cover = b
+		}
+		c.opening = 3
+		c.stage = "Reading folders and dates"
+	case 3:
+		if err := c.filterInfo(); err != nil {
+			return err
+		}
+		c.opening = 0
+		c.stage = "Checking the photo list"
+		c.attempts++
+		return c.readIndex()
 	}
-	c.stage = "Waiting for the camera index"
+	return nil
+}
+func (c *camera) scanXE5(clear bool) error {
+	if c.opening != 0 {
+		return c.playbackStep()
+	}
+	if c.stalled && !clear {
+		return nil
+	}
+	if _, e := c.query(0x1015, 0xd212); e != nil && !unavailable(e) {
+		return e
+	}
+	c.stage = "Checking the camera’s photo list"
 	if clear && len(c.ids) == 0 {
 		if _, err := c.retry(0x9051, words(0)); err != nil {
 			return err
@@ -40,11 +83,14 @@ func (c *camera) scanXE5(clear bool) error {
 		c.direct = 0
 		c.pending = false
 		c.refused = false
+		c.stalled = false
+		c.attempts = 0
 		if err := c.filterInfo(); err != nil {
 			return err
 		}
 	}
-	if c.checks == 3 && len(c.ids) == 0 {
+	c.attempts++
+	if c.attempts == 2 && len(c.ids) == 0 {
 		b, e := c.query(0x9052)
 		if e == nil {
 			c.describeSearch(b)
@@ -52,9 +98,7 @@ func (c *camera) scanXE5(clear bool) error {
 			return e
 		}
 	}
-	// Check for the authoritative list even after a busy metadata response.
-	// A busy response does not invalidate the current object number.
-	if c.direct == 0 || c.pending || c.checks%8 == 0 {
+	if c.direct == 0 || c.pending || c.attempts%8 == 0 {
 		before := len(c.ids)
 		if err := c.readIndex(); err != nil {
 			return err
@@ -66,29 +110,30 @@ func (c *camera) scanXE5(clear bool) error {
 		}
 	}
 	if c.direct != 0 {
-		if c.pending && c.checks%8 == 0 {
-			if e := c.dates(); e != nil {
-				return e
-			}
-		}
 		return c.nextDirect()
 	}
 	if len(c.ids) > 0 {
 		return nil
 	}
-	if c.checks%8 == 0 {
+	if c.attempts == 5 || c.attempts == 10 {
 		if err := c.dates(); err != nil {
 			return err
 		}
 	}
-	if !c.refused && c.checks >= 4 && c.expected == 0 && c.dated == 0 {
-		c.traceLine("No index yet · checking object metadata")
+	if !c.refused && c.attempts >= 3 && c.expected == 0 && c.dated == 0 {
 		c.direct = 1
 		if c.current != 0 && c.current != currentImage && c.current != 0xffffffff {
 			c.direct = c.current
-			c.traceLine("Using the current photo ID from D22B")
+			c.traceLine("Checking the current photo ID from D22B")
+		} else {
+			c.traceLine("No index · checking whether object 1 is addressable")
 		}
 		return c.nextDirect()
+	}
+	if c.attempts >= 10 && max(c.expected, c.dated, c.countHint) == 0 {
+		c.stalled = true
+		c.stage = "No photo IDs returned"
+		c.traceLine("Paused · both the index and direct lookup returned no files")
 	}
 	return nil
 }
@@ -107,12 +152,24 @@ func (c *camera) dates() error {
 func (c *camera) nextDirect() error {
 	for i := 0; i < 4 && c.direct != 0; i++ {
 		id := c.direct
-		b, err := c.call(0x1008, nil, id)
-		name, _, e := metadata(b, err)
+		name, _, e := c.properties(id)
+		if e != nil {
+			return e
+		}
+		if name == "" {
+			b, err := c.call(0x1008, nil, id)
+			name, _, e = metadata(b, err)
+		}
 		if errors.Is(e, rejected(0x2019)) {
 			c.pending = true
 			c.busyHits++
-			c.stage = fmt.Sprintf("Camera busy · retrying photo %d", id)
+			c.stage = "Camera busy · checking the photo list"
+			if c.busyHits >= 3 {
+				c.pending = false
+				c.refused = true
+				c.direct = 0
+				c.traceLine("Stopped direct lookup after three busy replies")
+			}
 			c.note(0x1008, fmt.Sprintf("2019 · camera busy on object %d (%d checks)", id, c.busyHits))
 			return nil
 		}
@@ -125,7 +182,10 @@ func (c *camera) nextDirect() error {
 			}
 			return nil
 		}
-		c.note(0x1008, fmt.Sprintf("metadata returned for object %d", id))
+		c.busyHits = 0
+		if c.propNames[id] == "" {
+			c.note(0x1008, fmt.Sprintf("metadata returned for object %d", id))
+		}
 		c.merge([]uint32{id})
 		if id == c.current && id != 1 {
 			c.direct = 0

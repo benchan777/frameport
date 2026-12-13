@@ -26,10 +26,19 @@ var cam *camera
 var launchMode atomic.Uint32
 var lock sync.Mutex
 var version int
+var comparison string
+
+type scanningConn struct {
+	link       net.Conn
+	generation int
+}
+
+var activeScan atomic.Pointer[scanningConn]
 
 type radio struct {
 	Message, Network, Key, Link string
 	CanStart                    bool
+	Launch                      uint32
 }
 
 var status radio
@@ -109,14 +118,40 @@ func action(q request) (any, error) {
 	case "radio":
 		radioLock.Lock()
 		defer radioLock.Unlock()
-		return status, nil
+		s := status
+		s.Launch = launchMode.Load()
+		return s, nil
 	case "scan", "pair", "stop", "startwifi", "alternate":
 		bluetooth(q.Action)
 		return true, nil
 	}
+	if q.Action == "disconnect" {
+		if s := activeScan.Load(); s != nil && s.generation == q.Version {
+			// Allow the active command a moment to finish cleanly.
+			timer := time.AfterFunc(700*time.Millisecond, func() {
+				if activeScan.Load() == s {
+					s.link.Close()
+				}
+			})
+			defer timer.Stop()
+		}
+	}
 	lock.Lock()
 	defer lock.Unlock()
 	switch q.Action {
+	case "compare":
+		bluetooth("compare")
+		var err error
+		comparison, err = openComparison(<-picked)
+		return comparison, err
+	case "copyComparison":
+		if comparison == "" {
+			return false, nil
+		}
+		cmd := exec.Command("/usr/bin/pbcopy")
+		cmd.Stdin = strings.NewReader(comparison)
+		cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+		return cmd.Run() == nil, nil
 	case "destination":
 		return folder, nil
 	case "choose":
@@ -133,7 +168,9 @@ func action(q request) (any, error) {
 	}
 	switch q.Action {
 	case "disconnect":
-		disconnect()
+		if q.Version == version {
+			disconnect()
+		}
 		return true, nil
 	case "connect":
 		ip := net.ParseIP(q.IP)
@@ -153,7 +190,7 @@ func action(q request) (any, error) {
 		cam = c
 		version++
 		return c.summary(), nil
-	case "copyDiagnostics", "diagnostics", "scanGallery", "clearFilter":
+	case "copyDiagnostics", "diagnostics", "scanGallery", "refreshGallery", "clearFilter":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
 		}
@@ -167,6 +204,14 @@ func action(q request) (any, error) {
 		if q.Action == "diagnostics" {
 			return cam.summary()["details"], nil
 		}
+		if q.Action == "refreshGallery" || q.Action == "clearFilter" {
+			cam.stalled = false
+			cam.busyHits = 0
+			cam.attempts = 0
+			cam.refused = false
+		}
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
 		e := cam.scan(q.Action == "clearFilter")
 		if e != nil {
 			return nil, e
@@ -179,7 +224,7 @@ func action(q request) (any, error) {
 	id := cam.ids[q.Index]
 	switch q.Action {
 	case "preview":
-		name, _, e := cam.info(id)
+		name, e := cam.previewName(id)
 		if e != nil {
 			return nil, e
 		}
@@ -194,7 +239,10 @@ func action(q request) (any, error) {
 			return nil, e
 		}
 		defer func() { _ = cam.set(0xd226, 0) }()
-		name, size, e := cam.info(id)
+		name, size, restore, e := cam.originalInfo(id)
+		if restore {
+			defer func() { _ = cam.set(0xd227, 0) }()
+		}
 		if e != nil {
 			return nil, e
 		}
