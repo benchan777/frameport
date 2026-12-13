@@ -147,7 +147,7 @@ func command(self ID, _ SEL, arg ID) {
 			msg(panel, "setPrompt:", str("Choose destination"))
 		} else {
 			msg(panel, "setPrompt:", str("Read XApp requests"))
-			msg(panel, "setMessage:", str("Choose a classic .pcap file from your own XApp session. Only camera command codes and selected viewer settings appear in the summary."))
+			msg(panel, "setMessage:", str("Choose FTLPTPIPLog.txt, an XApp text log, or a classic .pcap file. Only a limited command or event summary is shown."))
 		}
 		path := ""
 		if msg(panel, "runModal") == 1 {

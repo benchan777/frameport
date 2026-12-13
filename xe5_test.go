@@ -9,7 +9,7 @@ import (
 )
 
 func TestXE5Trace(t *testing.T) {
-	for _, test := range []string{"events", "sequential", "empty", "busy", "busyForever", "properties", "alternate", "altNoPreview"} {
+	for _, test := range []string{"events", "current", "empty", "noThumb", "busy", "busyForever", "properties", "alternate", "altNoPreview"} {
 		t.Run(test, func(t *testing.T) {
 			a, b := net.Pipe()
 			defer a.Close()
@@ -41,10 +41,17 @@ func TestXE5Trace(t *testing.T) {
 						switch op {
 						case 0x1002:
 						case 0x1003:
-							if capReads != 4 || info != 1 || thumb != 1 {
+							expectedCaps, expectedThumb := 0, 1
+							if c.launch == 4 {
+								expectedCaps = 4
+							}
+							if test == "altNoPreview" || test == "busyForever" || test == "noThumb" {
+								expectedThumb = 0
+							}
+							if capReads != expectedCaps || info != 1 || thumb != expectedThumb {
 								return fmt.Errorf("wrong prelude: %d caps, %d info, %d thumbs", capReads, info, thumb)
 							}
-							if test == "busyForever" && lookups != 3 {
+							if test == "busyForever" && lookups != 0 {
 								return fmt.Errorf("retried %d times", lookups)
 							}
 							if sets != 1 {
@@ -63,14 +70,17 @@ func TestXE5Trace(t *testing.T) {
 							if u32(x[12:]) != currentImage {
 								return fmt.Errorf("unexpected preview")
 							}
-							if test == "altNoPreview" || test == "busyForever" || test == "properties" {
+							if test == "altNoPreview" || test == "busyForever" {
 								resp = 0x2009
 							} else {
 								data = make([]byte, 53)
+								if test != "noThumb" {
+									le.PutUint32(data[14:], 4)
+								}
 							}
 						case 0x9055:
 							thumb++
-							if test == "altNoPreview" || test == "busyForever" || test == "properties" {
+							if test == "altNoPreview" || test == "busyForever" {
 								resp = 0x2009
 							} else {
 								data = []byte{0xff, 0xd8, 0xff, 0xd9}
@@ -92,7 +102,9 @@ func TestXE5Trace(t *testing.T) {
 								capReads++
 								data = words(5)
 							case 0xd22b:
-								if test == "alternate" {
+								if test == "current" || test == "busy" || test == "properties" {
+									data = words(57)
+								} else if test == "alternate" {
 									data = words(35)
 								} else if test == "busyForever" {
 									return fmt.Errorf("slow D22B query")
@@ -128,7 +140,7 @@ func TestXE5Trace(t *testing.T) {
 							}
 						case 0x9803:
 							if test == "properties" {
-								if u32(x[12:]) > 1 {
+								if u32(x[12:]) != 57 {
 									resp = 0x2009
 								} else if u32(x[16:]) == 0xdc04 {
 									data = words(1000000, 0)
@@ -144,7 +156,7 @@ func TestXE5Trace(t *testing.T) {
 							lookups++
 							if test == "busy" && lookups < 3 || test == "busyForever" || test == "properties" {
 								resp = 0x2019
-							} else if (test == "sequential" || test == "busy") && u32(x[12:]) <= 2 {
+							} else if (test == "current" || test == "busy") && u32(x[12:]) == 57 {
 								data = make([]byte, 53)
 								data[52] = 6
 								data = append(data, []byte("A\x00.\x00J\x00P\x00G\x00\x00\x00")...)
@@ -173,11 +185,11 @@ func TestXE5Trace(t *testing.T) {
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			want := map[string][]uint32{"events": {35, 42}, "alternate": {35, 42}, "altNoPreview": {35, 42}, "sequential": {1, 2}, "busy": {1, 2}, "properties": {1}}[test]
+			want := map[string][]uint32{"events": {35, 42}, "alternate": {35, 42}, "altNoPreview": {35, 42}, "current": {57}, "busy": {57}, "properties": {57}}[test]
 			if test == "busyForever" && (!c.stalled || c.pending || len(c.ids) > 0) {
 				t.Fatal("unbounded retry or fake item")
 			}
-			if test == "properties" && c.propNames[1] != "A.JPG" {
+			if test == "properties" && c.propNames[57] != "A.JPG" {
 				t.Fatal(c.propNames)
 			}
 			if !reflect.DeepEqual(c.ids, want) {

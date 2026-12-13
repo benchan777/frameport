@@ -182,7 +182,7 @@ func (c *camera) setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if c.xe5() {
+	if c.xe5() && c.launch == 4 {
 		for _, p := range []uint32{0xdf22, 0xdf25, 0xdf21, 0xdf24} {
 			b, err := c.query(0x1015, p)
 			if err != nil && !unavailable(err) {
@@ -202,8 +202,10 @@ func (c *camera) viewer() error {
 	if e = c.set(0xdf01, 20); e != nil {
 		return e
 	}
-	if _, e = c.get(0xd212); e != nil {
-		return e
+	if !c.xe5() || c.launch == 4 {
+		if _, e = c.get(0xd212); e != nil {
+			return e
+		}
 	}
 	b, e = c.query(0x1015, 0xdf28)
 	if e != nil {
@@ -230,7 +232,7 @@ func (c *camera) viewer() error {
 		// DF00 can still be 6 at session open. Allow the asynchronous
 		// viewer transition to complete before touching the gallery.
 		for i := 0; i < 12 && c.details[0xdf00] != "20"; i++ {
-			time.Sleep(120 * time.Millisecond)
+			time.Sleep(200 * time.Millisecond)
 			if _, e = c.query(0x1015, 0xd212); e != nil && !unavailable(e) {
 				return e
 			}

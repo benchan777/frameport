@@ -8,11 +8,11 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
-// Local, optional diagnostics. Only examine outgoing PTP client requests in
-// a user-selected recording. Ignore every camera response, including media.
+// Keep raw diagnostics in the native process. Only return the summary.
 func openComparison(path string) (string, error) {
 	if path == "" {
 		return "", nil
@@ -24,7 +24,10 @@ func openComparison(path string) (string, error) {
 	defer f.Close()
 	fi, e := f.Stat()
 	if e != nil || !fi.Mode().IsRegular() {
-		return "", errors.New("choose a regular PCAP file")
+		return "", errors.New("choose an XApp text log or a classic PCAP file")
+	}
+	if strings.EqualFold(filepath.Ext(path), ".txt") {
+		return summarizeText(f)
 	}
 	return summarizeRequests(f)
 }

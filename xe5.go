@@ -31,15 +31,18 @@ func stillFormats(b []byte) uint16 {
 func (c *camera) playbackStep() error {
 	switch c.opening {
 	case 1:
-		_, e := c.call(0x9054, nil, currentImage)
+		meta, e := c.call(0x9054, nil, currentImage)
 		if e != nil && !unavailable(e) {
 			return e
 		}
 		c.hasPlayback = e == nil
-		if e == nil || errors.Is(e, rejected(0x2009)) {
+		// XApp checks ImageInformation.dataSizeThumbnail before 9055.
+		// The PTP ObjectInfo thumbnail byte count is a u32 at byte 14.
+		if e == nil && len(meta) >= 18 && u32(meta[14:]) > 0 && u32(meta[14:]) < 1<<31 {
 			c.opening = 2
 			c.stage = "Requesting the current thumbnail"
 		} else {
+			c.traceLine("No playback thumbnail advertised · skipping 9055")
 			c.opening = 3
 			c.stage = "Reading folders and dates"
 		}
@@ -120,20 +123,16 @@ func (c *camera) scanXE5(clear bool) error {
 			return err
 		}
 	}
-	if !c.refused && c.attempts >= 3 && c.expected == 0 && c.dated == 0 {
-		c.direct = 1
-		if c.current != 0 && c.current != currentImage && c.current != 0xffffffff {
-			c.direct = c.current
-			c.traceLine("Checking the current photo ID from D22B")
-		} else {
-			c.traceLine("No index · checking whether object 1 is addressable")
-		}
+	if !c.refused && c.attempts >= 3 && c.expected == 0 && c.dated == 0 && c.current != 0 && c.current != currentImage && c.current != 0xffffffff {
+		// D22B is camera supplied. No object number can be inferred from an empty D621.
+		c.direct = c.current
+		c.traceLine("Verifying the current photo ID from D22B")
 		return c.nextDirect()
 	}
 	if c.attempts >= 10 && max(c.expected, c.dated, c.countHint) == 0 {
 		c.stalled = true
 		c.stage = "No photo IDs returned"
-		c.traceLine("Paused · both the index and direct lookup returned no files")
+		c.traceLine("Paused · no camera-provided IDs. No assumed photo numbers.")
 	}
 	return nil
 }
@@ -147,57 +146,39 @@ func (c *camera) dates() error {
 	return nil
 }
 
-// Older Fuji galleries use one-based object numbers. Validate metadata
-// before displaying each entry. Stop at the first missing object.
+// This fallback only verifies the single ID supplied by D22B. Never
+// extrapolate a second handle or replace a list with guessed handles.
 func (c *camera) nextDirect() error {
-	for i := 0; i < 4 && c.direct != 0; i++ {
-		id := c.direct
-		name, _, e := c.properties(id)
+	id := c.direct
+	if id == 0 || id != c.current || id == currentImage || id == 0xffffffff {
+		c.direct = 0
+		c.pending = false
+		return nil
+	}
+	b, e := c.call(0x1008, nil, id)
+	n, _, e := metadata(b, e)
+	if errors.Is(e, rejected(0x2019)) {
+		c.busyHits++
+		c.note(0x1008, fmt.Sprintf("2019 · current image busy (%d checks)", c.busyHits))
+		if c.busyHits < 3 {
+			c.pending = true
+			return nil
+		}
+	}
+	c.pending = false
+	c.refused = true
+	c.direct = 0
+	if e != nil && !unavailable(e) {
+		return e
+	}
+	if n == "" {
+		n, _, e = c.properties(id)
 		if e != nil {
 			return e
 		}
-		if name == "" {
-			b, err := c.call(0x1008, nil, id)
-			name, _, e = metadata(b, err)
-		}
-		if errors.Is(e, rejected(0x2019)) {
-			c.pending = true
-			c.busyHits++
-			c.stage = "Camera busy · checking the photo list"
-			if c.busyHits >= 3 {
-				c.pending = false
-				c.refused = true
-				c.direct = 0
-				c.traceLine("Stopped direct lookup after three busy replies")
-			}
-			c.note(0x1008, fmt.Sprintf("2019 · camera busy on object %d (%d checks)", id, c.busyHits))
-			return nil
-		}
-		c.pending = false
-		if e != nil || name == "" {
-			c.refused = true
-			c.direct = 0
-			if e != nil && !unavailable(e) {
-				return e
-			}
-			return nil
-		}
-		c.busyHits = 0
-		if c.propNames[id] == "" {
-			c.note(0x1008, fmt.Sprintf("metadata returned for object %d", id))
-		}
+	}
+	if n != "" {
 		c.merge([]uint32{id})
-		if id == c.current && id != 1 {
-			c.direct = 0
-			return nil
-		}
-		c.direct++
-		if id >= 500000 || c.countHint != 0 && id >= c.countHint {
-			c.direct = 0
-		}
-		if id == 1 {
-			return nil
-		}
 	}
 	return nil
 }

@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#172d28;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:17px 4%;border-bottom:1px solid #d7dcd6}header strong{font-size:21px;letter-spacing:-.8px}header i{display:inline-block;width:21px;height:21px;border:5px solid #166650;vertical-align:-3px;margin-right:9px;border-radius:7px;transform:rotate(-12deg)}button,input{font:inherit;color:inherit;padding:9px 15px;border:1px solid #ccd4ce;border-radius:9px;background:#fff}button{cursor:pointer;font-weight:550}button:hover{background:#e1eee7}button:disabled{opacity:.45;cursor:default}button.primary{color:white;background:#14694f;border-color:#14694f}button.primary:hover{background:#11503f}button.link{background:none;border:none;color:#14694f;padding:6px}main{margin:30px auto;max-width:1120px;width:92%}#intro{display:grid;grid-template-columns:37% 1fr;background:white;border:1px solid #dbe1d9;border-radius:19px;overflow:hidden}.art{background:linear-gradient(140deg,#1b453d,#0c2825);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between}.art svg{width:100%;margin:25px auto}.small{font:600 11px ui-monospace,monospace;letter-spacing:1.6px;color:#ace3c8}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:15px 0}h2{font-size:18px;letter-spacing:-.4px;margin:0}p{margin:7px 0 16px;color:#596762}.art p{color:#c2d6cd;margin:0}.steps{padding:32px 36px}.num{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#e5f3eb;color:#126248;font-size:14px;margin-right:8px}hr{border:0;border-top:1px solid #e1e5df;margin:22px 0}input{width:145px}#note,#wifi{font-size:13px;margin-top:10px;overflow-wrap:anywhere}#wifi{background:#edf5ef;padding:12px;border-radius:9px}#wifi input{width:100%;margin-top:4px}#usbrow{margin:17px 0;justify-content:space-between}#usbrow p{margin:0;font-size:13px}#msg{color:#934124;white-space:pre-wrap}footer{border:0;border-top:1px solid #d7dcd6;color:#556861;font-size:13px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:20px 0}.tile{padding:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:12px ui-monospace,monospace}.tile img,.tile span{display:block;width:100%;height:126px;line-height:126px;object-fit:contain;background:#e9ece8;margin-bottom:7px;border-radius:5px}.tile[aria-pressed=true]{background:#d7efe1;box-shadow:0 0 0 2px #126248}.spread{justify-content:space-between}#progress{font-size:13px;color:#156349}[hidden]{display:none!important}@media(max-width:730px){#intro{grid-template-columns:1fr}.art svg,.art p{display:none}.art,.steps{padding:20px}}
 #scanbar{padding:12px 0;color:#48655d}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#53635f;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#e8eee8;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #c3d8cb;border-top-color:#126248;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(min-width:800px) and (max-height:810px){main{margin:20px auto}header,footer{padding:13px 4%}.art{padding:28px 32px}.art svg{margin:10px auto}.steps{padding:28px 34px}}#progress:empty,#msg:empty{display:none}#compareDiag[open]{padding-bottom:5px}</style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.9</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.10</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
 <main><section id="setup"><div id="intro"><div class="art"><div><div class="small">FUJIFILM &nbsp; / &nbsp; X-E5</div><h1>Import your<br>photos</h1></div>
 <svg viewBox="69 140 342 215" role="img" aria-label="Silver Fujifilm X-E5 with Fujinon 23 mm lens" style="filter:drop-shadow(0 12px 10px #031b1888)">
 <defs><clipPath id="body"><path fill-rule="evenodd" clip-rule="evenodd" d="M94 175H99V169H133V166H139V164H211V174H214L217 164H389V186H397Q402 193 397 200H388V268H390V277H388V334L384 336H97L94 334V200H85Q80 194 85 186H94Z M84 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M390 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></clipPath></defs>
@@ -21,8 +21,8 @@
 <div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
 <div id="grid"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
 <details id="compareDiag" style="margin-top:14px;color:#526760;font-size:13px"><summary style="cursor:pointer">XApp diagnostics</summary>
-<p>Optional · If you have a classic .pcap recording of your own Android XApp session, open it here to see the first 100 outgoing camera requests. The file stays on your Mac. Share only the summary.</p>
-<button id="compare">Open .pcap file…</button> <button id="copyCompare" hidden>Copy request summary</button> <span role="status" id="checkCompare"></span><pre style="max-height:240px;overflow:auto" id="comparison"></pre></details>
+<p>Open <b>FTLPTPIPLog.txt</b> or <b>XApp_0000.txt</b> from your Android phone’s Documents/ffdbg folder. Frameport reads the file locally. Review and share only the summary. Classic .pcap files also work.</p>
+<button id="compare">Open XApp log…</button> <button id="copyCompare" hidden>Copy summary</button> <span role="status" id="checkCompare"></span><pre style="max-height:240px;overflow:auto" id="comparison"></pre></details>
 <p role="status" id="progress"></p><p role="alert" id="msg"></p></main>
 <footer><span>Save to &nbsp; <b id="dest" style="overflow-wrap:anywhere"></b></span><button id="choose">Choose folder…</button><button class="link" id="show">Show in Finder</button></footer>
 <script>
@@ -37,10 +37,19 @@ function fail(e){$('msg').textContent=e.message}
 function on(id,fn){$(id).onclick=async()=>{$('msg').textContent='';try{await fn()}catch(e){fail(e)}}}
 on('compare',async()=>{
  $('compare').disabled=true;$('checkCompare').textContent='';$('comparison').textContent='';$('copyCompare').hidden=true
- try{const report=await api('compare');$('comparison').textContent=report;$('copyCompare').hidden=!report}
+ try{const report=await api('compare');$('comparison').textContent=report;$('copyCompare').hidden=!report;if(report)$('checkCompare').textContent='Summary ready'}
  finally{$('compare').disabled=false}
 })
-on('copyCompare',async()=>{$('checkCompare').textContent=await api('copyComparison')?'Copied':'Select and copy the summary below.'})
+on('copyCompare',async()=>{
+ let ok=await api('copyComparison')
+ if(!ok){
+ const box=document.createElement('textarea');box.value=$('comparison').textContent
+ box.style.position='fixed';box.style.opacity=0;document.body.append(box);box.select()
+ try{ok=document.execCommand('copy')}catch{}box.remove()
+ if(!ok){getSelection().selectAllChildren($('comparison'))}
+ }
+ $('checkCompare').textContent=ok?'Copied':'Press ⌘C to copy the selected summary'
+})
 function hideKey(){$('password').value='';$('password').type='password';$('reveal').textContent='Show password';$('wifi').hidden=true}
 function launchLabel(mode){
  return mode===3?'Gallery request · 3':mode===4?'Remote request · 4':'Existing Wi-Fi · no new request'
@@ -135,7 +144,7 @@ function updateList(x){
  $('scanning').textContent=more?(total?'Checking for more photos':x.stage||'Reading the photo list'):(total?'Gallery updated':'No photo IDs received')
  if(!total){
  $('emptytitle').textContent=x.opening?'Opening playback…':more?'Reading the photo list…':'The X-E5 hasn’t sent a photo list'
- $('emptytext').textContent=x.opening?'Keep the camera awake. Each playback request can take about 20 seconds.':more?'Thumbnails will appear here as the camera sends photo IDs.':'Choose Refresh to check again, or copy Gallery diagnostics below.'
+ $('emptytext').textContent=x.opening?'Keep the camera awake. Reading the playback image can take about 20 seconds.':more?'Thumbnails will appear here as the camera sends photo IDs.':'Choose Refresh to check again. If photos load in the Android app, you can compare its log under XApp diagnostics below.'
  }
  if(more)scheduleCheck(x.opening?10:x.direct?120:x.waiting?1000:round<8?650:1400)
 }

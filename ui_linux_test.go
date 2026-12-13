@@ -12,6 +12,9 @@ func TestInterface(t *testing.T) {
 		t.Skip()
 	}
 	bluetooth = func(s string) {
+		if s == "compare" {
+			picked <- os.Getenv("TEST_COMPARE")
+		}
 		if s == "choose" {
 			picked <- os.Getenv("TEST_DEST")
 		}
