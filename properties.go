@@ -53,9 +53,8 @@ func (c *camera) properties(id uint32) (string, uint32, error) {
 	return name, size, nil
 }
 func (c *camera) previewName(id uint32) (string, error) {
-	if name := c.propNames[id]; name != "" {
-		return name, nil
-	}
+	// An uncached thumbnail needs fresh metadata, even if its name is
+	// already known. Keep the two operations under the same camera lock.
 	n, _, e := c.info(id)
 	if c.xe5() && (unavailable(e) || e == nil && n == "") {
 		name, _, err := c.properties(id)

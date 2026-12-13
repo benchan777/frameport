@@ -57,6 +57,8 @@ func packet(kind, code uint16, tx uint32, b []byte) []byte {
 	return append(words(uint32(len(b)+12), uint32(code)<<16|uint32(kind), tx), b...)
 }
 
+var errSessionLost = errors.New("connection lost")
+
 type rejected uint16
 
 func (e rejected) Error() string { return fmt.Sprintf("camera response %04X", uint16(e)) }
@@ -65,7 +67,7 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		c.start = time.Now()
 	}
 	if c.lost {
-		return nil, errors.New("connection lost · disconnect and reopen the gallery")
+		return nil, fmt.Errorf("%w · disconnect and reopen the gallery", errSessionLost)
 	}
 	t := time.Now()
 	defer func() {
@@ -74,6 +76,7 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		if err != nil && !errors.As(err, &codeErr) {
 			c.lost = true
 			c.Close()
+			err = fmt.Errorf("%w · %w", errSessionLost, err)
 		}
 		key := uint32(code)
 		if code == 0x1015 && len(args) > 0 {

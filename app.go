@@ -202,6 +202,21 @@ func action(q request) (any, error) {
 		cam = c
 		version++
 		return c.summary(), nil
+	case "keepAlive":
+		if cam == nil || version != q.Version {
+			return nil, errors.New("reconnect to the camera")
+		}
+		if !cam.xe5() || len(cam.ids) == 0 {
+			return false, nil
+		}
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
+		_, err := cam.get(0xd212)
+		var rejectedCode rejected
+		if errors.As(err, &rejectedCode) {
+			return false, nil
+		}
+		return err == nil, err
 	case "copyDiagnostics", "diagnostics", "scanGallery", "refreshGallery", "clearFilter":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
@@ -236,6 +251,8 @@ func action(q request) (any, error) {
 	id := cam.ids[q.Index]
 	switch q.Action {
 	case "preview":
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
 		name, e := cam.previewName(id)
 		if e != nil {
 			return nil, e
@@ -294,7 +311,7 @@ func serve() string {
 		val, err := action(q)
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
-			val = map[string]string{"error": err.Error()}
+			val = map[string]any{"error": err.Error(), "offline": errors.Is(err, errSessionLost)}
 		}
 		json.NewEncoder(w).Encode(val)
 	})}

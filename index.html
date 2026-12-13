@@ -2,8 +2,9 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#172d28;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:17px 4%;border-bottom:1px solid #d7dcd6}header strong{font-size:21px;letter-spacing:-.8px}header i{display:inline-block;width:21px;height:21px;border:5px solid #166650;vertical-align:-3px;margin-right:9px;border-radius:7px;transform:rotate(-12deg)}button,input{font:inherit;color:inherit;padding:9px 15px;border:1px solid #ccd4ce;border-radius:9px;background:#fff}button{cursor:pointer;font-weight:550}button:hover{background:#e1eee7}button:disabled{opacity:.45;cursor:default}button.primary{color:white;background:#14694f;border-color:#14694f}button.primary:hover{background:#11503f}button.link{background:none;border:none;color:#14694f;padding:6px}main{margin:30px auto;max-width:1120px;width:92%}#intro{display:grid;grid-template-columns:37% 1fr;background:white;border:1px solid #dbe1d9;border-radius:19px;overflow:hidden}.art{background:linear-gradient(140deg,#1b453d,#0c2825);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between}.art svg{width:100%;margin:25px auto}.small{font:600 11px ui-monospace,monospace;letter-spacing:1.6px;color:#ace3c8}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:15px 0}h2{font-size:18px;letter-spacing:-.4px;margin:0}p{margin:7px 0 16px;color:#596762}.art p{color:#c2d6cd;margin:0}.steps{padding:32px 36px}.num{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#e5f3eb;color:#126248;font-size:14px;margin-right:8px}hr{border:0;border-top:1px solid #e1e5df;margin:22px 0}input{width:145px}#note,#wifi{font-size:13px;margin-top:10px;overflow-wrap:anywhere}#wifi{background:#edf5ef;padding:12px;border-radius:9px}#wifi input{width:100%;margin-top:4px}#usbrow{margin:17px 0;justify-content:space-between}#usbrow p{margin:0;font-size:13px}#msg{color:#934124;white-space:pre-wrap}footer{border:0;border-top:1px solid #d7dcd6;color:#556861;font-size:13px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:20px 0}.tile{padding:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:12px ui-monospace,monospace}.tile img,.tile span{display:block;width:100%;height:126px;line-height:126px;object-fit:contain;background:#e9ece8;margin-bottom:7px;border-radius:5px}.tile[aria-pressed=true]{background:#d7efe1;box-shadow:0 0 0 2px #126248}.spread{justify-content:space-between}#progress{font-size:13px;color:#156349}[hidden]{display:none!important}@media(max-width:730px){#intro{grid-template-columns:1fr}.art svg,.art p{display:none}.art,.steps{padding:20px}}
 #scanbar{padding:12px 0;color:#48655d}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#53635f;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#e8eee8;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #c3d8cb;border-top-color:#126248;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(min-width:800px) and (max-height:810px){main{margin:20px auto}header,footer{padding:13px 4%}.art{padding:28px 32px}.art svg{margin:10px auto}.steps{padding:28px 34px}}#progress:empty,#msg:empty{display:none}#compareDiag[open]{padding-bottom:5px}.raw{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin:10px 0 3px;color:#845215}.raw:before{display:inline-block;content:"";background:currentColor;width:7px;height:7px;border-radius:100%;flex:none}.raw[data-ok=true]{color:#14694f}.raw[hidden]{display:none}#rawGallery{margin:0}.tile img{background:#e8ece8}.tile span{line-height:1.5;display:grid;place-items:center;white-space:normal;padding:8px}.tile:focus-visible{outline:3px solid #14694f;outline-offset:3px}
+.tile[data-pending]{min-height:163px;background:#edf0eb;border-color:#e3e8e3;color:#53645d;opacity:1}.tile[data-pending]::before{display:block;content:"";background:#e5eae5;border-radius:5px;height:126px;margin-bottom:7px}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.11</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.12</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button></div></header>
 <main><section id="setup"><div id="intro"><div class="art"><div><div class="small">FUJIFILM &nbsp; / &nbsp; X-E5</div><h1>Import your<br>photos</h1></div>
 <svg viewBox="69 140 342 215" role="img" aria-label="Silver Fujifilm X-E5 with Fujinon 23 mm lens" style="filter:drop-shadow(0 12px 10px #031b1888)">
 <defs><clipPath id="body"><path fill-rule="evenodd" clip-rule="evenodd" d="M94 175H99V169H133V166H139V164H211V174H214L217 164H389V186H397Q402 193 397 200H388V268H390V277H388V334L384 336H97L94 334V200H85Q80 194 85 186H94Z M84 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M390 193a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/></clipPath></defs>
@@ -28,11 +29,18 @@
 <footer><span>Save to &nbsp; <b id="dest" style="overflow-wrap:anywhere"></b></span><button id="choose">Choose folder…</button><button class="link" id="show">Show in Finder</button></footer>
 <script>
 const $=id=>document.getElementById(id)
-let version=0,total=0,page=0,epoch=0,poll,selected=new Set(),busy=false,cancel=false
+let version=0,total=0,page=0,poll,selected=new Set(),busy=false,cancel=false
+let gallery=null,heartbeat
 const size=24
 async function api(action,index=0){
+ const g=gallery
  const response=await fetch(location.pathname,{method:'POST',headers:{'X-Frameport':'1'},body:JSON.stringify({action,index,version,ip:$('ip').value.trim()})})
- const x=await response.json();if(x.error)throw Error(x.error);return x
+ const x=await response.json()
+ if(g&&g===gallery){
+  if(['preview','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
+  if(x?.offline)markOffline()
+ }
+ if(x?.error)throw Error(x.error);return x
 }
 function fail(e){$('msg').textContent=e.message}
 function on(id,fn){$(id).onclick=async()=>{$('msg').textContent='';try{await fn()}catch(e){fail(e)}}}
@@ -81,42 +89,109 @@ on('stop',stop)
 on('reveal',()=>{let p=$('password');p.type=p.type==='password'?'text':'password';$('reveal').textContent=p.type==='password'?'Show password':'Hide password'})
 on('show',()=>api('show'))
 function refresh(){
- $('save').textContent='Import '+selected.size;$('save').disabled=busy||!selected.size
+ $('save').textContent='Import '+selected.size;$('save').disabled=busy||gallery?.offline||!selected.size
  for(const id of ['leave','select','clear','choose','compare'])$(id).disabled=busy
  $('prev').disabled=busy||page===0;$('next').disabled=busy||(page+1)*size>=total
  for(const tile of $('grid').children){tile.disabled=busy||tile.dataset.ok!=='yes';tile.setAttribute('aria-pressed',selected.has(+tile.dataset.i))}
 }
-let opening=0,round=0, timer, scanning=false, loaded=0, stable=0, scanEpoch=0, painting=0
+let opening=0,round=0, timer, scanning=false, stable=0, scanEpoch=0
 function pageInfo(){
  $('count').textContent=total?total+(total===1?' camera item':' camera items'):'Camera gallery'
  $('pages').textContent=total?'Page '+(page+1)+' of '+Math.ceil(total/size):''
  $('empty').hidden=!!total
  $('prev').hidden=$('next').hidden=total<=size
  $('clearfilter').hidden=!!total||round<4||!!opening
- $('rescan').disabled=$('clearfilter').disabled=scanning||busy
+ $('rescan').disabled=$('clearfilter').disabled=scanning||busy||!!gallery?.offline
  refresh()
 }
-function load(){
- epoch++;loaded=0;$('grid').replaceChildren();pageInfo();paint().catch(fail)
+// The server appends to the index and never renumbers a photo in a session.
+// Keep encoded thumbnails in memory only. Replacing the session drops them all.
+const cacheLimit=96*1024*1024
+function remember(g,i,x){
+ const cost=x.image.length+x.name.length+100
+ if(!x.image||cost>cacheLimit)return
+ while(g.bytes+cost>cacheLimit||g.cache.size>=4096){
+  const oldest=g.cache.keys().next().value
+  g.bytes-=g.cache.get(oldest).cost
+  g.cache.delete(oldest)
+ }
+ g.cache.set(i,{x,cost});g.bytes+=cost
 }
-async function paint(){
- const here=epoch
- if(painting===here)return
- painting=here
- try{
- while(here===epoch&&loaded<size&&page*size+loaded<total){
- if(busy){await new Promise(resolve=>setTimeout(resolve,200));continue}
- const i=page*size+loaded++
- const tile=document.createElement('button');tile.className='tile';tile.dataset.i=i;tile.disabled=true;tile.textContent='Loading…';$('grid').append(tile)
- let x;try{x=await api('preview',i)}catch(e){if(here!==epoch)return;tile.textContent='Unavailable';fail(e);continue}
- if(here!==epoch)return
+function showTile(tile,i,x){
+ delete tile.dataset.pending
  const noPreview=()=>{const label=document.createElement('span');label.textContent=/\.raf$/i.test(x.name)?'RAW · Select to import':'No preview';return label}
  const pic=x.image?document.createElement('img'):noPreview()
  if(x.image){pic.alt='';pic.onerror=()=>pic.replaceWith(noPreview());pic.src='data:image/jpeg;base64,'+x.image}
  tile.replaceChildren(pic,x.name);tile.dataset.ok=x.photo?'yes':'no'
- tile.onclick=()=>{if(selected.has(i))selected.delete(i);else selected.add(i);refresh()};refresh()
+ tile.onclick=()=>{if(selected.has(i))selected.delete(i);else selected.add(i);refresh()}
+}
+function load(){
+ $('grid').replaceChildren();pageInfo();paint()
+}
+function paint(){
+ const g=gallery
+ if(!g)return
+ const grid=$('grid'), start=page*size
+ for(let i=start+grid.children.length;i<Math.min(total,start+size);i++){
+  const tile=document.createElement('button')
+  tile.className='tile';tile.dataset.i=i;tile.disabled=true
+  grid.append(tile)
+  const item=g.cache.get(i)
+  if(item){
+   g.cache.delete(i);g.cache.set(i,item)
+   showTile(tile,i,item.x)
+  }else if(g.offline)tile.textContent='Offline'
+  else{tile.dataset.pending='yes';tile.textContent='Loading…'}
  }
- }finally{if(painting===here){painting=0;if($('diag').open)logs().catch(fail)}}
+ refresh()
+ if(!g.working&&!g.offline&&!busy&&grid.querySelector('[data-pending]'))fetchTiles(g).catch(fail)
+}
+// One queue per session. Finish the active transaction even on a page change,
+// then read only tiles still on screen. Never cancel a PTP response mid-frame.
+async function fetchTiles(g){
+ g.working=true
+ try{
+  while(g===gallery&&!g.offline&&!busy){
+   const next=$('grid').querySelector('[data-pending]')
+   if(!next)break
+   const i=+next.dataset.i
+   let x,error
+   try{x=await api('preview',i)}catch(e){error=e}
+   if(g!==gallery||g.offline)return
+   if(x)remember(g,i,x)
+   const tile=$('grid').querySelector('[data-i="'+i+'"]')
+   if(!tile)continue
+   if(error){
+    delete tile.dataset.pending;tile.textContent='Unavailable';fail(error)
+   }else{showTile(tile,i,x);refresh()}
+  }
+ }finally{
+  g.working=false
+  if(g===gallery&&!g.offline&&$('diag').open)logs().catch(fail)
+ }
+}
+function markOffline(){
+ if(!gallery||gallery.offline)return
+ gallery.offline=true;clearInterval(heartbeat);endScan()
+ if($('diag').open)logs().catch(fail)
+ $('state').textContent='Connection lost'
+ $('scanning').textContent=gallery.cache.size?'Showing cached previews · Reconnect to import or load more photos.':'Session ended'
+ for(const tile of $('grid').querySelectorAll('[data-pending]')){
+  delete tile.dataset.pending;tile.textContent='Offline'
+ }
+ if(!total){$('emptytitle').textContent='Camera disconnected';$('emptytext').textContent='Disconnect and open the gallery again.'}
+ pageInfo()
+}
+function startGallery(x){
+ clearInterval(heartbeat)
+ const g=gallery={cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
+ if(!/X-E5/i.test(x.name))return
+ heartbeat=setInterval(async()=>{
+  if(g!==gallery||g.offline||!total||g.ping||g.working||busy||scanning||performance.now()-g.last<3000)return
+  g.ping=true
+  try{await api('keepAlive')}catch(e){if(g===gallery&&!g.offline)fail(e)}
+  finally{g.ping=false}
+ },1000)
 }
 async function logs(){
  const v=version,details=await api('diagnostics')
@@ -146,7 +221,7 @@ function updateList(x){
  $('log').textContent=x.details
  $('cover').hidden=!x.cover||!!total
  if(x.cover)$('cover').src='data:image/jpeg;base64,'+x.cover
- pageInfo();paint().catch(fail)
+ pageInfo();paint()
  const limit=36
  const more=!x.stalled&&(x.opening||x.direct||round<limit&&(x.waiting||!total||x.expected>total||stable<5))
  $('spin').hidden=!more
@@ -171,7 +246,7 @@ async function checkGallery(action){
 }
 for(const [id,act] of [['rescan','refreshGallery'],['clearfilter','clearFilter']])on(id,()=>{endScan();round=stable=0;$('spin').hidden=false;return checkGallery(act)})
 function enter(x){
- endScan();version=x.version;total=page=round=stable=0;selected.clear()
+ endScan();startGallery(x);version=x.version;total=page=round=stable=0;selected.clear()
  $('state').textContent=(x.name||'Camera')+' · '+(x.launch?launchLabel(x.launch):'Gallery connected')
  $('setup').hidden=true;$('leave').hidden=$('gallery').hidden=false;clearInterval(poll);hideKey();load();updateList(x)
 }
@@ -180,7 +255,7 @@ on('connect',async()=>{
  try{enter(await api('connect'))}
  finally{$('connect').disabled=false;$('progress').textContent=''}
 })
-on('leave',async()=>{endScan();epoch++;$('state').textContent='Disconnecting…';$('leave').disabled=true;try{await api('disconnect')}finally{$('leave').disabled=false};await stop();$('gallery').hidden=$('leave').hidden=true;$('setup').hidden=false;$('state').textContent='Gallery offline';$('progress').textContent='';$('grid').replaceChildren()})
+on('leave',async()=>{endScan();clearInterval(heartbeat);gallery=null;$('state').textContent='Disconnecting…';$('leave').disabled=true;try{await api('disconnect')}finally{$('leave').disabled=false};await stop();$('gallery').hidden=$('leave').hidden=true;$('setup').hidden=false;$('state').textContent='Gallery offline';$('progress').textContent='';$('grid').replaceChildren()})
 on('prev',()=>{page--;return load()});on('next',()=>{page++;return load()})
 on('select',()=>{for(const t of $('grid').children)if(!t.disabled)selected.add(+t.dataset.i);refresh()})
 on('clear',()=>{selected.clear();refresh()})
@@ -189,6 +264,6 @@ on('save',async()=>{
  busy=true;cancel=false;pageInfo();$('cancel').hidden=false
  const ids=[...selected];let done=0
  try{for(const i of ids){if(cancel)break;$('progress').textContent='Importing '+(done+1)+' of '+ids.length+'…';await api('import',i);selected.delete(i);done++}}
- finally{if($('diag').open)logs().catch(fail);busy=false;$('cancel').hidden=true;pageInfo();$('progress').textContent='Saved '+done+' of '+ids.length+' to '+$('dest').textContent}
+ finally{if($('diag').open)logs().catch(fail);busy=false;$('cancel').hidden=true;pageInfo();paint();$('progress').textContent='Saved '+done+' of '+ids.length+' to '+$('dest').textContent}
 })
 </script></html>

@@ -58,6 +58,10 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 		s = fmt.Sprintf("reply %04X", uint16(code))
 	} else if e != nil {
 		s = "transport failure"
+		var timeout interface{ Timeout() bool }
+		if errors.As(e, &timeout) && timeout.Timeout() {
+			s += " · timed out"
+		}
 	} else if op == 0x1015 && len(args) > 0 {
 		switch args[0] {
 		case 0xd244:
