@@ -1,4 +1,4 @@
-# How XApp retrieves photos • Frameport 0.1
+# How XApp retrieves photos • Frameport 0.2
 
 ## Evidence from the supplied package
 
@@ -29,3 +29,9 @@ The program uses a Cocoa window with an embedded WebKit view and an in-process l
 - [Pairing and file type settings](https://fujifilm-dsc.com/en/manual/x-e5/connections/usage_smartphone_app/)
 - [USB Card Reader and network information](https://fujifilm-dsc.com/en/manual/x-e5/connections/network_usb_menu/)
 - [Public Bluetooth interoperability reference](https://github.com/petabyt/libfuji/blob/master/lib/bluetooth.c)
+
+## Pairing update in 0.2
+
+Further inspection of BTCamera using JADX fallback output showed that requestDeviceNameStringSync can write the terminal name before requestPairingDeviceIdentificationNumberSync. The string serializer appends a zero byte. The identifier loop allows twenty reads with one-second waits when the identifier is unavailable. Frameport now sends the terminated name first, handles a missing identifier with bounded retries, acknowledges it, confirms the name, and sends the connection information when supported. The exact sequence for this firmware still needs a hardware test. The pairing status shows the current operation and reports a timeout instead of waiting indefinitely.
+
+A mock CoreBluetooth callback test exercised an empty first read, a successful retry, the acknowledgement and Wi-Fi handoff. A mock cannot exercise radio encryption, the system confirmation dialog, or camera firmware. Both TCP simulator profiles passed again.

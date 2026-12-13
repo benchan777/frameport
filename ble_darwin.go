@@ -1,13 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"github.com/ebitengine/purego/objc"
 	"strings"
+	"time"
 	"unsafe"
 )
 
 // All CoreBluetooth state lives on the main queue. Only radio snapshots leave it.
 const (
+	appInfo  = "8B5ECF55-FC6B-40D0-B4C1-76F64E5453C7"
 	identity = "F557D96B-8284-4667-8793-B971C1DECA2A"
 	client   = "85B9163E-62D1-49FF-A6F5-054B4630D4A1"
 	ssid     = "BF6DC9CF-3606-4EC9-A4C8-D77576E93EA4"
@@ -23,7 +26,41 @@ var network, key string
 var step string
 
 func report(s string) { update(radio{Message: s}) }
+
+var wait pairingWait
+var phase string
+var named, identified bool
+
+// Timer callbacks are dispatched through the same main-thread selector as UI actions.
+func schedule(kind string, seconds int) {
+	token := fmt.Sprintf("%s:%d", kind, wait.advance())
+	time.AfterFunc(time.Duration(seconds)*time.Second, func() { bluetooth(token) })
+}
+func begin(label string) {
+	phase = label
+	report(label + "…")
+	schedule("timeout", 15)
+}
+func retryIdentity() {
+	if !wait.retry() {
+		failPair("No valid camera identifier after 20 reads.")
+		return
+	}
+	step = "retry"
+	report(fmt.Sprintf("Waiting for the X-E5 identifier · %d of %d", wait.attempt, maxReads))
+	schedule("retry", 1)
+}
+func failPair(reason string) {
+	wait.advance()
+	step = "failed"
+	report(reason + " Choose Stop and restart pairing.")
+}
 func resetRadio() {
+	wait.advance()
+	wait.attempt = 0
+	named = false
+	identified = false
+	phase = ""
 	step = ""
 	network = ""
 	key = ""
@@ -47,7 +84,17 @@ func resetRadio() {
 	report("")
 }
 func command(self ID, _ SEL, arg ID) {
-	switch text(arg) {
+	action := text(arg)
+	if strings.HasPrefix(action, "timeout:") || strings.HasPrefix(action, "retry:") {
+		if action == fmt.Sprintf("retry:%d", wait.serial) && step == "retry" {
+			read(identity)
+		}
+		if action == fmt.Sprintf("timeout:%d", wait.serial) {
+			failPair("Timed out · " + phase + ".")
+		}
+		return
+	}
+	switch action {
 	case "choose":
 		panel := msg(cls("NSOpenPanel"), "openPanel")
 		msg(panel, "setCanChooseDirectories:", true)
@@ -63,7 +110,7 @@ func command(self ID, _ SEL, arg ID) {
 	case "pair":
 		if step == "found" {
 			step = "connect"
-			report("Confirm matching codes on the Mac and camera.")
+			begin("Connecting to X-E5")
 			msg(manager, "connectPeripheral:options:", device, ID(0))
 		}
 	case "scan":
@@ -110,36 +157,37 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	report("Found " + n + " · Choose Pair and check the codes.")
 }
 func connected(self ID, _ SEL, m, p ID) {
-	if m != manager || p != device {
+	if m != manager || p != device || step != "connect" {
 		return
 	}
 	step = "services"
+	begin("Checking Bluetooth services")
 	found = map[string]ID{}
 	msg(p, "setDelegate:", self)
 	msg(p, "discoverServices:", ID(0))
 }
 func lost(_ ID, _ SEL, m, p, e ID) {
-	if m == manager && p == device && step != "ready" {
+	if m == manager && p == device && step != "ready" && step != "failed" {
+		wait.advance()
 		step = ""
-		report("Bluetooth disconnected. Select Pairing on the camera and scan again.")
+		report("Disconnected · " + phase + ". Restart camera pairing and scan again.")
 	}
 }
 func problem(e ID) bool {
 	if e == 0 {
 		return false
 	}
-	step = ""
-	report("Bluetooth · " + text(msg(e, "localizedDescription")) + " Try pairing again.")
+	failPair(phase + " · " + text(msg(e, "localizedDescription")))
 	return true
 }
 func services(_ ID, _ SEL, p, e ID) {
-	if p != device || problem(e) {
+	if p != device || step != "services" || problem(e) {
 		return
 	}
 	a := msg(p, "services")
 	pending = int(msg(a, "count"))
 	if pending == 0 {
-		report("No Bluetooth services found.")
+		failPair("No Bluetooth services found.")
 		return
 	}
 	for i := 0; i < pending; i++ {
@@ -162,22 +210,77 @@ func characteristics(_ ID, _ SEL, p, s, e ID) {
 	}
 	for _, k := range []string{identity, client, ssid, launch} {
 		if found[k] == 0 {
-			report("The camera did not expose the expected pairing services. Check Pairing mode.")
+			failPair("The camera did not expose the expected pairing services.")
 			return
 		}
 	}
-	report("Approve the Bluetooth pairing request on both devices.")
-	read(identity)
+	write(client, deviceName())
 }
-func read(k string) { step = "read" + k; msg(device, "readValueForCharacteristic:", found[k]) }
+func read(k string) {
+	step = "read" + k
+	switch k {
+	case identity:
+		wait.attempt++
+		begin(fmt.Sprintf("Reading camera identifier · %d of %d", wait.attempt, maxReads))
+	case ssid:
+		begin("Reading camera Wi-Fi name")
+	case pass:
+		begin("Reading camera Wi-Fi settings")
+	default:
+		begin("Reading camera information")
+	}
+	msg(device, "readValueForCharacteristic:", found[k])
+}
+func afterName() {
+	if !identified {
+		named = true
+		read(identity)
+		return
+	}
+	if found[appInfo] != 0 && msg(found[appInfo], "properties")&8 != 0 {
+		write(appInfo, []byte{0x80, 1, 1})
+		return
+	}
+	read(ssid)
+}
 func write(k string, b []byte) {
 	step = "write" + k
+	switch k {
+	case client:
+		if !identified {
+			begin("Registering Frameport · confirm matching codes on the Mac and X-E5")
+			schedule("timeout", 55)
+		} else {
+			begin("Confirming the device name")
+		}
+	case identity:
+		begin("Acknowledging the X-E5 identifier")
+	case appInfo:
+		begin("Sending connection information")
+	case launch:
+		begin("Requesting the camera gallery")
+	}
+	flags := msg(found[k], "properties")
+	if flags&8 == 0 && flags&4 == 0 {
+		failPair(phase + " · characteristic is read-only.")
+		return
+	}
 	data := msg(cls("NSData"), "dataWithBytes:length:", unsafe.Pointer(&b[0]), len(b))
+	if flags&8 == 0 {
+		if msg(device, "canSendWriteWithoutResponse") == 0 {
+			failPair(phase + " · Bluetooth busy.")
+			return
+		}
+		msg(device, "writeValue:forCharacteristic:type:", data, found[k], 1)
+		writeDone(k)
+		return
+	}
 	msg(device, "writeValue:forCharacteristic:type:", data, found[k], 0)
 }
 func askGallery() {
 	if found[ap] != 0 && msg(found[ap], "properties")&0x30 != 0 {
 		step = "notify"
+		begin("Subscribing to camera Wi-Fi status")
 		msg(device, "setNotifyValue:forCharacteristic:", true, found[ap])
 		return
 	}
@@ -196,13 +299,21 @@ func value(_ ID, _ SEL, p, c, e ID) {
 	if step != "read"+k {
 		return
 	}
+	if k == "2A25" {
+		write(client, deviceName())
+		return
+	}
+	if k == identity && e != 0 && text(msg(e, "domain")) == "CBATTErrorDomain" && msg(e, "code") == 14 {
+		retryIdentity()
+		return
+	}
 	if problem(e) {
 		return
 	}
 	d := msg(c, "value")
 	n := int(msg(d, "length"))
 	if n > 512 || n < 0 {
-		report("Unexpected Bluetooth response.")
+		failPair("Unexpected Bluetooth response.")
 		return
 	}
 	b := make([]byte, n)
@@ -211,16 +322,17 @@ func value(_ ID, _ SEL, p, c, e ID) {
 	}
 	switch k {
 	case identity:
-		if n != 4 {
-			report("Camera identification was incomplete. Retry pairing.")
+		reply := pairingReply(b)
+		if reply == nil {
+			retryIdentity()
 			return
 		}
-		b[3] |= 0x20
-		write(identity, b)
+		write(identity, reply)
+
 	case ssid:
 		network = strings.TrimRight(string(b), "\x00")
 		if network == "" {
-			report("No network name received. Retry pairing.")
+			failPair("No network name received.")
 			return
 		}
 		if found[pass] != 0 {
@@ -234,15 +346,38 @@ func value(_ ID, _ SEL, p, c, e ID) {
 	}
 }
 func wrote(_ ID, _ SEL, p, c, e ID) {
-	if p != device || step != "write"+uuid(c) || problem(e) {
+	if p != device || step != "write"+uuid(c) {
 		return
 	}
-	switch uuid(c) {
-	case identity:
-		write(client, []byte("Frameport"))
+	k := uuid(c)
+	if e != 0 && k == client && !identified && !named && text(msg(e, "domain")) == "CBATTErrorDomain" && msg(e, "code") == 3 {
+		read(identity)
+		return
+	}
+	if e != 0 && k == appInfo {
+		read(ssid)
+		return
+	}
+	if problem(e) {
+		return
+	}
+	writeDone(k)
+}
+func writeDone(k string) {
+	switch k {
 	case client:
+		afterName()
+	case identity:
+		identified = true
+		if found["2A25"] != 0 && msg(found["2A25"], "properties")&2 != 0 {
+			read("2A25")
+		} else {
+			write(client, deviceName())
+		}
+	case appInfo:
 		read(ssid)
 	case launch:
+		wait.advance()
 		step = "ready"
 		update(radio{"Join this camera network in the Mac Wi-Fi menu, then open the gallery.", network, key})
 	}
