@@ -1,0 +1,31 @@
+# How XApp retrieves photos • Frameport 0.1
+
+## Evidence from the supplied package
+
+The seven parts aa through ag were concatenated in order. ZIP CRC checks passed for the outer archive, its XAPK and all five APKs. The manifest identifies com.fujifilm.xapp 2.7.6(1), version code 65. XAPK SHA-256 is 02e6db78bb2aa4f54cfb63034a47ccb4b4f789981b042d0e4e1aa59013aa376e. CRC checks do not establish publisher authenticity.
+
+I examined the Android code statically using JADX 1.5.1 and inspected ARM64 native library symbol names. JADX reported 44 errors across the package. Some Kotlin coroutine methods reconstructed incompletely. I did not execute the Android app, capture a camera session or establish all firmware-specific branches. The following names refer to the supplied build under com.fujifilm.xapp.
+
+1. **Pairing.** common/BTConstansKt defines characteristics for device identification, connected device name, camera SSID, Wi-Fi passphrase, function launch and access point state. model/bleconnect/BTCamera.readCompleteBondingResultSetting combines the camera's four-byte value with 0x20000000 when creating an identifier. The pairing flow writes an identification number and client name. The Mac experimental path asks CoreBluetooth to access the protected characteristic so the OS can handle pairing. Confirm matching codes. A previously saved Android pairing is not imported.
+2. **Requesting the gallery.** common/FunctionLaunchRequestType defines separate ImportImage (1), InCameraViewIng (3) and RemoteShooting (4) requests. In ui/camera_connect/CameraConnectActivity, the short-busy retry for WlanConnectImageImport explicitly selects InCameraViewIng. BTCamera.writeFunctionLaunchRequest writes an unsigned short to 600655E6-3637-42F1-8FB2-44EFC5C63B13 and refers to the AP state characteristic. Frameport uses 3 for an interactive gallery. This is an inference from that retry branch. The first-launch path on a real X-E5 remains unverified.
+3. **Wi-Fi handoff.** model/camera_connect/WiFiHandOverService builds an Android WifiNetworkSpecifier with the SSID and optional BSSID and WPA2 passphrase. It requests Wi-Fi without an internet requirement. Frameport uses an explicit Mac Wi-Fi menu step instead. It displays connection details from the camera after the launch write succeeds. The network may take a few seconds to appear. Frameport keeps the Wi-Fi key in memory during the session. macOS may remember networks you join.
+4. **Image retrieval.** common/CameraConnectWrapper branches by transport. For KWlan, it invokes common/ffir/ControlFFIR for function mode, filtered handles and image reads. ControlFFIR declares SDK_MODE_IMAGE_VIEW_V2 = 20 and base socket port 55740. The Android arm64 split contains libFFIR.so, libFTLPTPIP.so, FTLPTP.so and libXAPI.so. libFTLPTPIP exports FTL_PTP_GetObjectInfo, FTL_PTP_GetThumb and FTL_PTP_GetPartialObject. XSDK also exposes separate specified-object methods. The wrapper explicitly marks getSpecifiedPartialObject unsupported for KWlan and uses ReadImage there. Frameport implements the wire protocol independently and ships no vendor binaries.
+
+## Mac implementation and limits
+
+The public [libfuji implementation](https://github.com/petabyt/libfuji/blob/master/lib/fuji.c) and [libpict packet routines](https://github.com/petabyt/libpict/blob/master/src/packet.c) informed the wire-level details. Frameport opens a camera TCP session, sends a Fujifilm initialization packet, polls D212 for camera approval, selects DF01 mode 20, negotiates DF28 and queries filtered handles through D621. It requests metadata before thumbnails. For imports it requests uncompressed transfer mode D226 value 2, reads the camera's reported size and streams GetPartialObject in chunks up to 1 MiB. The selected camera format and settings can affect the actual bytes provided. Only still-image extensions up to 1 GiB per photo are accepted.
+
+The program uses a Cocoa window with an embedded WebKit view and an in-process loopback HTTP service on a random port with a per-launch random path. The interface has no cloud service or external assets. The app contacts the chosen private camera address only when opening the gallery. Apple Image Capture handles the optional USB route. No background sync, remote shooting or firmware management is included.
+
+## Checks performed
+
+- Cross-built a 64-bit arm64 Mach-O executable with Go 1.24.4 and purego 0.9.1. Checked Go code for the Darwin arm64 target and validated ad hoc signature page hashes, Info.plist, requirements and resources. rcodesign's CMS verifier reports an empty signature because there is no certificate-backed signature. Apple Gatekeeper acceptance and the native window have not been tested.
+- Used [vcam](https://github.com/petabyt/vcam) with its X-T5 and GFX100 II profiles and simulated Bluetooth handover. Both returned a gallery, an 8,944-byte preview and an exact 3,902,424-byte JPEG in four reads. This tests TCP after handover. Neither profile emulates an X-E5's radio.
+- Ran the embedded UI in headless Chromium against the simulator using a loopback-only test build and simulated folder selection. Selected and imported a JPEG into the chosen folder and compared its bytes. Unit tests cover malformed frames, interrupted and short writes, duplicate names, unsafe paths, preference persistence, a missing drive and exclusive file creation.
+- To repeat the protocol test, serve a DCIM tree containing DSCF0001.JPG from vcam on loopback with the X-T5 or GFX100 II profile and --ble-handover. Run TEST_CAMERA=127.0.0.1:55740 TEST_PHOTO=/path/to/DSCF0001.JPG go test -buildvcs=false -run TestGallery -count=1 -v. The simulator and test photo are not bundled.
+
+## X-E5 references
+
+- [Pairing and file type settings](https://fujifilm-dsc.com/en/manual/x-e5/connections/usage_smartphone_app/)
+- [USB Card Reader and network information](https://fujifilm-dsc.com/en/manual/x-e5/connections/network_usb_menu/)
+- [Public Bluetooth interoperability reference](https://github.com/petabyt/libfuji/blob/master/lib/bluetooth.c)
