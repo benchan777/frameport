@@ -101,7 +101,13 @@ func (a macWiFi) associate(password string) (bool, int) {
 		return false, 0
 	}
 	var e ID
+	previous := text(msg(a.iface, "ssid"))
+	device := text(msg(a.iface, "interfaceName"))
+	camera := text(msg(a.network, "ssid"))
 	ok := objc.Send[bool](a.iface, sel("associateToNetwork:password:error:"), a.network, str(password), unsafe.Pointer(&e))
+	if ok || a.current() {
+		rememberNetwork(device, previous, camera)
+	}
 	if !ok {
 		return false, int(msg(e, "code"))
 	}

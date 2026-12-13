@@ -144,6 +144,8 @@ func command(self ID, _ SEL, arg ID) {
 		return
 	}
 	switch action {
+	case "finishQuit":
+		msg(msg(cls("NSApplication"), "sharedApplication"), "replyToApplicationShouldTerminate:", true)
 	case "wifiPermission", "wifiCheck":
 		checkLocation(self, action == "wifiPermission")
 	case "appearance":
@@ -212,7 +214,7 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	step = "found"
-	report("Found " + n + " · Choose Connect. Confirm any matching codes.")
+	update(radio{CanPair: true, Link: link, Message: "Found " + n + " · Choose Connect. Confirm only matching codes."})
 }
 func connected(self ID, _ SEL, m, p ID) {
 	if m != manager || p != device || step != "connect" {
@@ -603,6 +605,7 @@ func writeDone(k string) {
 }
 func makeDelegate() ID {
 	table := map[string]any{
+		"applicationShouldTerminate:":                                   shouldQuit,
 		"locationManagerDidChangeAuthorization:":                        locationChanged,
 		"applicationShouldTerminateAfterLastWindowClosed:":              func(ID, SEL, ID) bool { return true },
 		"openFrameportSettings:":                                        showSettings,

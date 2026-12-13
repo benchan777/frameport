@@ -40,7 +40,7 @@ type radio struct {
 	Join                        joinState
 	RAW                         rawTransfer
 	Message, Network, Key, Link string
-	CanStart                    bool
+	CanStart, CanPair           bool
 	Launch                      uint32
 }
 
@@ -108,6 +108,8 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 }
 
 type request struct {
+	Option                string
+	Enabled               bool
 	Action, IP, Theme     string
 	Index, Version, Token int
 	Count, Done           int
@@ -123,6 +125,16 @@ func disconnect() {
 }
 func action(q request) (any, error) {
 	switch q.Action {
+	case "option":
+		return true, setOption(q.Option, q.Enabled)
+	case "manualReady":
+		radioLock.Lock()
+		snap := status
+		radioLock.Unlock()
+		if q.Token != snap.Epoch || snap.Join.Busy || snap.Network == "" || !preferences().Gallery {
+			return false, nil
+		}
+		return manualReady(snap.Network, q.IP), nil
 	case "manualWiFi":
 		stopJoin()
 		return true, nil
@@ -143,6 +155,9 @@ func action(q request) (any, error) {
 			stopJoin()
 		}
 		bluetooth(q.Action)
+		if q.Action == "stop" {
+			return finishWiFi(), nil
+		}
 		return true, nil
 	}
 	if q.Action == "disconnect" {
@@ -356,6 +371,7 @@ func serve() string {
 	}
 	initFolder(home)
 	loadAppearance()
+	loadConnections()
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		panic(e)
@@ -371,9 +387,9 @@ func serve() string {
 		}
 		if r.Method == "GET" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			body := page
+			body := settingsHTML(page)
 			if darkMode.Load() {
-				body = strings.Replace(page, `data-theme="light"`, `data-theme="dark"`, 1)
+				body = strings.Replace(body, `data-theme="light"`, `data-theme="dark"`, 1)
 			}
 			io.WriteString(w, body)
 			return

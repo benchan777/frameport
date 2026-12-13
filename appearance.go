@@ -23,7 +23,15 @@ func changeAppearance(theme string) error {
 	}
 	themeLock.Lock()
 	defer themeLock.Unlock()
-	dir := filepath.Dir(preference)
+	if err := writePreference(appearancePath(), theme); err != nil {
+		return err
+	}
+	darkMode.Store(theme == "dark")
+	bluetooth("appearance")
+	return nil
+}
+func writePreference(path, value string) error {
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -32,7 +40,7 @@ func changeAppearance(theme string) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = f.WriteString(theme)
+	_, err = f.WriteString(value)
 	closeErr := f.Close()
 	if err != nil {
 		return err
@@ -40,10 +48,9 @@ func changeAppearance(theme string) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(f.Name(), appearancePath()); err != nil {
+	if err = os.Rename(f.Name(), path); err != nil {
 		return err
 	}
-	darkMode.Store(theme == "dark")
-	bluetooth("appearance")
+
 	return nil
 }
