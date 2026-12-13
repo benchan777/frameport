@@ -120,7 +120,9 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #backupLaunch{padding:8px 12px;display:inline-flex;align-items:center;gap:8px}
 #backupLaunch svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
 #backups{width:min(560px,94vw);max-height:90vh;overflow:auto}
-#backups [hidden],#backupLaunch[hidden]{display:none}
+#backups [hidden]{display:none}
+#backupSession{padding:12px 16px;background:var(--soft);border-radius:12px;color:var(--green)}
+#backups[data-browsing] #newBackup,#backups[data-browsing] #backupItems article>.row{display:none}
 #backupClose{font-size:22px;line-height:1;color:var(--muted)}
 #newBackup,#backupChoice,#backupWork{padding:16px;background:var(--soft);border-radius:12px;overflow-wrap:anywhere}
 #backupLabel{display:block;margin-bottom:7px;font-weight:600}
@@ -141,10 +143,11 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #backupBar:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent),var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.8s infinite linear}@keyframes backupSweep{from{background-position:100% 0}to{background-position:0 0}}
 #backupLog{max-height:140px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.20</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Camera settings</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.21</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="backups" aria-labelledby="backupTitle">
- <div class="row spread"><h2 id="backupTitle">Camera settings</h2><button class="link" id="backupClose" aria-label="Close camera settings">×</button></div>
- <p>Back up or restore your X-E5 over Bluetooth. Keep the camera on, close by and disconnected from your phone.</p>
+ <div class="row spread"><h2 id="backupTitle">Backup &amp; Restore</h2><button class="link" id="backupClose" aria-label="Close Backup &amp; Restore">×</button></div>
+ <p id="backupHelp">Back up or restore your X-E5 over Bluetooth. Keep the camera on, close by and disconnected from your phone.</p>
+ <p id="backupSession" role="status" hidden></p>
  <div id="backupWork" hidden>
   <b id="backupStage"></b>
   <p id="backupNote" role="status"></p>
@@ -258,7 +261,29 @@ async function api(action,index=0,extra={}){
  }
  if(x?.error)throw Error(x.error);return x
 }
-// Camera settings use a separate, Bluetooth-only connection.
+// Browsing local backups is independent of the camera. Settings transfers
+// need their own Bluetooth session, so never end a photo session implicitly.
+function photoSessionActive(){
+ return ending||openingGallery||!!gallery||!$('stop').hidden||!$('leave').hidden
+}
+function updateBackupView(){
+ const modal=$('backups')
+ if(!modal.open)return
+ const browsing=photoSessionActive()
+ modal.toggleAttribute('data-browsing',browsing)
+ $('backupHelp').hidden=browsing
+ $('backupSession').hidden=!browsing
+ if(!browsing)return
+ $('backupSession').textContent=busy
+  ? 'Your import is still running. Once it finishes, disconnect the gallery to back up or restore camera settings.'
+  : ending||(!gallery&&!$('leave').hidden)
+  ? 'Disconnecting… Backup and restore will be available shortly.'
+  : gallery
+  ? 'You can browse saved backups here. Close this window and select Disconnect to back up or restore camera settings.'
+  : openingGallery
+  ? 'The gallery is opening. Disconnect it before backing up or restoring camera settings.'
+  : 'A photo connection is in progress. Close this window and select Stop to back up or restore camera settings.'
+}
 {
  const modal=$('backups'),name=$('backupName')
  let editing=null,choice=null,op='',running=false,ticket='',timer
@@ -333,7 +358,7 @@ async function api(action,index=0,extra={}){
   if(running)timer=setTimeout(watch,300)
  }
  async function execute(action,extra={}){
-  if(running)return
+  if(running||photoSessionActive())return
   notice('');busyUI(true);$('copyBackup').textContent='Copy diagnostics';$('backupDebug').open=false
   $('backupStage').textContent='Connecting…';$('backupNote').textContent='';$('backupAmount').textContent=''
   $('backupBar').hidden=$('backupConfirmBox').hidden=$('backupStop').hidden=true
@@ -341,8 +366,7 @@ async function api(action,index=0,extra={}){
   catch(e){busyUI(false);notice(e.message,true)}
  }
  $('backupLaunch').onclick=async()=>{
-  if(ending||openingGallery||gallery||!$('stop').hidden)return
-  resetForm();notice('');modal.showModal()
+  resetForm();notice('');modal.showModal();updateBackupView()
   try{await list();const s=await api('backupStatus');if(s.Busy)await watch();else{$('backupDebug').hidden=!s.Log;$('backupLog').textContent=s.Log}}catch(e){notice(e.message,true)}
  }
  modal.oncancel=e=>{if(running)e.preventDefault()}
@@ -454,7 +478,7 @@ let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
 let handling=false,ending=false,lastProbe=0,manualProbe=false
 function connectionView(){
  const running=!$('stop').hidden
- $('backupLaunch').hidden=running||!!gallery
+ updateBackupView()
  const quick=quickRun
  $('setup').classList.toggle('quick',quick)
  $('quickStart').hidden=running
@@ -607,6 +631,7 @@ on('stop',stop)
 on('reveal',()=>{let p=$('password');p.type=p.type==='password'?'text':'password';$('reveal').textContent=p.type==='password'?'Show password':'Hide password'})
 on('show',()=>api('show'))
 function refresh(){
+ updateBackupView()
  $('save').textContent='Import '+selected.size;$('save').disabled=busy||gallery?.offline||!selected.size
  for(const id of ['leave','select','clear','choose','compare'])$(id).disabled=busy
  $('prev').disabled=busy||page===0;$('next').disabled=busy||(page+1)*size>=total
@@ -701,7 +726,6 @@ function markOffline(){
  pageInfo()
 }
 function startGallery(x){
- $('backupLaunch').hidden=true
  clearInterval(heartbeat)
  const g=gallery={cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
@@ -771,7 +795,7 @@ function enter(x){
 }
 async function openGallery(){
  if(openingGallery||ending||gallery||$('connect').disabled)return
- openingTried=true;openingGallery=true;++radioSequence
+ openingTried=true;openingGallery=true;++radioSequence;updateBackupView()
  $('stop').disabled=$('connect').disabled=true
  $('setup').inert=true
  $('msg').textContent=''
@@ -784,7 +808,7 @@ async function openGallery(){
   $('joinMessage').textContent=openError
   fail(e)
  }finally{
-  openingGallery=false;$('setup').inert=false
+  openingGallery=false;$('setup').inert=false;updateBackupView()
   $('stop').disabled=$('connect').disabled=false;$('progress').textContent=''
  }
 }

@@ -259,3 +259,44 @@ func TestSettingsSafetyCopy(t *testing.T) {
 		config.Unlock()
 	}
 }
+
+func TestBackupListDuringPhotoTransfer(t *testing.T) {
+	oldPreference, oldCamera := preference, cam
+	defer func() { preference, cam = oldPreference, oldCamera }()
+	preference = filepath.Join(t.TempDir(), "destination")
+	if err := saveSettings("Travel", "1.20", []byte("camera settings")); err != nil {
+		t.Fatal(err)
+	}
+	cam = &camera{}
+	// An active photo download holds the camera lock for the whole file.
+	lock.Lock()
+	done := make(chan error, 1)
+	go func() {
+		result, err := action(request{Action: "backupList"})
+		if err == nil && len(result.(backupLibrary).Items) != 1 {
+			t.Error("missing saved backup")
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		lock.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		lock.Unlock()
+		<-done
+		t.Fatal("library waited for the photo transfer")
+	}
+	items, err := listBackups()
+	if err != nil || len(items.Items) != 1 {
+		t.Fatal("expected one saved backup")
+	}
+	for _, op := range []string{"backupCreate", "backupPrepare"} {
+		_, err := action(request{Action: op, ID: items.Items[0].ID, Name: "New"})
+		if err == nil || err.Error() != "disconnect the photo session first" {
+			t.Fatalf("%s during gallery session returned %v", op, err)
+		}
+	}
+}

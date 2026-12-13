@@ -96,19 +96,21 @@ func settingsAction(q request) (any, error) {
 		config.job.confirm <- q.Action == "backupConfirm"
 		return true, nil
 	}
-	lock.Lock()
-	defer lock.Unlock()
+	// Reading the local library should never wait on a camera download.
+	// Backups are published by atomic rename.
 	if q.Action == "backupList" {
 		return listBackups()
-	}
-	if configActive() {
-		return nil, errors.New("a camera settings transfer is in progress")
 	}
 	if q.Action == "backupFolder" {
 		if err := os.MkdirAll(settingsDir(), 0700); err != nil {
 			return nil, err
 		}
 		return true, exec.Command("/usr/bin/open", settingsDir()).Run()
+	}
+	lock.Lock()
+	defer lock.Unlock()
+	if configActive() {
+		return nil, errors.New("a camera settings transfer is in progress")
 	}
 	var target savedSettings
 	var err error
