@@ -25,7 +25,10 @@ var cam *camera
 var lock sync.Mutex
 var version int
 
-type radio struct{ Message, Network, Key string }
+type radio struct {
+	Message, Network, Key, Link string
+	CanStart                    bool
+}
 
 var status radio
 var radioLock sync.Mutex
@@ -105,7 +108,7 @@ func action(q request) (any, error) {
 		radioLock.Lock()
 		defer radioLock.Unlock()
 		return status, nil
-	case "scan", "pair", "stop":
+	case "scan", "pair", "stop", "startwifi":
 		bluetooth(q.Action)
 		return true, nil
 	case "usb":

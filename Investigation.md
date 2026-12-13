@@ -1,4 +1,4 @@
-# How XApp retrieves photos • Frameport 0.2
+# How XApp retrieves photos • Frameport 0.3
 
 ## Evidence from the supplied package
 
@@ -8,7 +8,7 @@ I examined the Android code statically using JADX 1.5.1 and inspected ARM64 nati
 
 1. **Pairing.** common/BTConstansKt defines characteristics for device identification, connected device name, camera SSID, Wi-Fi passphrase, function launch and access point state. model/bleconnect/BTCamera.readCompleteBondingResultSetting combines the camera's four-byte value with 0x20000000 when creating an identifier. The pairing flow writes an identification number and client name. The Mac experimental path asks CoreBluetooth to access the protected characteristic so the OS can handle pairing. Confirm matching codes. A previously saved Android pairing is not imported.
 2. **Requesting the gallery.** common/FunctionLaunchRequestType defines separate ImportImage (1), InCameraViewIng (3) and RemoteShooting (4) requests. In ui/camera_connect/CameraConnectActivity, the short-busy retry for WlanConnectImageImport explicitly selects InCameraViewIng. BTCamera.writeFunctionLaunchRequest writes an unsigned short to 600655E6-3637-42F1-8FB2-44EFC5C63B13 and refers to the AP state characteristic. Frameport uses 3 for an interactive gallery. This is an inference from that retry branch. The first-launch path on a real X-E5 remains unverified.
-3. **Wi-Fi handoff.** model/camera_connect/WiFiHandOverService builds an Android WifiNetworkSpecifier with the SSID and optional BSSID and WPA2 passphrase. It requests Wi-Fi without an internet requirement. Frameport uses an explicit Mac Wi-Fi menu step instead. It displays connection details from the camera after the launch write succeeds. The network may take a few seconds to appear. Frameport keeps the Wi-Fi key in memory during the session. macOS may remember networks you join.
+3. **Wi-Fi handoff.** model/camera_connect/WiFiHandOverService builds an Android WifiNetworkSpecifier with the SSID and optional BSSID and WPA2 passphrase. It requests Wi-Fi without an internet requirement. Frameport uses an explicit Mac Wi-Fi menu step instead. It displays connection details from the camera after the camera reports Wi-Fi ready. The network may take a few seconds to appear. Frameport keeps the Wi-Fi key in memory during the session. macOS may remember networks you join.
 4. **Image retrieval.** common/CameraConnectWrapper branches by transport. For KWlan, it invokes common/ffir/ControlFFIR for function mode, filtered handles and image reads. ControlFFIR declares SDK_MODE_IMAGE_VIEW_V2 = 20 and base socket port 55740. The Android arm64 split contains libFFIR.so, libFTLPTPIP.so, FTLPTP.so and libXAPI.so. libFTLPTPIP exports FTL_PTP_GetObjectInfo, FTL_PTP_GetThumb and FTL_PTP_GetPartialObject. XSDK also exposes separate specified-object methods. The wrapper explicitly marks getSpecifiedPartialObject unsupported for KWlan and uses ReadImage there. Frameport implements the wire protocol independently and ships no vendor binaries.
 
 ## Mac implementation and limits
@@ -35,3 +35,12 @@ The program uses a Cocoa window with an embedded WebKit view and an in-process l
 Further inspection of BTCamera using JADX fallback output showed that requestDeviceNameStringSync can write the terminal name before requestPairingDeviceIdentificationNumberSync. The string serializer appends a zero byte. The identifier loop allows twenty reads with one-second waits when the identifier is unavailable. Frameport now sends the terminated name first, handles a missing identifier with bounded retries, acknowledges it, confirms the name, and sends the connection information when supported. The exact sequence for this firmware still needs a hardware test. The pairing status shows the current operation and reports a timeout instead of waiting indefinitely.
 
 A mock CoreBluetooth callback test exercised an empty first read, a successful retry, the acknowledgement and Wi-Fi handoff. A mock cannot exercise radio encryption, the system confirmation dialog, or camera firmware. Both TCP simulator profiles passed again.
+
+
+## Wi-Fi handoff update in 0.3
+
+The X-E5 screenshots show Bluetooth connectivity and Wi-Fi credentials while the camera continues to ask for smartphone confirmation. Those credentials alone did not demonstrate that the camera had opened its gallery network. Earlier versions prematurely displayed the join instructions on completion of the request write.
+
+BTCameraService and BTRequester list two groups of notification subscriptions. Frameport now requests the supported characteristics in that order, including access point and transfer status. It only subscribes to time and location requests and does not send the Mac's clock or location. The app checks transfer and access point state, then lets the user request Wi-Fi separately. BTCameraModel, APStateVal and CameraConnectActivity distinguish off (8000), starting (8002), reserved transfer (8003) and launched (8001). Only the last state reveals the network details. The header reports Bluetooth separately from the gallery. After a launch request, Frameport waits for notifications and checks readable status for up to 25 seconds.
+
+Mock tests covered subscription order, timeout, retry, and withholding network details until a launched notification. X-T5 and GFX100 II gallery simulations and the browser interface copy test passed again. No physical X-E5 was available to confirm whether the additional subscriptions clear the pending confirmation screen.

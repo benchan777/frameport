@@ -25,7 +25,13 @@ var pending int
 var network, key string
 var step string
 
-func report(s string) { update(radio{Message: s}) }
+var link string
+var wifi wifiState
+var list []string
+var subscribed, polls int
+var firstRead bool
+
+func report(s string) { update(radio{Message: s, Link: link}) }
 
 var wait pairingWait
 var phase string
@@ -58,6 +64,12 @@ func failPair(reason string) {
 func resetRadio() {
 	wait.advance()
 	wait.attempt = 0
+	link = ""
+	wifi = wifiState{}
+	list = nil
+	subscribed = 0
+	polls = 0
+	firstRead = false
 	named = false
 	identified = false
 	phase = ""
@@ -85,6 +97,31 @@ func resetRadio() {
 }
 func command(self ID, _ SEL, arg ID) {
 	action := text(arg)
+	if strings.HasPrefix(action, "poll:") {
+		if action == fmt.Sprintf("poll:%d", wait.serial) && step == "waiting" {
+			polls++
+			if polls >= 25 {
+				offerLaunch("Timed out waiting for camera Wi-Fi. ")
+				return
+			}
+			if readable(ap) {
+				msg(device, "readValueForCharacteristic:", found[ap])
+			}
+			schedule("poll", 1)
+		}
+		return
+	}
+	if action == "startwifi" {
+		if step == "offer" {
+			if wifi.ready() {
+				showNetwork()
+				return
+			}
+			polls = 0
+			write(launch, []byte{3, 0})
+		}
+		return
+	}
 	if strings.HasPrefix(action, "timeout:") || strings.HasPrefix(action, "retry:") {
 		if action == fmt.Sprintf("retry:%d", wait.serial) && step == "retry" {
 			read(identity)
@@ -160,6 +197,7 @@ func connected(self ID, _ SEL, m, p ID) {
 	if m != manager || p != device || step != "connect" {
 		return
 	}
+	link = "Bluetooth connected"
 	step = "services"
 	begin("Checking Bluetooth services")
 	found = map[string]ID{}
@@ -167,7 +205,21 @@ func connected(self ID, _ SEL, m, p ID) {
 	msg(p, "discoverServices:", ID(0))
 }
 func lost(_ ID, _ SEL, m, p, e ID) {
-	if m == manager && p == device && step != "ready" && step != "failed" {
+	if m != manager || p != device {
+		return
+	}
+	link = "Bluetooth disconnected"
+	if step == "ready" {
+		showNetwork()
+		return
+	}
+	if step == "failed" {
+		radioLock.Lock()
+		status.Link = link
+		radioLock.Unlock()
+		return
+	}
+	if step != "" {
 		wait.advance()
 		step = ""
 		report("Disconnected · " + phase + ". Restart camera pairing and scan again.")
@@ -222,6 +274,10 @@ func read(k string) {
 	case identity:
 		wait.attempt++
 		begin(fmt.Sprintf("Reading camera identifier · %d of %d", wait.attempt, maxReads))
+	case ap:
+		begin("Checking camera Wi-Fi status")
+	case transfer:
+		begin("Checking camera transfer status")
 	case ssid:
 		begin("Reading camera Wi-Fi name")
 	case pass:
@@ -277,18 +333,88 @@ func write(k string, b []byte) {
 	}
 	msg(device, "writeValue:forCharacteristic:type:", data, found[k], 0)
 }
+func readable(k string) bool { return found[k] != 0 && msg(found[k], "properties")&2 != 0 }
 func askGallery() {
-	if found[ap] != 0 && msg(found[ap], "properties")&0x30 != 0 {
-		step = "notify"
-		begin("Subscribing to camera Wi-Fi status")
-		msg(device, "setNotifyValue:forCharacteristic:", true, found[ap])
+	list = subscriptions(ap, ssid)
+	subscribeNext()
+}
+func subscribeNext() {
+	for len(list) > 0 {
+		k := list[0]
+		list = list[1:]
+		if found[k] == 0 || msg(found[k], "properties")&0x30 == 0 {
+			continue
+		}
+		step = "notify" + k
+		begin(fmt.Sprintf("Registering camera updates · %d", subscribed+1))
+		msg(device, "setNotifyValue:forCharacteristic:", true, found[k])
 		return
 	}
-	write(launch, []byte{3, 0})
+	if !readable(ap) && (found[ap] == 0 || msg(found[ap], "properties")&0x30 == 0) {
+		failPair("Wi-Fi status is unavailable.")
+		return
+	}
+	if readable(transfer) {
+		read(transfer)
+		return
+	}
+	initialAP()
 }
 func notified(_ ID, _ SEL, p, c, e ID) {
-	if p == device && step == "notify" && uuid(c) == ap && !problem(e) {
-		write(launch, []byte{3, 0})
+	if p != device || step != "notify"+uuid(c) {
+		return
+	}
+	if e != 0 && uuid(c) == ap && !readable(ap) {
+		problem(e)
+		return
+	}
+	if e == 0 {
+		subscribed++
+	}
+	subscribeNext()
+}
+func initialAP() {
+	if readable(ap) {
+		firstRead = true
+		read(ap)
+		return
+	}
+	offerLaunch("")
+}
+func offerLaunch(prefix string) {
+	wait.advance()
+	if wifi.ready() {
+		showNetwork()
+		return
+	}
+	step = "offer"
+	phase = "Waiting for camera pairing"
+	update(radio{Link: link, CanStart: true, Message: fmt.Sprintf("%s%s · %d subscriptions. Wait for the camera to finish pairing before starting Wi-Fi. If the codes differ, cancel on both devices.", prefix, wifi.label(), subscribed)})
+}
+func showNetwork() {
+	if !wifi.ready() {
+		return
+	}
+	wait.advance()
+	step = "ready"
+	update(radio{Link: link, Message: "The camera reports Wi-Fi is ready. Join this network in the Mac Wi-Fi menu, then open the gallery.", Network: network, Key: key})
+}
+func handleAP(b []byte) {
+	wifi.parse(b)
+	switch step {
+	case "read" + ap, "offer":
+		firstRead = false
+		offerLaunch("")
+	case "waiting":
+		if wifi.ready() {
+			showNetwork()
+		} else {
+			report(wifi.label() + " · waiting for the gallery…")
+		}
+	case "ready":
+		if !wifi.ready() && link == "Bluetooth connected" {
+			offerLaunch("")
+		}
 	}
 }
 func value(_ ID, _ SEL, p, c, e ID) {
@@ -296,6 +422,31 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	k := uuid(c)
+	if k == transfer && step == "read"+transfer {
+		initialAP()
+		return
+	}
+	if k == ap {
+		if step == "failed" || step == "" {
+			return
+		}
+		if e != 0 {
+			if firstRead {
+				firstRead = false
+				offerLaunch("Status read failed. ")
+			}
+			return
+		}
+		d := msg(c, "value")
+		if msg(d, "length") != 2 {
+			handleAP(nil)
+			return
+		}
+		var v [2]byte
+		msg(d, "getBytes:length:", unsafe.Pointer(&v[0]), 2)
+		handleAP(v[:])
+		return
+	}
 	if step != "read"+k {
 		return
 	}
@@ -377,9 +528,14 @@ func writeDone(k string) {
 	case appInfo:
 		read(ssid)
 	case launch:
-		wait.advance()
-		step = "ready"
-		update(radio{"Join this camera network in the Mac Wi-Fi menu, then open the gallery.", network, key})
+		if wifi.ready() {
+			showNetwork()
+			return
+		}
+		step = "waiting"
+		phase = "Waiting for the camera to start Wi-Fi"
+		report(wifi.label() + " · waiting for the gallery…")
+		schedule("poll", 1)
 	}
 }
 func makeDelegate() ID {
