@@ -252,3 +252,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+Silver X-E5 product photograph © FUJIFILM Corporation.
+Source https://fujifilm-x.b-cdn.net/wp-content/uploads/2025/06/thum_X-E5-1.jpg
+The product photograph is embedded locally for camera identification.

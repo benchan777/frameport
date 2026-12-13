@@ -17,6 +17,7 @@ var u16 = le.Uint16
 
 type camera struct {
 	net.Conn
+	scanState
 	tx   uint32
 	name string
 	ids  []uint32
@@ -59,6 +60,14 @@ type rejected uint16
 func (e rejected) Error() string { return fmt.Sprintf("camera response %04X", uint16(e)) }
 func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err error) {
 	defer func() {
+		key := uint32(code)
+		if code == 0x1015 && len(args) > 0 {
+			key = args[0]
+		}
+		switch key {
+		case 0xd212, 0xd620, 0xd621, 0x9054, 0x9055, 0x9053, 0x9050, 0x9052, 0x1007, 0xd22b:
+			c.observe(key, out, err)
+		}
 		if err != nil {
 			err = fmt.Errorf("operation %04X %X: %w", code, args, err)
 		}
@@ -179,7 +188,7 @@ func (c *camera) setup() error {
 }
 
 func (c *camera) info(id uint32) (string, uint32, error) {
-	b, e := c.call(0x1008, nil, id)
+	b, e := c.query(0x1008, id)
 	if e != nil {
 		return "", 0, e
 	}

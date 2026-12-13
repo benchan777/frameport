@@ -152,7 +152,16 @@ func action(q request) (any, error) {
 		}
 		cam = c
 		version++
-		return map[string]any{"name": c.name, "count": len(c.ids), "version": version}, nil
+		return c.summary(), nil
+	case "scanGallery", "clearFilter":
+		if cam == nil || version != q.Version {
+			return nil, errors.New("reconnect to the camera")
+		}
+		e := cam.scan(q.Action == "clearFilter")
+		if e != nil {
+			return nil, e
+		}
+		return cam.summary(), nil
 	}
 	if cam == nil || version != q.Version || q.Index < 0 || q.Index >= len(cam.ids) {
 		return nil, errors.New("reconnect to the camera")
@@ -164,7 +173,7 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		b, e := cam.call(0x100a, nil, id)
+		b, e := cam.query(0x100a, id)
 		var reject rejected
 		if e != nil && !errors.As(e, &reject) {
 			return nil, e

@@ -1,4 +1,4 @@
-# How XApp retrieves photos • Frameport 0.4
+# How XApp retrieves photos • Frameport 0.5
 
 ## Evidence from the supplied package
 
@@ -52,3 +52,13 @@ On the reported X-E5, Frameport 0.3 reached gallery initialization and converted
 Frameport 0.4 can proceed past a missing current-image reference or thumbnail and request the actual gallery index. It retries busy metadata operations, skips unsupported optional filter data, and can request the standard PTP object list if the Fujifilm index is rejected or reports zero entries despite a positive count. This alternate path is an interoperability choice. It has not been verified on the physical X-E5. No handles are inferred from the count. The radio code is unchanged from 0.3.
 
 Tests used a simulated PTP stream returning 0x2009 for the current image and a valid independent file handle. The app retrieved the metadata and file contents. Other tests covered missing thumbnails, unsupported filters, busy responses, an empty gallery, alternate listing, malformed data, disconnection and permission denial. Both existing vcam gallery profiles passed the JPEG comparison again.
+
+## Progressive gallery in 0.5
+
+The reported X-E5 session reached the gallery, but Frameport 0.4 stopped reading the index after a single empty result. In the Android package, ImportImageModel.getImageHandlesByDate separates grouped counts, the filtered count and the object handle list. Its request code uses CommRetry. Inspection of libFFIR and libFTLPTPIP confirms the D621 handle request and search criteria operations. The reason the physical camera returned zero items remains undetermined.
+
+Version 0.5 polls events and gallery data, including D620 and D621. It retries date and filter metadata and tries read-only standard listing if the index remains empty. Automatic checks stop after 48 rounds or five unchanged nonempty checks with no higher expected count. Refresh starts another scan. Newly observed handles append to the session, so reordering does not change the meaning of a selection. Reconnect after changing card contents. The optional Clear gallery filters control sends an empty criteria list through 9051. It never runs automatically.
+
+Diagnostics show DF00 camera state, D222 event count if present, 9054/9055 current preview, 9050 filter metadata, D22B current handle, 9053 date groups, D620 filtered count, D621 handle count, 9052 search criteria count, 9051 search reset if performed and 1007 alternate listing if attempted. Values labeled reply are PTP response codes. A count and payload size do not identify individual files.
+
+A headless UI test against a simulated TCP responder returned four empty handle lists, then one, two and three images in a changing order. The first selection remained stable. The selected JPEG was copied and checked byte for byte. Testing on the physical X-E5 remains necessary. The silver X-E5 photo comes from Fujifilm's camera catalog and is bundled for offline use.

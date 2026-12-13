@@ -55,6 +55,12 @@ func (c *camera) gallery() error {
 	if e != nil && !unavailable(e) {
 		return fmt.Errorf("current image · %w", e)
 	}
+	if e = c.filterInfo(); e != nil {
+		return e
+	}
+	return c.scan(false)
+}
+func (c *camera) filterInfo() error {
 	// Some models require these queries before D621. Others reject them if
 	// no image is selected. Do not depend on the preview or date cache.
 	for _, q := range []struct {
@@ -67,41 +73,5 @@ func (c *camera) gallery() error {
 			return fmt.Errorf("gallery filters · %w", err)
 		}
 	}
-	count, err := c.query(0x1015, 0xd620)
-	if err != nil && !unavailable(err) {
-		return fmt.Errorf("gallery count · %w", err)
-	}
-	known := err == nil && len(count) == 4
-	b, err := c.query(0x1015, 0xd621)
-	if err == nil {
-		ids, parseErr := decodeHandles(b)
-		if parseErr != nil {
-			return fmt.Errorf("D621 · %w", parseErr)
-		}
-		if len(ids) > 0 || !known || u32(count) == 0 {
-			c.ids = ids
-			return nil
-		}
-		err = fmt.Errorf("D620 reported %d items but D621 returned none", u32(count))
-	} else if !unavailable(err) {
-		return fmt.Errorf("gallery index · %w", err)
-	} else if known && u32(count) == 0 && errors.Is(err, rejected(0x2009)) {
-		c.ids = nil
-		return nil
-	}
-	// Read-only standard PTP GetObjectHandles, all stores and all formats.
-	// Never guess sequential IDs from an object count.
-	b, fallback := c.query(0x1007, 0xffffffff, 0, 0)
-	if fallback != nil {
-		return fmt.Errorf("gallery index · %v · alternate list · %w", err, fallback)
-	}
-	ids, fallback := decodeHandles(b)
-	if fallback != nil {
-		return fmt.Errorf("alternate list · %w", fallback)
-	}
-	if len(ids) == 0 && known && u32(count) > 0 {
-		return fmt.Errorf("gallery index · %w", err)
-	}
-	c.ids = ids
 	return nil
 }
