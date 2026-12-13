@@ -1,6 +1,10 @@
 # Frameport releases
 
-This history was assembled from the surviving release snapshots. The version numbers follow the app’s original release order.
+Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
+
+## 0.19
+
+Remember the main window’s size and position between launches using macOS window autosave. Center the window on first launch or if the saved screen is unavailable.
 
 ## 0.18
 

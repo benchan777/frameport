@@ -79,7 +79,13 @@ func main() {
 	msg(win, "setContentView:", view)
 	url := msg(cls("NSURL"), "URLWithString:", str(address))
 	msg(view, "loadRequest:", msg(cls("NSURLRequest"), "requestWithURL:", url))
-	msg(win, "center")
+	// Keep the autosave name stable across app updates. Let AppKit adjust the
+	// saved frame for display changes before showing the window.
+	frameName := str("FrameportMainWindow")
+	if !objc.Send[bool](win, sel("setFrameUsingName:"), frameName) || msg(win, "screen") == 0 {
+		msg(win, "center")
+	}
+	msg(win, "setFrameAutosaveName:", frameName)
 	msg(win, "makeKeyAndOrderFront:", ID(0))
 	msg(app, "activateIgnoringOtherApps:", true)
 	msg(app, "run")

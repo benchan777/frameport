@@ -21,12 +21,14 @@ The script creates a locally ad hoc signed app. It does not notarize it. The opt
 3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop after photo** lets the current file finish.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
+Frameport remembers the window size and position between launches.
+
 Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
 
 ## History and verification
 
-[CHANGELOG.md](CHANGELOG.md) indexes the reconstructed release history. Each release commit represents a saved or reconstructed source snapshot. Git timestamps reflect the import. The original development commits and intermediate edits were unavailable. Versions 0.15 and 0.16 were reconstructed using their saved UI files and adjacent source revisions. The early investigation notes describe the prototype and are historical.
+[CHANGELOG.md](CHANGELOG.md) lists the release history. Commits for 0.1 through 0.18 represent saved or reconstructed source snapshots. Their Git timestamps reflect the import. The original development commits and intermediate edits were unavailable. Versions 0.15 and 0.16 were reconstructed using their saved UI files and adjacent source revisions. The early investigation notes describe the prototype and are historical.
 
-The retry feature was tested with simulated responses. Physical validation of the retry sequence on the X-E5 is still needed. Keep personal diagnostics and captured network traffic out of the repository.
+Automatic Wi-Fi retries were tested with simulated responses. An X-E5 user confirmed automatic connection works in 0.18. Keep personal diagnostics and captured network traffic out of the repository.
 
 Frameport is independent of Fujifilm. See [Notices.txt](Notices.txt) for third-party notices.
