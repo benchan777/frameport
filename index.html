@@ -115,7 +115,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #quickStart{padding:10px 20px}
 #stepMode{font-size:13px}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.15</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.16</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="preferences" aria-labelledby="settingsTitle">
 <div class="row spread"><h2 id="settingsTitle">Settings</h2><button aria-label="Close settings" id="closeSettings">×</button></div>
 <div id="appearanceLabel">Appearance</div>
@@ -149,7 +149,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="manualSteps">
 <h2><span class="num">1</span>Connect over Bluetooth</h2>
 <p>Turn on the camera and choose <b>Find X-E5</b>. If it doesn’t appear, hold the camera’s Bluetooth button and choose <b>Pairing</b>. Confirm only matching codes.</p>
-</div><div class="row"><button id="quickStart" class="primary singleSteps">Connect to X-E5</button><button class="link singleSteps" id="stepMode">Use manual steps</button><button id="scan">Find X-E5</button><button hidden class="primary" id="pair">Connect</button><button hidden class="link" id="stop">Stop</button></div>
+</div><div class="row"><button id="quickStart" class="primary singleSteps">Connect to X-E5</button><button id="scan">Find X-E5</button><button class="link" id="stepMode">Use manual steps</button><button hidden class="primary" id="pair">Connect</button><button hidden class="link" id="stop">Stop</button></div>
 <div id="quickWarning" class="singleSteps"></div><div id="restoreResult" role="status"></div><div id="note" role="status"></div><div id="rawSetup" class="raw" role="status" hidden></div><button id="startwifi" hidden class="primary" style="margin-top:10px">Start camera Wi-Fi</button> <button id="alternate" hidden>Alternate Wi-Fi start</button><hr class="manualSteps">
 <h2 class="manualSteps"><span class="num">2</span>Join camera Wi-Fi</h2>
 <div id="joinIntro">
@@ -284,9 +284,9 @@ on('useManual',async()=>{
 })
 let openError=''
 let session=0,quickRun=false,pairSent=false,launchSent=false,openingTried=false
-let handling=false,ending=false,manualOverride=false,lastProbe=0,manualProbe=false
+let handling=false,ending=false,quickOverride=null,lastProbe=0,manualProbe=false
 function quickMode(){
- return $('single').checked&&!manualOverride
+ return quickOverride ?? $('single').checked
 }
 function connectionView(){
  const running=!$('stop').hidden
@@ -294,6 +294,7 @@ function connectionView(){
  $('setup').classList.toggle('quick',quick)
  $('quickStart').hidden=running
  $('stepMode').hidden=running
+ $('stepMode').textContent=quick?'Use manual steps':'Use automatic setup'
  $('quickWarning').hidden=running
  $('quickWarning').textContent=$('restore').checked?'Internet access may pause. Frameport will try to restore your Wi-Fi when you disconnect.':'Your Mac may lose internet access while connected to the X-E5.'
  $('quickHelp').textContent=running?'If a code appears, confirm it only if it matches on both devices.':'Turn on your X-E5. If it isn’t found, hold the camera’s Bluetooth button and choose Pairing.'
@@ -313,7 +314,7 @@ for(const id of ['single','autoGallery','restore']){
   $('settingsError').textContent=''
   try{
    await api('option',0,{option:id,enabled:next})
-   if(id==='single')manualOverride=false
+   if(id==='single')quickOverride=null
   }catch(e){
    input.checked=!next
    $('settingsError').textContent='Couldn’t save this setting. '+e.message
@@ -323,7 +324,12 @@ for(const id of ['single','autoGallery','restore']){
   }
  }
 }
-on('stepMode',()=>{manualOverride=true;connectionView()})
+on('stepMode',()=>{
+ if(ending||openingGallery||!$('stop').hidden)return
+ quickOverride=!quickMode()
+ connectionView()
+ $(quickOverride?'quickStart':'scan').focus()
+})
 function available(show){
  $('connect').classList.toggle('available',show)
 }
@@ -417,7 +423,7 @@ async function stop(){
   showRAW('rawSetup');showRAW('rawGallery')
   $('alternate').hidden=$('startwifi').hidden=$('stop').hidden=$('pair').hidden=true
   $('state').textContent='Gallery offline';$('note').textContent=''
-  $('setup').inert=false;ending=false;manualOverride=false
+  $('setup').inert=false;ending=false;quickOverride=null
   hideKey();available(false);connectionView()
  }
 }
