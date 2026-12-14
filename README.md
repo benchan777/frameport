@@ -12,6 +12,7 @@ Frameport lets you jump to a shooting date, select a range of photos and track e
 | --- | --- | --- | --- |
 | Platform | Apple silicon, macOS 14+ | 64-bit Android 10+ | Android and iOS |
 | Wireless photo and RAF import | Yes | Yes | Yes |
+| Bluetooth wake with the switch off | Yes | Yes | Yes |
 | Camera stats | Camera report | Camera report | Activity history |
 | Settings backup and restore | Yes¹ | Yes¹ | Yes |
 | Remote shooting and live view | No | No | Yes |
@@ -28,4 +29,4 @@ In one X-E5 setup, Frameport connected over Bluetooth about **2–3× faster tha
 3. Choose a folder, select photos and press **Import**. For a range, select the first photo, then Shift-click the last on Mac or long-press it on Android. **Select all** covers the current page.
 4. Choose **Disconnect** when finished. You can clear local previews in Settings without deleting imports.
 
-**Experimental on Mac and Android** — [Wake a paired X-E5 with its switch off](GUIDE.md#remote-wake-experimental) and check whether it returns to standby after disconnecting.
+After pairing, enable **Connect while power off** on the X-E5. On Mac or Android, choose **Connect to X-E5** to [wake the camera and browse photos with the switch off](GUIDE.md#remote-wake).

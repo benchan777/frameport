@@ -80,7 +80,9 @@ Camera stats and automatic photo setup share a single CoreBluetooth identifier. 
 
 The first connection scans for an X-E5. For automatic gallery connections on Mac, Frameport checks for startup advertisements from the remembered X-E5 for up to two seconds before trying a direct connection. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
 
-### Remote wake (experimental)
+### Remote wake
+
+On Mac and Android, automatic gallery setup can wake a paired X-E5 with the physical switch **OFF**. You can browse previews and import originals, including RAF files. Automatic sleep with the switch **ON** is a separate state. The camera must still be broadcasting over Bluetooth. There is no verified maximum time since switch-off for this feature.
 
 Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. Frameport must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
 
@@ -88,7 +90,7 @@ On Android, use automatic setup with the bonded X-E5. Frameport first opens a de
 
 While the camera starts, Frameport shows **Waking your X-E5…**. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
 
-Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable Diagnostics before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
+Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable **Settings → Diagnostics** before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 

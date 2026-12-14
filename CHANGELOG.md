@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.12 · Android
+
+- Bluetooth wake is now a supported gallery feature on Android and Mac. Pair once with the camera on and enable **Connect while power off**.
+- Android keeps the 0.41.11 wake timings, automatic recovery and optional standby diagnostics. In three Pixel 11 Pro tests with the X-E5 switch off, gallery registration succeeded on the first attempt and standby was observed after every disconnect.
+- The Mac app remains at 0.41.6.
+
 ## 0.41.11 · Android prerelease
 
 - Allow up to 6.5 seconds for the X-E5 wake link and 8 seconds for its normal broadcast. Start the gallery connection no earlier than 7 seconds after requesting wake. Diagnostics show elapsed time and any remaining wait.
