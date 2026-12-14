@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.32
+
+Android joins macOS in this repository. Both apps use the same X-E5 gallery, import, backup and stats protocols. Android adds touch range selection, system folder selection and backup import and export. Both light and dark appearances now use a charcoal palette.
+
 ## 0.31
 
 Camera stats now retries a declined request once on the recovery connection. When the initial power status is unknown, Frameport enables the remaining Bluetooth notifications and checks the status again before requesting the report. The normal connection path and transfer block size are unchanged.

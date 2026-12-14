@@ -1,0 +1,475 @@
+//go:build android || mobiletest
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	appInfo  = "8B5ECF55-FC6B-40D0-B4C1-76F64E5453C7"
+	identity = "F557D96B-8284-4667-8793-B971C1DECA2A"
+	client   = "85B9163E-62D1-49FF-A6F5-054B4630D4A1"
+	pass     = "E809256A-915C-4967-92E8-53B7D4CAD213"
+	launch   = "600655E6-3637-42F1-8FB2-44EFC5C63B13"
+)
+
+type phoneLink struct {
+	id        int64
+	ctx       context.Context
+	cancel    context.CancelFunc
+	job       *settingsJob
+	controls  chan string
+	apUpdates chan []byte
+	props     map[string]uint
+	service   string
+	trace     bluetoothSetup
+	lost      sync.Once
+	awaiting  atomic.Bool
+}
+
+var phoneBLE atomic.Pointer[phoneLink]
+var phoneGuard sync.Mutex
+
+func mobileNotice(r deviceReply) {
+	if r.Key == "networkLost" {
+		mobileNetwork.CompareAndSwap(r.Network, 0)
+		return
+	}
+	l := phoneBLE.Load()
+	if l == nil || l.id != r.Session {
+		return
+	}
+	if r.Key == "lost" {
+		l.lost.Do(func() {
+			if l.job != nil {
+				close(l.job.wire.lost)
+			} else {
+				radioLock.Lock()
+				if phoneBLE.Load() == l {
+					status.Link = "Bluetooth disconnected"
+					if status.Network == "" {
+						status.Message = "Bluetooth disconnected. Tap Stop and connect again."
+						status.CanStart = false
+						status.CanPair = false
+					}
+				}
+				radioLock.Unlock()
+			}
+			l.cancel()
+		})
+		return
+	}
+	if l.job != nil {
+		switch r.Key {
+		case backupState:
+			if !l.awaiting.Swap(false) {
+				return
+			}
+		case fileState, restoreState, vitalState:
+		default:
+			return
+		}
+		select {
+		case l.job.wire.events <- fileEvent{kind: "state", key: r.Key, data: r.Data}:
+		default:
+			l.job.fail(errors.New("too many Bluetooth updates"))
+		}
+	} else if r.Key == ap {
+		select {
+		case l.apUpdates <- r.Data:
+		default:
+		}
+	}
+}
+func mobileBluetooth(cmd string) {
+	if cmd == "settingsIO" || cmd == "appearance" {
+		return
+	}
+	phoneGuard.Lock()
+	defer phoneGuard.Unlock()
+	switch cmd {
+	case "pair", "startwifi", "autowifi", "alternate":
+		if l := phoneBLE.Load(); l != nil && l.job == nil {
+			select {
+			case l.controls <- cmd:
+			default:
+			}
+		}
+		return
+	}
+	if l := phoneBLE.Swap(nil); l != nil {
+		l.cancel()
+		outbox <- deviceCall{Session: l.id, Op: "close"}
+	}
+	if cmd == "settingsEnd" {
+		return
+	}
+	update(radio{})
+	launchMode.Store(0)
+	if cmd == "stop" {
+		mobileNetwork.Store(0)
+		if preferences().Restore {
+			outbox <- deviceCall{Op: "release"}
+		}
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	l := &phoneLink{id: sequence.Add(1), ctx: ctx, cancel: cancel, controls: make(chan string, 1), apUpdates: make(chan []byte, 12)}
+	l.trace.started = time.Now()
+	if cmd == "settingsConnect" {
+		config.Lock()
+		l.job = config.job
+		config.Unlock()
+		if l.job == nil {
+			cancel()
+			return
+		}
+	} else {
+		outbox <- deviceCall{Op: "release"}
+		mobileNetwork.Store(0)
+	}
+	phoneBLE.Store(l)
+	go func() {
+		if err := l.run(cmd); err != nil && l.ctx.Err() == nil {
+			if l.job != nil {
+				l.job.fail(err)
+			} else {
+				l.show(radio{Message: err.Error() + " Tap Stop to retry."})
+			}
+		}
+	}()
+}
+func (l *phoneLink) show(r radio) {
+	phoneGuard.Lock()
+	defer phoneGuard.Unlock()
+	if phoneBLE.Load() == l && l.ctx.Err() == nil {
+		update(r)
+	}
+}
+func (l *phoneLink) note(s string) {
+	if l.job != nil {
+		l.job.log(s)
+	} else {
+		l.trace.note(s)
+		l.show(radio{Message: s})
+	}
+}
+func (l *phoneLink) call(op, k string, data []byte, timeout time.Duration) (deviceReply, error) {
+	return dispatch(l.ctx, timeout, deviceCall{Op: op, Session: l.id, Key: k, Data: data})
+}
+func (l *phoneLink) io(op, k string, data []byte) ([]byte, error) {
+	if l.props[k] == 0 {
+		return nil, fmt.Errorf("missing X-E5 service %.4s", k)
+	}
+	t := 20 * time.Second
+	if k == client || k == identity {
+		t = 60 * time.Second
+	}
+	r, e := l.call(op, k, data, t)
+	return r.Data, e
+}
+func (l *phoneLink) read(k string) ([]byte, error)  { return l.io("read", k, nil) }
+func (l *phoneLink) write(k string, b []byte) error { _, e := l.io("write", k, b); return e }
+func (l *phoneLink) run(mode string) error {
+	j := l.job
+	manual := mode == "scan"
+	target := ""
+	if j != nil {
+		j.log("Frameport 0.32 · Android")
+		target = j.cameraID
+	}
+	l.note("Looking for X-E5 over Bluetooth…")
+	method := "find"
+	if !manual && (j == nil || j.stats) {
+		method = "findQuick"
+	}
+	r, err := l.call(method, target, nil, 90*time.Second)
+	if err != nil {
+		return err
+	}
+	if manual {
+		l.show(radio{Message: "Found X-E5. Confirm only matching pairing codes.", CanPair: true})
+		select {
+		case <-l.ctx.Done():
+			return l.ctx.Err()
+		case <-l.controls:
+		}
+	}
+	l.note("Connecting to X-E5…")
+	r, err = l.call("connect", "", nil, 65*time.Second)
+	if err != nil {
+		return err
+	}
+	l.props = r.Props
+	l.service = r.Key
+	if r.MTU > 0 {
+		l.note(fmt.Sprintf("Bluetooth MTU %d · %d characteristics", r.MTU, len(r.Props)))
+		if j != nil && !j.stats && r.MTU < 133 && configStatus().Name != "" {
+			j.log("Small Bluetooth packet size · restore writes are limited by this link")
+		}
+	}
+	if j != nil && j.stats && !j.matchCamera(r.Text) {
+		return errors.New("different X-E5 on reconnect")
+	}
+	l.note("Bluetooth connected · confirm only matching codes")
+	if e := l.handshake(); e != nil {
+		return e
+	}
+	if j != nil {
+		return l.settings()
+	}
+	return l.gallery(manual)
+}
+func (l *phoneLink) handshake() error {
+	if e := l.write(client, deviceName()); e != nil && !strings.Contains(e.Error(), "GATT 3 ") {
+		return e
+	}
+	for i := 0; i < maxReads; i++ {
+		b, e := l.read(identity)
+		if e != nil && !strings.Contains(e.Error(), "GATT 14 ") {
+			return e
+		}
+		reply := pairingReply(b)
+		if reply == nil {
+			if !pauseJoin(l.ctx, time.Second) {
+				return l.ctx.Err()
+			}
+			continue
+		}
+		if e = l.write(identity, reply); e != nil {
+			return e
+		}
+		if l.props["2A25"]&2 != 0 {
+			_, _ = l.read("2A25")
+		}
+		if e = l.write(client, deviceName()); e != nil {
+			return e
+		}
+		if l.props[appInfo]&8 != 0 {
+			if e = l.write(appInfo, []byte{0x80, 1, 1}); e != nil && l.job != nil {
+				return e
+			}
+		}
+		l.note("Camera identifier acknowledged")
+		return nil
+	}
+	return errors.New("X-E5 pairing timed out")
+}
+func (l *phoneLink) settings() error {
+	j := l.job
+	w := &j.wire
+	b, err := l.read("2A26")
+	if err != nil {
+		return err
+	}
+	fw := cleanLens(b)
+	if len(fw) < 1 || len(fw) > 32 || strings.Trim(fw, "0123456789.") != "" {
+		return errors.New("unreadable firmware version")
+	}
+	props := func(k string) uint { return l.props[k] }
+	j.log("X-E5 firmware " + fw)
+	if j.stats {
+		j.canReadLens = props(lensProduct)&2 != 0
+		j.extraReads = readableStats(props)
+		w.setupValues = map[string][]byte{}
+	}
+	if j.stats && !w.reconnected {
+		w.setup, w.deferredSubscriptions = statsSetup(props)
+	} else {
+		w.setup = settingsSetup(props)
+	}
+	w.probeAfter = 10 * time.Second
+	j.ready <- fw
+	for {
+		select {
+		case <-l.ctx.Done():
+			return l.ctx.Err()
+		case op := <-j.ops:
+			if op.kind == "probe" {
+				if !l.awaiting.Load() || props(backupState)&2 == 0 {
+					continue
+				}
+				b, e := l.read(backupState)
+				if e == nil {
+					mobileNotice(deviceReply{Session: l.id, Key: backupState, Data: b})
+				}
+				continue
+			}
+			if op.key == backupRequest {
+				l.awaiting.Store(true)
+			}
+			op.data, op.err = l.io(op.kind, op.key, op.data)
+			if op.err != nil && j.stats && op.kind == "read" && strings.Contains(op.err.Error(), "GATT ") {
+				op.err = fmt.Errorf("%w · %v", errOptionalRead, op.err)
+			}
+			select {
+			case w.events <- op:
+			case <-l.ctx.Done():
+				return l.ctx.Err()
+			}
+		}
+	}
+}
+func (l *phoneLink) subscribe(keys []string) error {
+	for _, k := range keys {
+		if l.props[k]&0x30 == 0 {
+			continue
+		}
+		if _, e := l.io("subscribe", k, nil); e != nil && k == ap && l.props[k]&2 == 0 {
+			return e
+		}
+	}
+	return nil
+}
+func (l *phoneLink) gallery(manual bool) error {
+	b, e := l.read(ssid)
+	if e != nil {
+		return e
+	}
+	name := strings.TrimRight(string(b), "\x00")
+	if name == "" {
+		return errors.New("no camera network name")
+	}
+	var password string
+	if l.props[pass] != 0 {
+		b, e = l.read(pass)
+		if e != nil {
+			return e
+		}
+		password = strings.TrimRight(string(b), "\x00")
+	}
+	keys := subscriptions()
+	if !manual {
+		keys = keys[:2]
+	}
+	if e = l.subscribe(keys); e != nil {
+		return e
+	}
+	if l.props[transfer]&2 != 0 {
+		_, _ = l.read(transfer)
+	}
+	var wifi wifiState
+	readAP := func() {
+		if l.props[ap]&2 != 0 {
+			if b, e := l.read(ap); e == nil {
+				wifi.parse(b)
+			}
+		}
+		for {
+			select {
+			case d := <-l.apUpdates:
+				wifi.parse(d)
+			default:
+				return
+			}
+		}
+	}
+	readAP()
+	var raw rawTransfer
+	if payload := raw.begin(l.service, uint64(l.props[rafSetting]), wifi.ready()); payload != nil {
+		if e = l.write(rafSetting, payload); e != nil {
+			raw.finish(false, e.Error())
+		} else {
+			raw.finish(l.props[rafSetting]&8 != 0, "")
+		}
+	}
+	l.trace.note("Bluetooth setup complete")
+	var startup wifiStartup
+	r := radio{Link: "Bluetooth connected", RAW: raw}
+	ready := func() {
+		startup.record(wifi)
+		l.trace.note("Wi-Fi ready")
+		r.CanStart = false
+		r.Message = "Camera Wi-Fi is ready."
+		r.Network = name
+		r.Key = password
+		r.StartHistory = startup.history
+		r.BluetoothHistory = l.trace.history
+		l.show(r)
+	}
+	if wifi.ready() {
+		ready()
+		return nil
+	}
+	r.CanStart = true
+	r.Message = "Ready to start camera Wi-Fi."
+	l.show(r)
+	extended := manual
+	for {
+		var cmd string
+		select {
+		case <-l.ctx.Done():
+			return l.ctx.Err()
+		case d := <-l.apUpdates:
+			wifi.parse(d)
+			if wifi.ready() {
+				ready()
+				return nil
+			}
+			continue
+		case cmd = <-l.controls:
+		}
+		startup = wifiStartup{automatic: cmd == "autowifi"}
+		code := byte(3)
+		if cmd == "alternate" {
+			code = 4
+		}
+		r.CanStart = false
+		for {
+			startup.sent()
+			r.Message = startup.label()
+			l.show(r)
+			if e = l.write(launch, []byte{code, 0}); e != nil {
+				return e
+			}
+			launchMode.Store(uint32(code))
+			tick := time.NewTicker(time.Second)
+			for startup.ticks < wifiStatusLimit && !wifi.ready() {
+				select {
+				case <-l.ctx.Done():
+					tick.Stop()
+					return l.ctx.Err()
+				case d := <-l.apUpdates:
+					wifi.parse(d)
+				case <-tick.C:
+					startup.ticks++
+					readAP()
+				}
+				if startup.retryDue(wifi) {
+					break
+				}
+			}
+			tick.Stop()
+			if wifi.ready() {
+				ready()
+				return nil
+			}
+			startup.record(wifi)
+			if !startup.retryDue(wifi) {
+				break
+			}
+			if !extended {
+				_ = l.subscribe(subscriptions()[2:])
+				extended = true
+				readAP()
+				if wifi.ready() {
+					ready()
+					return nil
+				}
+				if !wifi.valid || wifi.state != 0x8000 {
+					break
+				}
+			}
+		}
+		r.CanStart = true
+		r.Message = wifi.label() + ". Try starting Wi-Fi again."
+		l.show(r)
+	}
+}

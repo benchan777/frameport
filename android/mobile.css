@@ -1,0 +1,59 @@
+body{font-family:Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:anywhere}
+button,summary{touch-action:manipulation;min-height:42px}
+button{-webkit-user-select:none}
+summary{padding-top:9px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+dialog{max-height:90vh;overflow:auto}
+.tile{touch-action:pan-y;-webkit-user-select:none}
+.tile img{pointer-events:none}
+@media(max-width:730px){
+ header{display:grid;grid-template-columns:1fr auto;gap:9px;padding:12px 4%}
+ header>.row{display:contents}
+ header strong{grid-area:1/1;font-size:20px}
+ #settings{grid-area:1/2;justify-self:end}
+ #statsLaunch,#backupLaunch{font-size:13px}
+ #backupLaunch{grid-area:2/1}#statsLaunch{grid-area:2/2}
+ #state{grid-area:3/1;font-size:12px;color:var(--muted)}
+ #leave{grid-area:3/2}
+ header:has(#leave[hidden]) #state{display:none}
+ main{margin:15px auto;width:93%}
+ .art{padding:18px;flex-direction:row;gap:6px;align-items:center}
+ .art svg{display:block;width:46%;margin:0}
+ .art h1{font-size:clamp(20px,6vw,29px);margin:8px 0 0}
+ .small{font-size:10px;letter-spacing:1px;white-space:nowrap}
+ .steps{padding:19px 16px;min-width:0}
+ #roadmap{gap:12px;margin:18px 0 22px}
+ #quickHeading{font-size:21px}
+ #quickStart,#stepMode{width:100%}
+ .steps .row,#gallery .row,footer{gap:7px}
+ #gallery button:not(.tile){padding:8px 11px;font-size:13px}
+ #gallery>.row:first-child>.row{width:100%;justify-content:space-between}
+ #grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+ .tile{padding:3px 3px 5px;font-size:clamp(9px,2.75vw,12px)}
+ .tile img,.tile span{height:23vw;line-height:23vw;margin-bottom:4px}
+ #meters{grid-template-columns:minmax(0,1fr)}
+ #importPanel{padding:12px}
+ #scanbar{height:auto;flex-wrap:wrap}
+ #rangeHint{width:100%;order:4}
+ #gallery #pages{font-size:12px}
+ #preferences,#stats,#backups{padding:16px;width:95vw;max-width:95vw}
+ dialog .row{gap:7px}
+ #backupItems{max-height:none}
+ #backupItems button{padding:6px}
+ #backupItems article>div:first-child{min-width:100%}
+ footer>span{width:100%}
+ footer{padding-bottom:25px}
+ #advanced[open]{width:100%}
+}
+@media(max-width:730px){
+ header{grid-template-columns:1fr 1fr}
+ #backupLaunch,#statsLaunch{justify-content:center}
+ #settings{min-width:104px}
+ .tile[data-pending]{min-height:calc(23vw + 28px)}
+ .tile[data-pending]::before{height:23vw}
+ .tile span{font-size:0}
+ .tile span::before{content:"No preview";font-size:11px}
+ .tile[aria-pressed=true]::after{background:var(--ink);color:var(--panel)}
+ #meters{gap:15px}
+ #stats>.row:first-child{top:-16px}
+}

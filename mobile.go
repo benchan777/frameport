@@ -1,0 +1,258 @@
+//go:build android || mobiletest
+
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Each Android request gets a separate reply channel. File-state notifications
+// are independent, and can arrive before the originating GATT write completes.
+type deviceCall struct {
+	ID, Session   int64
+	Op, Key, Text string
+	Data          []byte
+}
+type deviceReply struct {
+	MTU              int
+	ID, Session      int64
+	Key, Error, Text string
+	Data             []byte
+	Network          int64
+	Props            map[string]uint
+}
+
+var mobileNetwork atomic.Int64
+var sequence atomic.Int64
+var outbox = make(chan deviceCall, 64)
+var replies sync.Map
+var bootOnce sync.Once
+var mobileFiles sync.Mutex
+var mobileHome string
+var compareLock sync.Mutex
+
+func dispatch(ctx context.Context, timeout time.Duration, c deviceCall) (deviceReply, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	c.ID = sequence.Add(1)
+	ch := make(chan deviceReply, 1)
+	replies.Store(c.ID, ch)
+	defer replies.Delete(c.ID)
+	select {
+	case outbox <- c:
+	case <-ctx.Done():
+		return deviceReply{}, ctx.Err()
+	}
+	select {
+	case r := <-ch:
+		if r.Error != "" {
+			return r, errors.New(r.Error)
+		}
+		return r, nil
+	case <-ctx.Done():
+		return deviceReply{}, fmt.Errorf("%s · %w", c.Op, ctx.Err())
+	}
+}
+func phone(op, key, text string) (string, error) {
+	r, err := dispatch(context.Background(), 5*time.Minute, deviceCall{Op: op, Key: key, Text: text})
+	return r.Text, err
+}
+
+func mobileRPC(op int, b []byte) []byte {
+	switch op {
+	case 0:
+		bootOnce.Do(func() {
+			mobileHome = string(b)
+			preference = filepath.Join(mobileHome, "destination")
+			defaults = filepath.Join(mobileHome, "staging")
+			folder = defaults
+			// Only previous interrupted downloads can remain in this private directory.
+			if files, err := os.ReadDir(defaults); err == nil {
+				for _, f := range files {
+					if strings.HasPrefix(f.Name(), ".frameport-") {
+						os.Remove(filepath.Join(defaults, f.Name()))
+					}
+				}
+			}
+			loadAppearance()
+			loadConnections()
+			bluetooth = mobileBluetooth
+			publishPhoto = func(path, name string) (string, error) { return phone("save", path, name) }
+			joinDriver = mobileJoin
+			manualReady = func(_, host string) bool {
+				r, err := dispatch(context.Background(), time.Second*2, deviceCall{Op: "route", Text: host})
+				if err == nil && r.Network != 0 {
+					mobileNetwork.Store(r.Network)
+					return true
+				}
+				return false
+			}
+		})
+		return []byte(mobileHTML())
+	case 1:
+		var q request
+		var val any
+		err := json.Unmarshal(b, &q)
+		if err == nil {
+			val, err = phoneAction(q)
+		}
+		if err != nil {
+			val = map[string]any{"error": androidLabel(err.Error()), "offline": errors.Is(err, errSessionLost)}
+		}
+		result, _ := json.Marshal(val)
+		return result
+	case 2:
+		raw, _ := json.Marshal(<-outbox)
+		return raw
+	case 3:
+		var r deviceReply
+		if json.Unmarshal(b, &r) == nil {
+			if r.ID == 0 {
+				mobileNotice(r)
+			} else if ch, ok := replies.Load(r.ID); ok {
+				select {
+				case ch.(chan deviceReply) <- r:
+				default:
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func phoneAction(q request) (any, error) {
+	switch q.Action {
+	case "choose", "destination", "show":
+		return phone(q.Action, "", "")
+	case "compare":
+		compareLock.Lock()
+		defer compareLock.Unlock()
+		path, e := phone("compare", "", "")
+		if e != nil || path == "" {
+			return "", e
+		}
+		if path != filepath.Join(mobileHome, "sample.txt") && path != filepath.Join(mobileHome, "sample.pcap") {
+			return nil, errors.New("invalid recording path")
+		}
+		defer os.Remove(path)
+		comparison, e = openComparison(path)
+		return comparison, e
+	case "copyComparison":
+		compareLock.Lock()
+		defer compareLock.Unlock()
+		_, e := phone("copy", "", comparison)
+		return e == nil, e
+	case "copyDiagnostics":
+		q.Action = "diagnostics"
+		v, e := action(q)
+		if e != nil {
+			return nil, e
+		}
+		_, e = phone("copy", "", v.(string))
+		return map[string]any{"ok": e == nil, "log": v}, nil
+	case "backupFolder", "backupExport":
+		mobileFiles.Lock()
+		defer mobileFiles.Unlock()
+		if configActive() {
+			return nil, errors.New("wait for the transfer to finish")
+		}
+		if q.Action == "backupFolder" {
+			path, e := phone("openBackup", "", "")
+			if e != nil || path == "" {
+				return "", e
+			}
+			if path != filepath.Join(mobileHome, "incoming") {
+				return nil, errors.New("invalid backup path")
+			}
+			defer os.Remove(path)
+			raw, e := os.ReadFile(path)
+			if e != nil || len(raw) > 6<<20 {
+				return nil, errors.New("cannot read backup")
+			}
+			item, e := decodeBackup(raw, "")
+			if e != nil {
+				return nil, e
+			}
+			if _, e = backupName(item.Name); e != nil {
+				return nil, e
+			}
+			lock.Lock()
+			defer lock.Unlock()
+			if configActive() {
+				return nil, errors.New("wait for the transfer to finish")
+			}
+			if _, e = os.Lstat(filepath.Join(settingsDir(), item.ID+".fpbackup")); !os.IsNotExist(e) {
+				return nil, errors.New("a backup with that ID already exists")
+			}
+			return "Backup imported.", storeBackup(item)
+		}
+		if _, e := loadBackup(q.ID); e != nil {
+			return nil, e
+		}
+		return phone("export", filepath.Join(settingsDir(), q.ID+".fpbackup"), q.ID+".fpbackup")
+	case "backupStatus":
+		s := configStatus()
+		s.Message = androidLabel(s.Message)
+		s.Log = androidLabel(s.Log)
+		return s, nil
+	case "joinWiFi":
+		v, e := action(q)
+		if s, ok := v.(joinState); ok {
+			s.Message = androidLabel(s.Message)
+			return s, e
+		}
+		return v, e
+	case "radio":
+		r, e := action(q)
+		if e != nil {
+			return nil, e
+		}
+		s := r.(radio)
+		s.Join.Message = androidLabel(s.Join.Message)
+		return s, nil
+	case "connect":
+		if mobileNetwork.Load() == 0 {
+			r, err := dispatch(context.Background(), 3*time.Second, deviceCall{Op: "route", Text: q.IP})
+			if err != nil || r.Network == 0 {
+				return nil, errors.New("Join the camera Wi-Fi network first.")
+			}
+			mobileNetwork.Store(r.Network)
+		}
+	case "manualWiFi":
+		stopJoin()
+		mobileNetwork.Store(0)
+		return phone("release", "", "")
+	}
+	return action(q)
+}
+func mobileJoin(ctx context.Context, t joinTarget, progress joinProgress) joinState {
+	progress("scan", "Approve the X-E5 Wi-Fi connection in Android.")
+	r, e := dispatch(ctx, 60*time.Second, deviceCall{Op: "join", Text: t.ssid, Key: t.key})
+	if e != nil || r.Network == 0 {
+		if ctx.Err() == nil {
+			outbox <- deviceCall{Op: "release"}
+		}
+		if e != nil {
+			return manual(e.Error())
+		}
+		return manual("Choose the X-E5 network in Wi-Fi settings.")
+	}
+	if ctx.Err() != nil {
+		return manual("Wi-Fi connection canceled.")
+	}
+	mobileNetwork.Store(r.Network)
+	return joined()
+}
+func androidLabel(s string) string {
+	return strings.NewReplacer("this Mac", "this device", "your Mac", "your device", "Mac Wi-Fi", "Android Wi-Fi", "macOS", "Android").Replace(s)
+}

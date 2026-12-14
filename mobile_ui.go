@@ -1,0 +1,48 @@
+//go:build android || mobiletest
+
+package main
+
+import (
+	_ "embed"
+	"strings"
+)
+
+//go:embed android/mobile.js
+var deviceJS string
+
+//go:embed android/mobile.css
+var deviceCSS string
+
+// Use the same gallery state machine and report renderer on both platforms.
+// Android serves no HTTP endpoint. The only transport is the local JNI bridge.
+func mobileHTML() string {
+	s := settingsHTML(page)
+	if darkMode.Load() {
+		s = strings.Replace(s, `data-theme="light"`, `data-theme="dark"`, 1)
+	}
+	start := strings.Index(s, " const response=await fetch(")
+	end := strings.Index(s, " if(g&&g===gallery)")
+	s = s[:start] + ` const x=await nativeAction({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})
+` + s[end:]
+	return androidLabel(strings.NewReplacer(
+		"<title>", `<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>`,
+		"</style>", deviceCSS+"</style>",
+		"<script>", "<script>\n"+deviceJS+"\n",
+		"Disconnect your phone from the camera before pairing.", "Close XApp before pairing.",
+		"disconnect any phone using the camera", "close XApp",
+		"Restore previous Wi-Fi", "Release camera Wi-Fi",
+		"When you disconnect or quit, ask macOS to rejoin the network Frameport switched away from.", "When you disconnect, release the camera network so Android can resume normal Wi-Fi.",
+		"Frameport will try to restore your Wi-Fi when you disconnect.", "Android manages your usual Wi-Fi after disconnecting.",
+		"Your Mac", "Your device", "Checking Mac Wi-Fi", "Checking Wi-Fi",
+		"in the Mac Wi-Fi menu", "in Android Wi-Fi settings",
+		"Checking your previous Wi-Fi connection…", "Releasing the camera network…",
+		"Shift-click to select a range", "Tap the first photo, then hold the last to select a range",
+		"tile.onclick=e=>choosePhoto(i,e.shiftKey)", "wireTile(tile,i)",
+		"Press ⌘C to copy", "Touch and hold to copy",
+		`id="backupFolder">Show in Finder`, `id="backupFolder">Import file`,
+		"Show in Finder", "Open folder", " Check the folder in Finder.", "",
+		"['Restore','Rename','Delete']", "['Restore','Export','Rename','Delete']",
+		"b.onclick=()=>choose(item,action);controls.append(b)", `b.onclick=action==='Export'?async()=>{try{notice(await api('backupExport',0,{id:item.ID}))}catch(e){notice(e.message,true)}}:()=>choose(item,action);controls.append(b)`,
+		"$('backupFolder').onclick=()=>api('backupFolder').catch(e=>notice(e.message,true))", `$('backupFolder').onclick=async()=>{try{const msg=await api('backupFolder');await list();notice(msg)}catch(e){notice(e.message,true)}}`,
+	).Replace(s))
+}

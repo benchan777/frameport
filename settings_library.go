@@ -61,8 +61,18 @@ func loadBackup(id string) (savedSettings, error) {
 	}
 	defer f.Close()
 	raw, e := io.ReadAll(io.LimitReader(f, 6<<20))
-	if e != nil || json.Unmarshal(raw, &b) != nil || b.ID != id || b.Model != "X-E5" || len(b.Data) < 1 || len(b.Data) > maxSettings || b.Size != len(b.Data) || (len(b.FileInfo) != 0 && b.Unverified == "") || b.Digest != b.digest() {
-		return savedSettings{}, bad
+	if e != nil {
+		return b, bad
+	}
+	return decodeBackup(raw, id)
+}
+
+// An imported file may have been renamed by a document provider.
+// Validate the ID inside the backup metadata before using it as a filename.
+func decodeBackup(raw []byte, id string) (savedSettings, error) {
+	var b savedSettings
+	if json.Unmarshal(raw, &b) != nil || !backupID.MatchString(b.ID) || (id != "" && b.ID != id) || b.Model != "X-E5" || len(b.Data) < 1 || len(b.Data) > maxSettings || b.Size != len(b.Data) || (len(b.FileInfo) != 0 && b.Unverified == "") || b.Digest != b.digest() {
+		return savedSettings{}, errors.New("backup missing, damaged or incompatible")
 	}
 	return b, nil
 }

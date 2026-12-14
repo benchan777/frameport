@@ -15,3 +15,9 @@
 debug.txt
 FTLPTPIPLog.txt
 *.fpbackup
+
+# Local Android signing material
+*.keystore
+*.jks
+*.p12
+*.idsig

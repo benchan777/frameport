@@ -1,8 +1,23 @@
 # Frameport
 
-Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac running macOS 14 or later. This independent app uses Bluetooth to prepare the camera and Wi-Fi to browse thumbnails and fetch originals, including RAF files.
+Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac running macOS 14 or later or to a 64-bit Android device running Android 10 or later. This independent app uses Bluetooth to prepare the camera and Wi-Fi to browse thumbnails and fetch originals, including RAF files.
 
-## Build and test
+## Android
+
+The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. The interface runs locally in Android System WebView. Use an up-to-date WebView. This first Android build still needs physical X-E5 testing.
+
+Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
+
+Tap individual photos to select them. For a range, tap the first photo and hold the last. Keep Frameport in the foreground during transfers. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
+
+For a Linux build use Go 1.24.4+, JDK 17+, zip, Android SDK 35 with build tools 35.0.0 and the Android NDK r27c. Set ANDROID_HOME and NDK, then export FP_KEY with the absolute path to your signing keystore and FP_PASSWORD with its password. Keep signing materials outside the checkout. Updates require the same signing key.
+
+```sh
+go test -race -tags mobiletest ./...
+bash android/build.sh
+```
+
+## Mac build and test
 
 Install Go 1.24.4 or later and Apple's command line tools on the Mac. The Go dependency is vendored. From the repository root, run
 

@@ -1,0 +1,165 @@
+//go:build mobiletest
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMobilePage(t *testing.T) {
+	html := mobileHTML()
+	for _, needle := range []string{"Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+		if !strings.Contains(html, needle) {
+			t.Fatal(needle)
+		}
+	}
+	for _, needle := range []string{"await fetch(", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
+		if strings.Contains(html, needle) {
+			t.Fatal(needle)
+		}
+	}
+	if path := os.Getenv("FRAMEPORT_TEST_HTML"); path != "" {
+		if err := os.WriteFile(path, []byte(html), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func postDevice(t *testing.T, r deviceReply) {
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mobileRPC(3, data)
+}
+func TestMobileGalleryLaunch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	l := &phoneLink{ctx: ctx, id: sequence.Add(1), cancel: cancel, controls: make(chan string, 1), apUpdates: make(chan []byte, 2)}
+	l.trace.started = time.Now()
+	phoneBLE.Store(l)
+	defer func() { cancel(); phoneBLE.Store(nil); update(radio{}); launchMode.Store(0) }()
+	l.controls <- "autowifi"
+	done := make(chan error, 1)
+	go func() { done <- l.run("quickscan") }()
+	didRAW, launched := false, false
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			radioLock.Lock()
+			s := status
+			radioLock.Unlock()
+			if !launched || s.Network != "FUJIFILM-X-E5" || !s.RAW.Confirmed || s.Key != "sample12" {
+				t.Fatal(s)
+			}
+			return
+		case q := <-outbox:
+			r := deviceReply{ID: q.ID}
+			if q.Session != l.id {
+				t.Fatal(q)
+			}
+			switch q.Op {
+			case "connect":
+				r.Props = map[string]uint{client: 8, identity: 10, appInfo: 8, ssid: 2, pass: 2, ap: 18, transfer: 18, rafSetting: 8, launch: 8}
+				r.Key = settingsService
+			case "read":
+				switch q.Key {
+				case identity:
+					r.Data = words(1234)
+				case ssid:
+					r.Data = []byte("FUJIFILM-X-E5\x00")
+				case pass:
+					r.Data = []byte("sample12")
+				case ap:
+					r.Data = shortValue(0x8000)
+				}
+			case "write":
+				switch q.Key {
+				case identity:
+					if u32(q.Data) != 0x200004d2 {
+						t.Fatal("pairing reply")
+					}
+				case rafSetting:
+					didRAW = bytes.Equal(q.Data, []byte{1})
+				case launch:
+					if !didRAW || !bytes.Equal(q.Data, []byte{3, 0}) {
+						t.Fatal("Wi-Fi before RAW")
+					}
+					launched = true
+					postDevice(t, deviceReply{Session: l.id, Key: ap, Data: shortValue(0x8001)})
+				}
+			case "subscribe", "findQuick":
+			default:
+				t.Fatal(q)
+			}
+			postDevice(t, r)
+		}
+	}
+}
+
+func TestMobileSettingsNotifications(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	job := newJob()
+	l := &phoneLink{ctx: ctx, cancel: cancel, id: sequence.Add(1), job: job, props: map[string]uint{"2A26": 2, backupRequest: 8, backupState: 32, restoreState: 32, restoreRequest: 8, fileBlock: 10, fileState: 16, fileIndex: 8, fileInfo: 10, blockSize: 8, fileResult: 8}}
+	phoneBLE.Store(l)
+	defer func() { cancel(); phoneBLE.Store(nil) }()
+	dev := fileCamera{data: bytes.Repeat([]byte{42}, 361), separateChecksum: true}
+	fake := newJob()
+	dev.bind(&fake.wire)
+	go l.settings()
+	done := make(chan error, 1)
+	go func() {
+		select {
+		case <-job.ready:
+		case <-ctx.Done():
+			return
+		}
+		data, err := job.wire.receive()
+		if err == nil {
+			err = job.wire.finish()
+		}
+		if err == nil {
+			err = job.wire.transmit(data)
+		}
+		done <- err
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dev.finished != 2 || !bytes.Equal(dev.data, dev.uploaded) {
+				t.Fatal("round trip")
+			}
+			return
+		case q := <-outbox:
+			if q.Key == "2A26" {
+				postDevice(t, deviceReply{ID: q.ID, Data: []byte("01.12")})
+				continue
+			}
+			fake.wire.send(fileEvent{kind: q.Op, key: q.Key, data: q.Data})
+			for len(fake.wire.events) > 0 {
+				e := <-fake.wire.events
+				if e.kind == "state" {
+					postDevice(t, deviceReply{Session: l.id - 1, Key: e.key, Data: []byte{0, 0}})
+					postDevice(t, deviceReply{Session: l.id, Key: e.key, Data: e.data})
+				} else {
+					postDevice(t, deviceReply{ID: q.ID, Data: e.data})
+				}
+			}
+		}
+	}
+}

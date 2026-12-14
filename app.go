@@ -49,6 +49,11 @@ var status radio
 var radioLock sync.Mutex
 var bluetooth = func(string) {}
 
+// Android binds the camera socket to a local-only Wi-Fi network and
+// publishes verified files through the system document provider.
+var dialCamera = net.DialTimeout
+var publishPhoto func(string, string) (string, error)
+
 func photo(n string) bool {
 	switch strings.ToLower(filepath.Ext(n)) {
 	case ".jpg", ".jpeg", ".heif", ".hif", ".heic", ".raf", ".dng", ".tif", ".tiff", ".png":
@@ -89,6 +94,9 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 	}
 	if e = f.Close(); e != nil {
 		return "", e
+	}
+	if publishPhoto != nil {
+		return publishPhoto(f.Name(), name)
 	}
 	ext := filepath.Ext(name)
 	for i := 0; i < 10000; i++ {
@@ -246,7 +254,7 @@ func action(q request) (any, error) {
 			return nil, errors.New("enter the camera’s private IPv4 address")
 		}
 		disconnect()
-		conn, e := net.DialTimeout("tcp", ip.String()+":55740", 6*time.Second)
+		conn, e := dialCamera("tcp", ip.String()+":55740", 6*time.Second)
 		if e != nil {
 			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
 		}
