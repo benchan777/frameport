@@ -121,7 +121,7 @@ type galleryTiming struct {
 	scan, start, ready, list, preview time.Time
 	viewer, battery                   time.Duration
 	checked                           bool
-	recovery                          string
+	early, recovery                   string
 	requests                          []string
 }
 
@@ -131,13 +131,14 @@ func preciseMS(d time.Duration) string {
 func (g *galleryTiming) report() string {
 	var b strings.Builder
 	fmt.Fprintln(&b, "Connection timing")
-	origin := g.start
 	if !g.scan.IsZero() {
-		origin = g.scan
-		fmt.Fprintf(&b, "Bluetooth scan to gallery request · %s\n", preciseMS(g.start.Sub(origin)))
+		fmt.Fprintf(&b, "Bluetooth scan to gallery request · %s\n", preciseMS(g.start.Sub(g.scan)))
 	}
 	if g.checked {
 		fmt.Fprintf(&b, "Battery check · %s · %d requests\n", preciseMS(g.battery), len(g.requests))
+		if g.early != "" {
+			fmt.Fprintln(&b, "Early battery read · "+g.early)
+		}
 		for _, s := range g.requests {
 			fmt.Fprintln(&b, s)
 		}
@@ -149,20 +150,18 @@ func (g *galleryTiming) report() string {
 	}
 	if !g.ready.IsZero() {
 		fmt.Fprintf(&b, "Viewer setup · %s\n", preciseMS(g.viewer))
-		if !g.scan.IsZero() {
-			fmt.Fprintf(&b, "Gallery request to ready · %s\n", preciseMS(g.ready.Sub(g.start)))
-		}
 	}
 	for _, p := range []struct {
 		label string
 		t     time.Time
 	}{{"gallery ready", g.ready}, {"first photo IDs", g.list}, {"first grid thumbnail received", g.preview}} {
 		if !p.t.IsZero() {
-			from := "Gallery request"
+			// Keep the Wi-Fi timings independent of user approval delays.
+			name := strings.TrimPrefix(p.label, "gallery ")
+			fmt.Fprintf(&b, "Gallery request to %s · %s\n", name, preciseMS(p.t.Sub(g.start)))
 			if !g.scan.IsZero() {
-				from = "Bluetooth scan"
+				fmt.Fprintf(&b, "Bluetooth scan to %s · %s\n", p.label, preciseMS(p.t.Sub(g.scan)))
 			}
-			fmt.Fprintf(&b, "%s to %s · %s\n", from, p.label, preciseMS(p.t.Sub(origin)))
 		}
 	}
 	return strings.TrimSpace(b.String())

@@ -21,7 +21,7 @@ var batteryJS string
 var batteryCSS string
 
 func init() {
-	appVersion = "0.39.5"
+	appVersion = "0.39.6"
 	page = strings.Replace(page, "@media(max-width:965px)", "@media(max-width:1080px)", 1)
 	page = strings.Replace(page, "</style>", batteryCSS+"</style>", 1)
 	newMonitor = func(fresh bool) batteryMonitor { return &macMonitor{fresh: fresh, current: "Session open"} }

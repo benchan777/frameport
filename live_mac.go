@@ -68,6 +68,32 @@ func readRemoteBattery(c *camera, m *macMonitor) error {
 	if len(b) != 4 || u32(b) < 1 || u32(b) > 4 {
 		return fmt.Errorf("unsupported remote version")
 	}
+	// A version read is cheap, while confirming version 3 took 1.54 s
+	// on the X-E5. Ask for pending events once, with no delay or retry.
+	// Skip confirmation only on a newly received, valid five-bar event.
+	if u32(b) == 3 {
+		previous := m.last
+		_, earlyErr := c.get(0xd212)
+		received := earlyErr == nil && m.last != nil && m.last != previous
+		result := "no level · using normal confirmation"
+		switch {
+		case c.lost:
+			result = "connection interrupted"
+		case earlyErr != nil:
+			result = "request declined · using normal confirmation"
+		case received:
+			result = "level received · skipped DF2A confirmation"
+		}
+		if c.timing != nil {
+			c.timing.early = result
+		}
+		if c.lost {
+			return earlyErr
+		}
+		if received {
+			return nil
+		}
+	}
 	if _, err = c.call(0x1016, b, 0xdf2a); err != nil {
 		return err
 	}

@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.6 · Mac early battery read (prerelease)
+
+- On a fresh X-E5 gallery connection using remote protocol version 3, check once for a battery event before confirming the remote version. A valid reading skips confirmation. If no reading is available, continue with the usual sequence.
+- **Gallery diagnostics** shows the result of the early read, the battery check duration and the time from the gallery request to the first grid thumbnail. This comparison excludes the earlier Bluetooth pairing and Wi-Fi approval steps.
+- The timing benefit depends on when the X-E5 sends its first battery event. Android remains on 0.39.
+
 ## 0.39.5 · Mac camera battery and connection timing (prerelease)
 
 - Frameport checks the battery automatically on a fresh X-E5 gallery connection after RAW access is confirmed. Hover over the five-segment battery icon in the header to see the last reading time. Browsing can update it through existing camera status replies. Disconnecting clears the reading.
