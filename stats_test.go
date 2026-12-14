@@ -196,3 +196,109 @@ func TestOptionalFailures(t *testing.T) {
 		t.Fatal(n, r.Device)
 	}
 }
+
+// Replay the two outcomes observed on firmware 01.12. A declined request
+// never starts a file. A retry must have fresh queues and the same peer.
+func TestStatsReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		mode        string
+		connections int
+		success     bool
+	}{
+		{"ready", 1, true}, {"lateReady", 1, true}, {"reconnect", 2, true},
+		{"stillUnavailable", 2, false}, {"unknown", 1, false}, {"checksum", 1, false},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			old := bluetooth
+			defer func() {
+				bluetooth = old
+				config.Lock()
+				config.job = nil
+				config.status = settingsStatus{}
+				config.lastReport = nil
+				config.Unlock()
+			}()
+			first := newJob()
+			first.stats = true
+			config.Lock()
+			config.job = first
+			config.status = settingsStatus{Stats: true, Busy: true}
+			config.Unlock()
+			connects, ends, files := 0, 0, 0
+			bluetooth = func(op string) {
+				if op == "settingsEnd" {
+					ends++
+					return
+				}
+				if op != "settingsConnect" {
+					t.Fatalf("unexpected command %s", op)
+				}
+				connects++
+				config.Lock()
+				j := config.job
+				config.Unlock()
+				if connects > tc.connections || !j.stats || ends != connects-1 {
+					t.Fatal("unexpected reconnection")
+				}
+				if connects == 2 {
+					if j == first || j.wire.events == first.wire.events || j.matchCamera("unrelated-camera") || j.matchCamera("") {
+						t.Fatal("unbound retry")
+					}
+					// A delayed response on the abandoned session cannot reach this job.
+					first.wire.events <- fileEvent{err: errors.New("old response")}
+				}
+				if !j.matchCamera("test-peripheral") {
+					t.Fatal("camera changed")
+				}
+				payload := []byte(`{"total_shot_count":523,"padding":"` + strings.Repeat("x", 6370) + `"}`)
+				c := &fileCamera{separateChecksum: true, mode: tc.mode, data: payload}
+				bindVital(j, c, func(e fileEvent) {
+					if e.key == fileIndex {
+						files++
+					}
+					if e.key == backupRequest || e.key == restoreRequest {
+						t.Fatal("settings request sent")
+					}
+				})
+				send := j.wire.send
+				j.wire.send = func(e fileEvent) {
+					if e.key == vitalRequest && (tc.mode == "lateReady" || tc.mode == "stillUnavailable" || tc.mode == "unknown" || tc.mode == "reconnect" && connects == 1) {
+						state := uint16(0)
+						if tc.mode == "unknown" {
+							state = 8
+						}
+						j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(state)}
+						if tc.mode == "lateReady" {
+							j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(1)}
+						}
+						j.wire.events <- e
+						return
+					}
+					send(e)
+				}
+				j.ready <- "01.12"
+			}
+			first.run("Camera stats", savedSettings{})
+			s := configStatus()
+			if s.Busy || s.Failed == tc.success || (s.Report != nil) != tc.success || connects != tc.connections || ends != connects || strings.Contains(s.Log, "test-peripheral") {
+				t.Fatalf("attempts %d, ends %d, result %s", connects, ends, s.Message)
+			}
+			if tc.success && s.Report.Counters["total_shot_count"] != 523 {
+				t.Fatal("report lost")
+			}
+			if tc.connections == 2 && (!strings.Contains(s.Log, "2F6C · state 0") || strings.Count(s.Log, "Request 2674") != 2) {
+				t.Fatal("incomplete history")
+			}
+			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "both attempts") {
+				t.Fatal(s.Message)
+			}
+			wantFiles := 0
+			if tc.success || tc.mode == "checksum" {
+				wantFiles = 1
+			}
+			if files != wantFiles {
+				t.Fatalf("started %d files, expected %d", files, wantFiles)
+			}
+		})
+	}
+}

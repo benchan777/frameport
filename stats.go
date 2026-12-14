@@ -19,6 +19,55 @@ const (
 	lensProduct  = "68887A7A-10A7-4A4A-AADD-6F9DB1ABAA0E"
 )
 
+var errStatsNotReady = errors.New("The X-E5 reported that camera stats were unavailable. Try again when the camera is ready.")
+
+// Bind an automatic second attempt to the peripheral that actually responded.
+// Without an identifier, a first attempt is fine but automatic retry is disabled.
+func (j *settingsJob) matchCamera(id string) bool {
+	if j.cameraID == "" {
+		j.cameraID = id
+	}
+	return id == j.cameraID
+}
+
+// XApp's XLogTransferState maps 0 to UnTransferable and 1 to Transferable.
+// A zero can arrive with the write acknowledgement. Allow a subsequent ready
+// indication on this link before falling back to the observed second connection.
+func (w *settingsWire) waitForVitalReady() error {
+	w.trace("Stats unavailable · waiting briefly for a ready indication")
+	timer := time.NewTimer(1500 * time.Millisecond)
+	defer timer.Stop()
+	for {
+		var e fileEvent
+		if len(w.pending) > 0 {
+			e, w.pending = w.pending[0], w.pending[1:]
+		} else {
+			select {
+			case <-timer.C:
+				return errStatsNotReady
+			case <-w.lost:
+				return errStatsNotReady
+			case e = <-w.events:
+			}
+		}
+		if e.err != nil {
+			return e.err
+		}
+		if e.kind != "state" || e.key != vitalState || len(e.data) != 2 {
+			return errors.New("unexpected response while waiting for camera stats")
+		}
+		switch u16(e.data) {
+		case 0:
+			continue
+		case 1:
+			w.trace("2F6C · state 1 · ready on the original connection")
+			return nil
+		default:
+			return fmt.Errorf("unexpected camera stats state %d", u16(e.data))
+		}
+	}
+}
+
 // The normal status response excludes identifiers, error text and unrecognized
 // fields. The separate details action returns the last verified report on request.
 type reportDetails struct {

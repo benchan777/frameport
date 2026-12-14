@@ -188,7 +188,17 @@ func (w *settingsWire) beginRequest(state, req string, kind uint16) error {
 		return fmt.Errorf("unexpected %s response length · %d bytes", state[:4], len(b))
 	}
 	w.trace(fmt.Sprintf("%s · state %d", state[:4], u16(b)))
-	if u16(b) != 1 {
+	if state == vitalState && req == vitalRequest && kind == 2 {
+		switch u16(b) {
+		case 0:
+			if err := w.waitForVitalReady(); err != nil {
+				return err
+			}
+		case 1:
+		default:
+			return fmt.Errorf("unexpected camera stats state %d", u16(b))
+		}
+	} else if u16(b) != 1 {
 		return errors.New("the X-E5 declined the request. Close camera menus and check the battery")
 	}
 	w.active = true

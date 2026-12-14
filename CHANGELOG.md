@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.28
+
+When the X-E5 reports that camera stats are unavailable, wait briefly for a ready indication and then reconnect once to the same camera if necessary. Keep both attempts together in diagnostics. Backup, restore and in-progress file transfers are never retried by this change.
+
 ## 0.27
 
 Expand Camera stats with button and dial usage, battery wear, sensor maintenance, temperature warnings, camera settings and optional lens firmware. Add a private view of the entire camera report, including fields specific to the installed firmware. Keep serial numbers and error logs out of copied diagnostics.

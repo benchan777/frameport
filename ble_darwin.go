@@ -270,6 +270,12 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if !strings.Contains(strings.ToUpper(strings.ReplaceAll(n, "-", "")), "XE5") {
 		return
 	}
+	if nativeSettings != nil && nativeSettings.stats {
+		id := text(msg(msg(p, "identifier"), "UUIDString"))
+		if !nativeSettings.matchCamera(id) {
+			return
+		}
+	}
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	if nativeSettings != nil {

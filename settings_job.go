@@ -22,6 +22,7 @@ type settingsStatus struct {
 }
 type settingsJob struct {
 	stats, canReadLens bool
+	cameraID           string // CoreBluetooth peripheral identifier, never logged or persisted
 	extraReads         []string
 	wire               settingsWire
 	ops                chan fileEvent
@@ -164,6 +165,33 @@ func settingsAction(q request) (any, error) {
 func (j *settingsJob) run(name string, target savedSettings) {
 	bluetooth("settingsConnect")
 	msg, err := j.transfer(name, target)
+	// Only an explicit unavailable response to a stats request can reach
+	// this branch. Never retry a started file, backup, or restore.
+	if j.stats && target.ID == "" && errors.Is(err, errStatsNotReady) && !j.wire.active && j.cameraID != "" {
+		bluetooth("settingsEnd")
+		// New channels isolate delayed CoreBluetooth callbacks from the old link.
+		next := newJob()
+		next.stats, next.cameraID, next.started = true, j.cameraID, j.started
+		config.Lock()
+		config.job = next
+		config.Unlock()
+		j = next
+		j.log("Stats unavailable before transfer · reconnecting to the same X-E5 once")
+		j.stage("Connecting", "The camera wasn’t ready. Reconnecting to the same X-E5 for one more attempt…")
+		select {
+		case event := <-j.wire.events:
+			err = event.err
+			if err == nil {
+				err = errors.New("unexpected event before reconnection")
+			}
+		case <-time.After(time.Second):
+			bluetooth("settingsConnect")
+			msg, err = j.transfer(name, target)
+			if errors.Is(err, errStatsNotReady) {
+				err = errors.New("The X-E5 reported that stats were unavailable on both attempts. Keep the camera awake, close XApp and try again.")
+			}
+		}
+	}
 	if err != nil {
 		msg = err.Error()
 		s := configStatus()
