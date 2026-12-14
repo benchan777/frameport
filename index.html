@@ -252,8 +252,8 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <label><span><b>Restore previous Wi-Fi</b><small>When you disconnect or quit, ask macOS to rejoin the network Frameport switched away from.</small></span><input type="checkbox" role="switch" class="toggle" id="restore" checked></label>
 <label id="macTransfer"><span><b>Use 4 MB photo requests</b><small>Turn off to use the previous camera limit of up to 12.58 MB. Applies to the next photo.</small></span><input type="checkbox" role="switch" class="toggle" id="smallRequests" checked></label>
 </section>
-<section id="previewSettings"><button id="clearThumbs">Clear thumbnail cache</button>
-<small id="thumbStatus" role="status">Up to 128 MiB of previews. Imported photos are kept.</small></section>
+<section id="previewSettings"><div id="thumbUsage" style="font-weight:600;margin-bottom:8px">Thumbnail cache</div><button id="clearThumbs">Clear thumbnail cache</button>
+<small id="thumbStatus" role="status">Clearing previews keeps your imported photos.</small></section>
 <p role="alert" id="settingsError"></p>
 </dialog>
 
@@ -1021,7 +1021,9 @@ async function fetchTiles(g,origin=-1){
    try{x=await api('preview',i,{option:next?'':'preload'})}catch(e){error=e}
    if(g!==gallery||g.offline)return
    setPhotoType(g,i,!!x?.photo)
-   if(x){remember(g,i,x);recordDay(g,i,x.day)}
+   if(x){remember(g,i,x);recordDay(g,i,x.day)
+    if($('preferences').open&&!usageTimer)usageTimer=setTimeout(()=>{usageTimer=null;showThumbUsage()},1200)
+   }
    if(!next&&error)g.cleared=true
    refresh()
    const tile=$('grid').querySelector('[data-i="'+i+'"]')
@@ -1160,12 +1162,24 @@ function applyTheme(value){
  for(const id of ['light','dark'])$(id).setAttribute('aria-pressed',String(id===value))
 }
 applyTheme(document.documentElement.dataset.theme)
+let usageSeq=0,usageTimer
+async function showThumbUsage(){
+ const seq=++usageSeq
+ const label=$('thumbUsage')
+ try{
+  const n=await api('thumbUsage')
+  if(seq!==usageSeq)return
+  const used=n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(1)+' MiB'
+  label.textContent='Thumbnail cache · '+used+' of 128 MiB'
+ }catch(e){if(seq===usageSeq)label.textContent='Thumbnail cache · Size unavailable'}
+}
+$('preferences').addEventListener('close',()=>{clearTimeout(usageTimer);usageTimer=null;usageSeq++})
 on('clearThumbs',async()=>{
  const b=$('clearThumbs'),g=gallery
  b.disabled=true
  if(g){g.cleared=true;clearTimeout(g.idle)}
  try{
-  await api('clearThumbs')
+  await api('clearThumbs');await showThumbUsage()
   if(g){g.cache.clear();g.bytes=0}
   $('thumbStatus').textContent='Thumbnail cache cleared. Imported photos are unchanged.'
  }catch(e){$('thumbStatus').textContent=e.message}
@@ -1174,7 +1188,7 @@ on('clearThumbs',async()=>{
 window.openSettings=()=>{
  if($('backups').open)return
  const d=$('preferences')
- if(!d.open){$('settingsError').textContent='';d.showModal()}
+ if(!d.open){$('settingsError').textContent='';d.showModal();$('thumbStatus').textContent='Clearing previews keeps your imported photos.';showThumbUsage()}
  $(document.documentElement.dataset.theme).focus()
 }
 $('settings').onclick=window.openSettings

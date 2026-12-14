@@ -39,6 +39,38 @@ func captureTime(info []byte) string {
 	return stamp
 }
 
+// Fujifilm stores e.g. "Orientation:6" in the PTP Keywords string,
+// following Filename, CaptureDate and ModificationDate. Never inspect the
+// filename for orientation or log the user-supplied keyword contents.
+func objectOrientation(info []byte) int {
+	if len(info) < 53 {
+		return 0
+	}
+	rest := info[52:]
+	for i := 0; i < 3; i++ {
+		_, tail, ok := takeText(rest)
+		if !ok {
+			return 0
+		}
+		rest = tail
+	}
+	keywords, _, ok := takeText(rest)
+	if !ok {
+		return 0
+	}
+	for _, field := range strings.FieldsFunc(keywords, func(r rune) bool { return r == ';' || r == ',' || r == '\n' }) {
+		k, v, found := strings.Cut(field, ":")
+		if !found || !strings.EqualFold(strings.TrimSpace(k), "Orientation") {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if len(v) == 1 && v[0] >= '1' && v[0] <= '8' {
+			return int(v[0] - '0')
+		}
+	}
+	return 0
+}
+
 func thumbKey(camera string, id uint32, b []byte) string {
 	// Hash the entire fresh ObjectInfo, including storage, filename, sizes,
 	// dimensions, parent, capture and modification times, plus the handle.
@@ -46,6 +78,11 @@ func thumbKey(camera string, id uint32, b []byte) string {
 		return ""
 	}
 	h := sha256.New()
+	// 0.40 already baked EXIF into cached images. Rebuild affected entries
+	// from the camera rather than risk rotating a processed preview twice.
+	if objectOrientation(b) > 1 {
+		h.Write([]byte("object-rotation-v1:"))
+	}
 	h.Write([]byte(camera))
 	h.Write(words(id))
 	h.Write(b)
@@ -94,7 +131,7 @@ func trimThumbs(dir string, limit int64) (int64, error) {
 			files = append(files, f)
 		}
 	}
-	if size <= limit && limit > 0 {
+	if limit < 0 || size <= limit && limit > 0 {
 		return size, nil
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].ModTime().Before(files[j].ModTime()) })
@@ -200,8 +237,8 @@ func orientation(b []byte) int {
 
 // Only re-encode a rotated thumbnail. JPEG encoding drops the old tag,
 // so WebKit and Android cannot apply a second rotation.
-func upright(b []byte) []byte {
-	o := orientation(b)
+func upright(b []byte) []byte { return rotatePreview(b, orientation(b)) }
+func rotatePreview(b []byte, o int) []byte {
 	if o < 2 {
 		return b
 	}

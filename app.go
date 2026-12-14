@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.40"
+const appVersion = "0.40.1"
 
 // Shared monotonic baseline for all attempts in a connection session.
 var galleryScan atomic.Pointer[time.Time]
@@ -249,6 +249,16 @@ func action(q request) (any, error) {
 	lock.Lock()
 	defer lock.Unlock()
 	switch q.Action {
+	case "thumbUsage":
+		if thumbDir == "" {
+			return nil, errors.New("Preview cache unavailable")
+		}
+		size, err := trimThumbs(thumbDir, -1)
+		if err != nil {
+			return nil, errors.New("Cannot measure preview cache")
+		}
+		diskBytes = size
+		return size, nil
 	case "clearThumbs":
 		if thumbDir == "" {
 			return nil, errors.New("Preview cache unavailable")
@@ -418,7 +428,13 @@ func action(q request) (any, error) {
 			if e != nil && !errors.As(e, &reject) {
 				return nil, e
 			}
-			b = upright(b)
+			tag, exif := objectOrientation(cam.lastInfo), orientation(b)
+			applied := tag
+			if applied < 2 {
+				applied = exif
+			}
+			cam.traceLine(fmt.Sprintf("Preview %d · orientation · ObjectInfo %d · EXIF %d · applied %d", q.Index+1, tag, exif, applied))
+			b = rotatePreview(b, applied)
 			if e == nil {
 				saveThumb(key, b)
 			}

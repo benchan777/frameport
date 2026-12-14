@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -64,6 +66,9 @@ func TestPreviewDiskCache(t *testing.T) {
 		t.Fatal("unsafe match")
 	}
 	saveThumb(k2, raw)
+	if got, err := action(request{Action: "thumbUsage"}); err != nil || got != int64(76) {
+		t.Fatal(got, err)
+	}
 	file := filepath.Join(thumbDir, k)
 	os.Chtimes(file, time.Unix(1, 0), time.Unix(1, 0))
 	if size, e := trimThumbs(thumbDir, 38); size != 38 || e != nil || readThumb(k) != nil || readThumb(k2) == nil {
@@ -80,6 +85,9 @@ func TestPreviewDiskCache(t *testing.T) {
 	}
 	if b, e := os.ReadFile(orig); e != nil || !bytes.Equal(b, raw) {
 		t.Fatal("removed original")
+	}
+	if got, err := action(request{Action: "thumbUsage"}); err != nil || got != int64(0) {
+		t.Fatal(got, err)
 	}
 	if _, e := os.Stat(filepath.Join(thumbDir, k2)); !os.IsNotExist(e) {
 		t.Fatal("cache not cleared")
@@ -129,6 +137,36 @@ func TestFriendlyStatus(t *testing.T) {
 		s.record(w)
 		if !strings.Contains(s.history, "800") {
 			t.Fatal(s.history)
+		}
+	}
+}
+
+func TestFujiOrientation(t *testing.T) {
+	b := append(make([]byte, 52), ptpASCII("DSCF4692.RAF")...)
+	le.PutUint32(b[8:], 42000000)
+	b = append(b, ptpASCII("20251225T123456")...)
+	b = append(b, 0)
+	for keyword, want := range map[string]int{"Orientation:6": 6, "Orientation: 8": 8, "Orientation:1": 1, "Orientation:90": 0, "": 0, "foo; Orientation:3": 3, "otherOrientation:6": 0} {
+		info := append(bytes.Clone(b), ptpASCII(keyword)...)
+		if objectOrientation(info) != want {
+			t.Fatal(keyword)
+		}
+		if keyword == "Orientation:6" {
+			if len(info) != 142 {
+				t.Fatal(len(info))
+			}
+			for i := range info {
+				if objectOrientation(info[:i]) != 0 {
+					t.Fatal(i)
+				}
+			}
+			h := sha256.New()
+			h.Write([]byte("X-E5"))
+			h.Write(words(42))
+			h.Write(info)
+			if thumbKey("X-E5", 42, info) == fmt.Sprintf("%x.fpview", h.Sum(nil)) {
+				t.Fatal("reused old cache")
+			}
 		}
 	}
 }

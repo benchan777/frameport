@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.40.1 · Mac and Android
+
+- Settings shows the current thumbnail cache size and updates after clearing.
+- Read Fujifilm orientation tags from gallery metadata and refresh affected previews cached by 0.40. Keep imported files unchanged.
+
 ## 0.40 · Mac and Android
 
 - Preload next-page thumbnails during idle time and keep up to 128 MiB of verified previews between sessions. Clear the preview cache in Settings.
