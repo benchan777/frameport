@@ -370,6 +370,9 @@ func connected(self ID, _ SEL, m, p ID) {
 		wake.checking = false
 		wakeNote("Gallery BLE connected · same peripheral %t · after wake %t", peripheralID(p) == wake.target, wake.resumed)
 	}
+	if nativeSettings == nil {
+		wake.observedID = peripheralID(p)
+	}
 	setupBLE.note("Link established")
 	link = "Bluetooth connected"
 	if nativeSettings != nil {
@@ -660,6 +663,13 @@ func showNetwork() {
 			wakeNote("Wi-Fi ready · RAW acknowledged %t · remote shutdown eligible %t", rawBLE.Confirmed, canRequestOff())
 		}
 		setupBLE.note("Wi-Fi ready")
+		if wake.observedID != "" && powerReadable() && !wake.pending {
+			wakeNote("Wi-Fi ready · checking F90F in background")
+			wake.pending = true
+			msg(device, "readValueForCharacteristic:", found[powerKey])
+		} else {
+			wakeNote("Wi-Fi power check skipped · prior read pending %t · identified %t", wake.pending, identified)
+		}
 		if identified && network != "" && device != 0 {
 			rememberCamera(peripheralID(device))
 		}
@@ -703,7 +713,7 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	k := uuid(c)
-	if k == powerKey && (step == "wakeInitial" || step == "wakeEndRead") {
+	if k == powerKey && (wake.pending || step == "wakeEndRead") {
 		wakeRead(c, e)
 		return
 	}

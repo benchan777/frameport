@@ -75,3 +75,39 @@ func TestDirectWakeFallback(t *testing.T) {
 		t.Fatal("incomplete explicit handoff")
 	}
 }
+
+func TestPassiveStandbyIndependentOfWrite(t *testing.T) {
+	s := wakeSession{direct: true, target: "cam", observedID: "cam"}
+	s.confirmed, _ = remoteSwitch([]byte{0, 0})
+	if s.canEnd("cam", true) || !s.watchAfterRelease(false) || s.watchAfterRelease(true) {
+		t.Fatal("unknown initial state should only allow observation")
+	}
+	s.confirmed = true
+	s.pending = true
+	if s.canEnd("cam", true) {
+		t.Fatal("earlier read outstanding")
+	}
+	s.pending = false
+	if !s.canEnd("cam", true) {
+		t.Fatal("verified session")
+	}
+	s.lost = true
+	if !s.watchAfterRelease(false) || s.canEnd("cam", true) {
+		t.Fatal("lost link")
+	}
+	if s.fallback().watchAfterRelease(false) {
+		t.Fatal("no gallery peripheral")
+	}
+}
+
+func TestWiFiSampleCannotGrantShutdown(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		for _, sample := range []bool{false, true} {
+			s := wakeSession{confirmed: initial, direct: true, target: "cam"}
+			s.observePower(sample)
+			if s.canEnd("cam", true) != (initial && sample) {
+				t.Fatal(initial, sample)
+			}
+		}
+	}
+}

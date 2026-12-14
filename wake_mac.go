@@ -43,10 +43,21 @@ type wakeSession struct {
 	target                                        string
 	checking, requested, resumed, confirmed, lost bool
 	ignored                                       bool
+	pending                                       bool   // Never allow an earlier F90F callback to authorize the final write.
+	observedID                                    string // Actual gallery peripheral, used only for passive scanning.
+}
+
+// A later sample may revoke, but never grant, permission to send PowerOff.
+func (s *wakeSession) observePower(off bool) {
+	s.confirmed = s.confirmed && off
+}
+
+func (s wakeSession) watchAfterRelease(quitting bool) bool {
+	return !quitting && s.observedID != ""
 }
 
 func (s wakeSession) canEnd(id string, ack bool) bool {
-	return ((s.requested && s.resumed) || (!s.requested && s.direct)) && s.confirmed && !s.lost && ack && s.target != "" && s.target == id
+	return !s.pending && ((s.requested && s.resumed) || (!s.requested && s.direct)) && s.confirmed && !s.lost && ack && s.target != "" && s.target == id
 }
 
 // A failed initial direct connection may be followed by a remote boot.

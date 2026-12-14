@@ -57,14 +57,15 @@ func wakeCommand(self ID, action string) bool {
 			return true
 		}
 		wakeNote("End session · direct attempted %t · startup requested %t · reconnected %t · initial remote OFF %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.confirmed, wake.lost, identified)
-		if !canRequestOff() || !readable(powerKey) || found[powerControl] == 0 || msg(found[powerControl], "properties")&8 == 0 {
-			finishWake("No shutdown · no confirmed remote OFF session or required service unavailable")
-			return true
+		if !powerReadable() {
+			finishWake("No shutdown · disconnected, unidentified or F90F unavailable")
+		} else if wake.pending {
+			step = "wakeDrain"
+			wakeNote("Disconnect · waiting for earlier F90F reply before fresh read")
+			schedule("wakeEnd", 4)
+		} else {
+			readAtDisconnect()
 		}
-		step = "wakeEndRead"
-		wakeNote("Disconnect · checking switch again before releasing BLE")
-		schedule("wakeEnd", 4)
-		msg(device, "readValueForCharacteristic:", found[powerKey])
 		return true
 	}
 	if !strings.HasPrefix(action, "wake") {
@@ -98,13 +99,22 @@ func wakeCommand(self ID, action string) bool {
 	}
 	return true
 }
+func powerReadable() bool {
+	return identified && device != 0 && manager != 0 && link == "Bluetooth connected" && msg(manager, "state") == 5 && msg(device, "state") == 2 && readable(powerKey)
+}
+func readAtDisconnect() {
+	step = "wakeEndRead"
+	wakeNote("Disconnect · checking switch again before releasing BLE")
+	schedule("wakeEnd", 4)
+	msg(device, "readValueForCharacteristic:", found[powerKey])
+}
 func canRequestOff() bool {
 	return device != 0 && manager != 0 && link == "Bluetooth connected" && msg(manager, "state") == 5 && msg(device, "state") == 2 && wake.canEnd(peripheralID(device), identified)
 }
 func finishWake(reason string) {
 	wakeNote("%s · releasing Bluetooth", reason)
-	target := wake.target
-	check := step == "wakeEndWrite" && target != "" && !quitting.Load()
+	target := wake.observedID
+	check := wake.watchAfterRelease(quitting.Load())
 	resetRadio()
 	if check {
 		wake.target = target
@@ -215,8 +225,31 @@ func wakeReconnect(self ID, e ID) {
 	schedule("timeout", 35)
 }
 func wakeRead(c, e ID) {
+	if c != found[powerKey] {
+		return
+	}
+	if wake.pending {
+		wake.pending = false
+		if step != "wakeInitial" {
+			off := false
+			label := fmt.Sprintf("unverified · error %d", msg(e, "code"))
+			if e == 0 && msg(c, "isNotifying") == 0 {
+				off, label = remoteSwitch(wakeData(msg(c, "value")))
+			}
+			wake.observePower(off)
+			wakeNote("Background power reading · %s · phase %s · remote OFF still confirmed %t", label, step, wake.confirmed)
+			if endingWake && step == "wakeDrain" {
+				if powerReadable() {
+					readAtDisconnect()
+				} else {
+					finishWake("No shutdown · link unavailable")
+				}
+			}
+			return
+		}
+	}
 	initial := step == "wakeInitial"
-	if c != found[powerKey] || msg(c, "isNotifying") != 0 || e != 0 {
+	if msg(c, "isNotifying") != 0 || e != 0 {
 		wakeNote("Switch read unverified · error %d", msg(e, "code"))
 		if initial {
 			read(ssid)
@@ -233,8 +266,8 @@ func wakeRead(c, e ID) {
 		read(ssid)
 		return
 	}
-	if !off || !canRequestOff() || !endingWake {
-		finishWake("No shutdown · switch or session changed")
+	if !off || !canRequestOff() || !endingWake || found[powerControl] == 0 || msg(found[powerControl], "properties")&8 == 0 {
+		finishWake("No shutdown · remote OFF not confirmed twice, session changed or control unavailable")
 		return
 	}
 	step = "wakeEndWrite"

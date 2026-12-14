@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.2 · Mac prerelease
+
+- Read the X-E5 power state when camera Wi-Fi becomes ready and again at disconnect, even if the initial reading was unknown. A late or ambiguous reply cannot authorize shutdown.
+- Listen for the same camera’s standby signal after gallery disconnect, including sessions where Frameport sent no power command.
+- Shorten the README and move setup and troubleshooting details to the [guide](GUIDE.md).
+
 ## 0.41.1 · Mac prerelease
 
 - Keep the remembered X-E5 identity across direct connection failure and fallback scanning. Check the camera's remote power state after registration and again on disconnect.

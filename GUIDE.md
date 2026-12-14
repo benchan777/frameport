@@ -1,0 +1,119 @@
+# Frameport setup and troubleshooting
+
+Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac running macOS 14 or later or to a 64-bit Android device running Android 10 or later. This independent app uses Bluetooth to prepare the camera and Wi-Fi to browse thumbnails and fetch originals, including RAF files.
+
+## Android
+
+The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. The interface runs locally in Android System WebView. Use an up-to-date WebView.
+
+Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
+
+On Android 11 or later, **Connect to X-E5** uses Android Save by default, including after an upgrade. Frameport prepares the camera over Bluetooth, then asks Android to save the X-E5 Wi-Fi credentials. Approve **Save** and stay connected without internet if prompted. Android keeps the saved network until you forget it in Settings. Android can report a saved network without switching to it. Frameport checks for a usable camera route before opening Save and waits up to 18 seconds after the result. For a saved profile, if the phone hasn't switched after about 5 seconds, Frameport requests the camera directly when no Wi-Fi is active or opens the Wi-Fi panel once if another network is active. Choose the camera if needed and return. Android controls switching. The default flow requires a single visible Wi-Fi connection when accepting the camera route.
+
+After the gallery identifies an X-E5, Frameport remembers the Android network handle, boot count and elapsed time in private preferences. This can recognize an uninterrupted connection for up to one hour across app restarts. The hint expires on reboot and stores no network name or password. If Android hides the network name and the connection cannot be recognized, select the camera in Wi-Fi settings and tap **Open gallery**.
+
+**Settings → Prioritize transfer speed** uses Android Save to switch exclusively to camera Wi-Fi by default. Turn it off to request a separate camera connection. This is the available method on Android 10. Android may keep another network active, which can slow transfers. In this mode **Fast connect** opens Wi-Fi settings during Bluetooth setup if another network is active. Disconnect the other network, leave Wi-Fi on and return. **Release camera Wi-Fi** applies to the original method.
+
+Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
+
+Tap individual photos to select them. For a range, tap the first photo and hold the last. Keep Frameport in the foreground during transfers. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
+
+For a Linux build use Go 1.24.4+, JDK 17+, zip, Android SDK 35 with build tools 35.0.0 and the Android NDK r27c. Set ANDROID_HOME and NDK, then export FP_KEY with the absolute path to your signing keystore and FP_PASSWORD with its password. Keep signing materials outside the checkout. Updates require the same signing key.
+
+```sh
+go test -race -tags mobiletest ./...
+bash android/build.sh
+```
+
+## Mac camera connection
+
+**Settings → Use 4 MB photo requests** is on by default. Turn it off for the 0.36 limit of up to 12,582,880 bytes. Both modes respect any smaller maximum from the camera. Changes apply from the next original photo. Thumbnails use the same requests in both modes.
+
+For a comparison, import the same RAF once in each mode without moving the camera or Mac. Choose **Copy transfer log** after each import. Each log shows the mode, actual request limit, roughly one-second payload rates, file position and the final partial interval. Compare the same region of the file in both runs. The Mac reports local TCP recovery and reordering flags, retransmission timeout (RTO), outgoing retransmitted bytes and incoming out-of-order bytes when available. These readings cannot establish the camera’s retransmission count or prove a cause for pauses.
+
+For the camera socket only, Frameport requests a receive buffer of up to 2 MiB and more frequent TCP acknowledgments. If macOS declines the options, imports can continue. Use **Copy transfer log** after an import to check the actual receive buffer and available TCP window, RTT and out-of-order counters.
+
+On Mac, pauses of at least 200 ms between payload reads also show the file offset, time spent inside and outside the socket read, spacing between pauses and passive samples taken approximately every 50 ms. The log includes socket backlog, TCP receive counters, receive window, smoothed RTT and system-wide AWDL traffic totals when available. The sampling interval and coverage matter. The counters cannot determine which device caused a radio pause.
+
+## Mac build and test
+
+Install Go 1.24.4 or later and Apple's command line tools on the Mac. The Go dependency is vendored. From the repository root, run
+
+```sh
+go test ./...
+bash build.sh
+open build/Frameport.app
+```
+
+The script creates a locally ad hoc signed app. It does not notarize it. The optional Linux cross-build path uses rcodesign and Python 3.
+
+## Transfer diagnostics
+
+For a speed comparison, import the same single photo on each device, one at a time, at the same distance from the camera. Wait for the save to finish and choose **Copy transfer log** before disconnecting. The report covers the last attempted photo and is also included in Gallery diagnostics. It stays in memory and excludes filenames, paths, addresses, network names and credentials.
+
+The download average measures original file bytes per second across camera requests, retries and temporary writes. The overall time also includes metadata, verification, publishing the file and camera cleanup. The log measures the time to the first payload read, subsequent reads and the final camera reply for each request. A gap measures time between application reads and cannot by itself identify packet loss.
+
+During the download Frameport samples the camera connection every five seconds. Android link speeds are system estimates in megabits per second. Actual file throughput uses decimal megabytes per second. Android TCP retransmissions count local sends only. Firmware and OS restrictions may limit which link measurements are available. The app does not run network probes or request extra permissions for diagnostics.
+
+## Import photos
+
+1. Turn on the X-E5 and disconnect any phone using the camera. Select **Connect to X-E5**. If needed, enable pairing on the camera and confirm matching codes on both devices.
+2. Allow Bluetooth and local network access. macOS may require Location Services permission to identify Wi-Fi networks. Frameport does not request coordinates. The camera network may interrupt internet access.
+3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop now** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
+4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
+
+Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Settings → Clear thumbnail cache** removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
+
+Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.
+
+Frameport remembers the window size and position between launches.
+
+Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
+
+## Faster Bluetooth setup
+
+Camera stats and automatic photo setup share a single CoreBluetooth identifier. After a successful stats transfer or camera Wi-Fi startup, Frameport stores it in `~/Library/Application Support/Frameport/last-camera`. Removing that file while Frameport is closed resets the shortcut. It contains no camera report, photos or Wi-Fi credentials.
+
+The first connection scans for an X-E5. For automatic gallery connections on Mac, Frameport checks for startup advertisements from the remembered X-E5 for up to two seconds before trying a direct connection. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
+
+### Mac remote wake (experimental)
+
+Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. The Mac must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
+
+Choose **Disconnect** and keep Frameport open for 12 seconds. Frameport checks the power state after registration, when camera Wi-Fi is ready and on disconnect. It only requests standby after confirmed remote OFF readings on the same verified camera. Unknown readings, including 0x0000, cannot authorize shutdown. After releasing Bluetooth, Frameport listens for the camera's standby signal even when it skipped the command. A new connection cancels observation. A timeout leaves the result unknown.
+
+**Bluetooth wake diagnostics** remains available below the connection panel until another attempt or app exit.
+
+Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
+
+## Camera stats
+
+Turn on the X-E5, disconnect the gallery and close other camera apps. In **Camera stats**, choose **Read from camera**. Frameport requests a report over Bluetooth without joining camera Wi-Fi. It displays the counters the camera supplies, including total shots, mechanical shutter (rear curtain), electronic shutter, lens attachments and operating time. Front and rear curtain counts can overlap. Frameport also reads the mounted lens name when available. Results stay in memory for this session. If the request fails, open **Camera stats diagnostics**.
+
+The initial stats request reads the status fields and registers for report and file notifications. If the first power status is unknown (F90F = 0), Frameport adds the remaining Bluetooth subscriptions and checks the power status once more. If the X-E5 responds to the stats request with state 0, Frameport listens for a late ready indication for 700 ms, then requests stats once more on that link. This also applies on the recovery connection. If stats remain unavailable or the initial acknowledged request gets no readiness notification within four seconds, Frameport reconnects once to the same X-E5 with the full set of subscriptions. **Stop** cancels the reconnection. A transfer already underway is never restarted. Verified shot counts appear while optional details load. **Camera stats diagnostics** shows each request and connection. Frameport keeps diagnostics in memory until replaced or the app quits. Clipboard copies and files you save separately can remain.
+
+Choose **Expand all** for controls, power, viewfinder, sensor maintenance, temperature warnings, connection settings and activity logging flags. Optional details such as lens firmware and current charge depend on readable Bluetooth characteristics. The battery wear scale runs from 0 to 100, with higher values indicating more wear. The camera's shutter reference count does not predict remaining shutter life.
+
+**Reveal full report** shows the verified camera JSON, including fields with unknown meanings or unavailable values, and the additional Bluetooth readings. Serial numbers and error logs may appear here. The app keeps this report in memory, hides the private view when the panel closes and excludes private fields from **Copy diagnostics**. Camera stats leaves the camera's preferences unchanged. It does not request Wi-Fi credentials, photos or the separate activity log.
+
+## Backup & Restore
+
+Open **Backup & Restore** in the window header to view saved backups at any time, including during an import. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.
+
+If backup stalls, open **Transfer diagnostics**. The F14E write acknowledgement confirms delivery of the request. Frameport waits for state 1 on 1143 before starting the transfer. It checks the link and subscription after ten seconds of silence and requests the state directly if the camera supports reading it. The setup reads camera status over Bluetooth without starting Wi-Fi.
+
+Transfer diagnostics shows block sizes, cumulative bytes, checksum status and the C922 file header summary. On X-E5 firmware 01.12, the camera reports the expanded size of the zlib settings. Frameport verifies the compressed stream, its Adler-32 checksum and the expanded byte count. It saves the original compressed bytes for restore. When you open Backup & Restore, Frameport rechecks unverified 0.23 copies locally using the saved header and the original SHA-256 digest. A matching copy shows **Verified from compressed backup**. This check leaves the file unchanged. If the checksum passes but file details remain uncertain, Frameport keeps an **Unverified** copy with the original header when available. Restore stays disabled for that copy. If this happens during a safety backup, Frameport stops before sending settings. Share only the diagnostics when reporting errors.
+
+Select **Restore** on a verified copy and choose **Prepare restore**. Frameport requires a matching camera firmware version, saves and checks a new safety backup, then asks before it sends the selected settings. Canceling leaves the safety backup on the Mac. Keep the camera charged and awake during transfer. Check the camera after a restore, especially if it disconnects. There is no automatic retry of a restore.
+
+**Show in Finder** opens `~/Library/Application Support/Frameport/Camera Backups`. Keep these files private. The local .fpbackup format wraps the unmodified settings data and metadata with a SHA-256 integrity check. It is not encrypted. Only restore your own trusted Frameport backups. The app does not import XApp archives.
+
+The implementation follows the Bluetooth file service in Android XApp 2.7.6(1), version code 65. Its 120-byte packets, final checksum and camera state notifications were studied from the supplied package. Automated tests exercise simulated responses. A physical X-E5 restore remains unverified. Keep an independent XApp backup before testing this feature.
+
+## History and verification
+
+[CHANGELOG.md](CHANGELOG.md) lists the release history. Commits for 0.1 through 0.18 represent saved or reconstructed source snapshots. Their Git timestamps reflect the import. The original development commits and intermediate edits were unavailable. Versions 0.15 and 0.16 were reconstructed using their saved UI files and adjacent source revisions. The early investigation notes describe the prototype and are historical.
+
+Automatic Wi-Fi retries were tested with simulated responses. An X-E5 user confirmed automatic connection works in 0.18. Keep personal diagnostics and captured network traffic out of the repository.
+
+Frameport is independent of Fujifilm. See [Notices.txt](Notices.txt) for third-party notices.

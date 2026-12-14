@@ -142,6 +142,7 @@ func afterAppInfo() {
 	if nativeSettings == nil {
 		if setupBLE.quickPhoto && readable(powerKey) && identified {
 			step = "wakeInitial"
+			wake.pending = true
 			wakeNote("Reading initial F90F after registration")
 			schedule("wakeInitial", 4)
 			msg(device, "readValueForCharacteristic:", found[powerKey])

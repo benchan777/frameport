@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var appVersion = "0.41.1"
+var appVersion = "0.41.2"
 var galleryWakeLog func() string
 var stopGalleryRadio func()
 
