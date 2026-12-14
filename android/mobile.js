@@ -42,6 +42,11 @@ function phoneBack(){
  return true
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ // Keep the document still even when a dialog is too short to scroll.
+ const syncScrollLock=()=>document.documentElement.classList.toggle('modal-open',!!document.querySelector('dialog[open]'))
+ const dialogObserver=new MutationObserver(syncScrollLock)
+ for(const dialog of document.querySelectorAll('dialog'))dialogObserver.observe(dialog,{attributes:true,attributeFilter:['open']})
+ syncScrollLock()
  for(const id of ['next','prev']){
   $(id).addEventListener('click',()=>$('gallery').scrollIntoView({block:'start'}))
  }

@@ -11,13 +11,15 @@ cd "$(dirname "$0")/.."
 export PATH="$ANDROID_BUILD_TOOLS:$PATH"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-out="${OUT:-$PWD/build}/Frameport-0.40.1-Android.apk"
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
+[[ -n "$version" ]]
+out="${OUT:-$PWD/build}/Frameport-${version}-Android.apk"
 mkdir -p "$(dirname "$out")" "$build/classes"
 for arch in arm64 amd64; do
     if [[ "$arch" = arm64 ]]; then abi=arm64-v8a; triple=aarch64; else abi=x86_64; triple=x86_64; fi
     mkdir -p "$build/lib/$abi"
     GOOS=android GOARCH="$arch" CGO_ENABLED=1 CC="$TOOL/bin/${triple}-linux-android29-clang" \
-        go build -buildvcs=false -mod=vendor -trimpath -ldflags='-s -w -extldflags=-Wl,-z,max-page-size=16384' \
+        go build -buildvcs=false -mod=vendor -trimpath -ldflags="-s -w -X main.appVersion=$version -extldflags=-Wl,-z,max-page-size=16384" \
         -buildmode=c-shared -o "$build/lib/$abi/libframeport.so" .
 done
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_BUILD_TOOLS/core-lambda-stubs.jar:$ANDROID_JAR" -d "$build/classes" android/src/*.java

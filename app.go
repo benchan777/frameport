@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.40.1"
+var appVersion = "0.40.1"
 
 // Shared monotonic baseline for all attempts in a connection session.
 var galleryScan atomic.Pointer[time.Time]

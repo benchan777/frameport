@@ -3,7 +3,8 @@ button,summary{touch-action:manipulation;min-height:42px}
 button{-webkit-user-select:none}
 summary{padding-top:9px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}
-dialog{max-height:90vh;overflow:auto}
+html.modal-open{overflow:hidden;overscroll-behavior:none}
+dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
 .tile{touch-action:pan-y;-webkit-user-select:none}
 .tile img{pointer-events:none}
 @media(max-width:730px){

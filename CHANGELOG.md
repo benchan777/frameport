@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.40.2 · Android
+
+- Keep the page behind Settings and other dialogs stationary during swipes. Closing the dialog restores normal scrolling.
+
 ## 0.40.1 · Mac and Android
 
 - Settings shows the current thumbnail cache size and updates after clearing.
