@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.29
+
+Retry an unavailable stats request once over the existing Bluetooth connection before reconnecting to the same X-E5. Show verified shutter counts while optional device details load. Diagnostics separate camera discovery, connection and each stats request.
+
 ## 0.28
 
 When the X-E5 reports that camera stats are unavailable, wait briefly for a ready indication and then reconnect once to the same camera if necessary. Keep both attempts together in diagnostics. Backup, restore and in-progress file transfers are never retried by this change.

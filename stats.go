@@ -31,11 +31,37 @@ func (j *settingsJob) matchCamera(id string) bool {
 }
 
 // XApp's XLogTransferState maps 0 to UnTransferable and 1 to Transferable.
-// A zero can arrive with the write acknowledgement. Allow a subsequent ready
-// indication on this link before falling back to the observed second connection.
-func (w *settingsWire) waitForVitalReady() error {
+// Frameport's recovery is restricted to a rejected type-2 request, before
+// opening any file. Reuse both subscriptions. On the last connection just
+// allow a late ready indication as in 0.28.
+func (w *settingsWire) retryVitalRequest() error {
 	w.trace("Stats unavailable · waiting briefly for a ready indication")
-	timer := time.NewTimer(1500 * time.Millisecond)
+	if w.reconnected {
+		return w.waitForVitalReady(1500 * time.Millisecond)
+	}
+	if err := w.waitForVitalReady(700 * time.Millisecond); err != errStatsNotReady {
+		return err
+	}
+	select {
+	case <-w.lost:
+		return errStatsNotReady
+	default:
+	}
+	// A silent retry must not consume the normal 22-second transfer timeout.
+	old := w.timeout
+	defer func() { w.timeout = old }()
+	w.timeout = min(old, time.Second)
+	w.trace("Request 2674 · retry on existing Bluetooth link")
+	if err := w.write(vitalRequest, shortValue(2)); err != nil {
+		w.trace("Stats retry was not acknowledged · " + err.Error())
+		return errStatsNotReady
+	}
+	w.trace("2674 retry acknowledged · waiting for 2F6C")
+	return w.waitForVitalReady(time.Second)
+}
+
+func (w *settingsWire) waitForVitalReady(grace time.Duration) error {
+	timer := time.NewTimer(grace)
 	defer timer.Stop()
 	for {
 		var e fileEvent
@@ -58,9 +84,10 @@ func (w *settingsWire) waitForVitalReady() error {
 		}
 		switch u16(e.data) {
 		case 0:
+			w.trace("2F6C · state 0 · still unavailable")
 			continue
 		case 1:
-			w.trace("2F6C · state 1 · ready on the original connection")
+			w.trace("2F6C · state 1 · ready without another connection")
 			return nil
 		default:
 			return fmt.Errorf("unexpected camera stats state %d", u16(e.data))
@@ -194,7 +221,14 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 	}
 	report.ReadAt = time.Now()
 	w.trace(fmt.Sprintf("Report verified · %d counters", len(report.Counters)))
-	// Publish the immutable snapshot even if the final acknowledgement fails.
+	// Counters are now immutable. Publish just these while acknowledgements
+	// and optional reads are pending. Device and private maps still change.
+	config.Lock()
+	if config.job == j {
+		config.status.Report = &cameraReport{Firmware: fw, ReadAt: report.ReadAt, Counters: report.Counters}
+	}
+	config.Unlock()
+	// Publish the full snapshot even if the final acknowledgement fails.
 	defer func() {
 		config.Lock()
 		if config.job == j {

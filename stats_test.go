@@ -197,16 +197,18 @@ func TestOptionalFailures(t *testing.T) {
 	}
 }
 
-// Replay the two outcomes observed on firmware 01.12. A declined request
-// never starts a file. A retry must have fresh queues and the same peer.
+// Replay the responses seen on firmware 01.12 and model same-link recovery.
+// A declined request never starts a file. Reconnection must use fresh queues.
 func TestStatsReadiness(t *testing.T) {
 	for _, tc := range []struct {
-		mode        string
-		connections int
-		success     bool
+		mode                  string
+		connections, requests int
+		success               bool
 	}{
-		{"ready", 1, true}, {"lateReady", 1, true}, {"reconnect", 2, true},
-		{"stillUnavailable", 2, false}, {"unknown", 1, false}, {"checksum", 1, false},
+		{"ready", 1, 1, true}, {"lateReady", 1, 1, true}, {"sameLink", 1, 2, true},
+		{"reconnect", 2, 3, true}, {"silent", 2, 3, true}, {"noAck", 2, 3, true},
+		{"lost", 2, 2, true}, {"stillUnavailable", 2, 3, false},
+		{"unknown", 1, 1, false}, {"badRetry", 1, 2, false}, {"checksum", 1, 1, false},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			old := bluetooth
@@ -224,7 +226,7 @@ func TestStatsReadiness(t *testing.T) {
 			config.job = first
 			config.status = settingsStatus{Stats: true, Busy: true}
 			config.Unlock()
-			connects, ends, files := 0, 0, 0
+			connects, ends, files, requests, subscriptions := 0, 0, 0, 0, 0
 			bluetooth = func(op string) {
 				if op == "settingsEnd" {
 					ends++
@@ -262,12 +264,43 @@ func TestStatsReadiness(t *testing.T) {
 				})
 				send := j.wire.send
 				j.wire.send = func(e fileEvent) {
-					if e.key == vitalRequest && (tc.mode == "lateReady" || tc.mode == "stillUnavailable" || tc.mode == "unknown" || tc.mode == "reconnect" && connects == 1) {
+					if e.kind == "subscribe" && (e.key == fileState || e.key == vitalState) {
+						subscriptions++
+					}
+					if e.key == fileResult && u16(e.data) == 1 {
+						preview := configStatus().Report
+						if preview == nil || preview.Counters["total_shot_count"] != 523 || preview.Device != nil || preview.private.Vital != "" {
+							t.Fatal("missing or unsafe early counters")
+						}
+					}
+					if e.key == vitalRequest {
+						requests++
+						if e.kind != "write" || !bytes.Equal(e.data, shortValue(2)) || files != 0 || subscriptions != 2*connects {
+							t.Fatal("unexpected stats repeat or subscriptions")
+						}
+					}
+					if e.key == vitalRequest && (tc.mode == "stillUnavailable" || connects == 1 && tc.mode != "ready" && tc.mode != "checksum" && !(tc.mode == "sameLink" && requests == 2)) {
+						if requests == 2 {
+							switch tc.mode {
+							case "noAck":
+								return
+							case "silent":
+								j.wire.events <- e
+								return
+							case "badRetry":
+								j.wire.events <- e
+								j.wire.events <- fileEvent{kind: "state", key: vitalState, data: []byte{1}}
+								return
+							}
+						}
 						state := uint16(0)
 						if tc.mode == "unknown" {
 							state = 8
 						}
 						j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(state)}
+						if tc.mode == "lost" {
+							time.AfterFunc(10*time.Millisecond, func() { close(j.wire.lost) })
+						}
 						if tc.mode == "lateReady" {
 							j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(1)}
 						}
@@ -286,10 +319,10 @@ func TestStatsReadiness(t *testing.T) {
 			if tc.success && s.Report.Counters["total_shot_count"] != 523 {
 				t.Fatal("report lost")
 			}
-			if tc.connections == 2 && (!strings.Contains(s.Log, "2F6C · state 0") || strings.Count(s.Log, "Request 2674") != 2) {
-				t.Fatal("incomplete history")
+			if requests != tc.requests || strings.Count(s.Log, "Request 2674") != tc.requests || (requests > 1 && !strings.Contains(s.Log, "2F6C · state 0")) {
+				t.Fatalf("expected %d requests, got %d, log %s", tc.requests, requests, s.Log)
 			}
-			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "both attempts") {
+			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "both connections") {
 				t.Fatal(s.Message)
 			}
 			wantFiles := 0

@@ -40,6 +40,7 @@ type settingsWire struct {
 	trace       func(string)
 	timeout     time.Duration
 	active      bool
+	reconnected bool // Final stats connection, no further requests on rejection.
 	setup       []fileEvent
 	setupValues map[string][]byte
 	probeAfter  time.Duration
@@ -191,7 +192,7 @@ func (w *settingsWire) beginRequest(state, req string, kind uint16) error {
 	if state == vitalState && req == vitalRequest && kind == 2 {
 		switch u16(b) {
 		case 0:
-			if err := w.waitForVitalReady(); err != nil {
+			if err := w.retryVitalRequest(); err != nil {
 				return err
 			}
 		case 1:

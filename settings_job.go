@@ -172,6 +172,7 @@ func (j *settingsJob) run(name string, target savedSettings) {
 		// New channels isolate delayed CoreBluetooth callbacks from the old link.
 		next := newJob()
 		next.stats, next.cameraID, next.started = true, j.cameraID, j.started
+		next.wire.reconnected = true
 		config.Lock()
 		config.job = next
 		config.Unlock()
@@ -188,7 +189,7 @@ func (j *settingsJob) run(name string, target savedSettings) {
 			bluetooth("settingsConnect")
 			msg, err = j.transfer(name, target)
 			if errors.Is(err, errStatsNotReady) {
-				err = errors.New("The X-E5 reported that stats were unavailable on both attempts. Keep the camera awake, close XApp and try again.")
+				err = errors.New("The X-E5 reported that stats were unavailable on both connections. Keep the camera awake, close XApp and try again.")
 			}
 		}
 	}

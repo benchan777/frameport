@@ -157,6 +157,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #stats .statHead small{display:block;margin-top:3px}
 #stats #statsMessage[data-error=true]{color:var(--alert)}
 #statsMessage:empty{display:none}
+#statsResult[data-preview=true] > :is(#statsSections,#statRows,.reportBox){display:none}
 #statMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 #statMain div{padding:12px;background:var(--soft);border-radius:10px}
 #statMain b{display:block;color:var(--green);font-size:22px;letter-spacing:-.6px}
@@ -182,7 +183,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.28</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.29</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
  <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
  <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
@@ -514,9 +515,12 @@ function updateStatsView(){
   for(const g of groups)g.open=open
   groupToggle()
  }
- function renderReport(r){
-  if(reportID===r.ReadAt)return
-  hidePrivate();reportID=r.ReadAt
+ function renderReport(r,preview=false){
+  const id=preview?'preview-'+r.ReadAt:r.ReadAt
+  if(reportID===id)return
+  hidePrivate();reportID=id
+  $('statsResult').dataset.preview=String(preview)
+  $('revealReport').disabled=preview
   $('statsResult').hidden=false
   $('statsDate').textContent='FW '+r.Firmware+' · '+new Date(r.ReadAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
   $('statMain').replaceChildren();$('statRows').replaceChildren()
@@ -544,6 +548,7 @@ function updateStatsView(){
   const counters=labels=>Object.entries(labels).map(([k,label])=>[label,counter(k)])
   const device=(...keys)=>keys.map(k=>[k,r.Device?.[k]])
   for(const [k,v] of counters({total_shot_count:'Total shots',rear_curtain_shutter_count:'Mechanical shutter',electronic_shutter_count:'Electronic shutter'}))if(v!=null)row($('statMain'),k,v,true)
+  if(preview){modal.scrollTop=0;return}
   group('Camera & lens',[
    ...device('Manufacturer','Model','Hardware revision','Software revision'),['Camera firmware',r.Firmware],
    ['Mounted lens',r.Lens],...device('Lens firmware'),['Lens attachments',counter('lens_attachment_count')],...device('Battery charge')
@@ -578,6 +583,7 @@ function updateStatsView(){
    if(!s.Stats)throw Error('Camera stats session ended.')
    $('statsDetails').hidden=!s.Log;$('statsLog').textContent=s.Log
    if(s.Busy){
+    if(s.Report)renderReport(s.Report,true)
     $('statsStop').hidden=s.Stage!=='Connecting'
     notice(s.Message+(s.Bytes?' · '+s.Bytes.toLocaleString()+' B':''))
     setTimeout(watch,300);return

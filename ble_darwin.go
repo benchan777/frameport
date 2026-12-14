@@ -281,6 +281,7 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if nativeSettings != nil {
 		step = "connect"
 		begin("Connecting to X-E5")
+		nativeSettings.log("X-E5 discovered · opening Bluetooth link")
 		nativeSettings.stage("Connecting", "X-E5 found. Confirm only matching pairing codes.")
 		msg(manager, "connectPeripheral:options:", device, ID(0))
 		return
