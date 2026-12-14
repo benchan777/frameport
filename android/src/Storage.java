@@ -57,7 +57,7 @@ final class Storage {
                         pick(q,new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(ACCESS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION));
                     }).setOnCancelListener(dialog->reply(q,"Text",label())).show();
                 break;
-            case "compare":case "openBackup":
+            case "openBackup":
                 pick(q,new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"));break;
             case "export":
                 pick(q,new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -97,11 +97,9 @@ final class Storage {
                     write(new File(q.optString("Key")),uri);
                     reply(q,"Text","Backup exported.");return;
                 }
-                boolean backup=op.equals("openBackup");
-                String file=backup?"incoming":name(uri,"").toLowerCase(Locale.ROOT).endsWith(".txt")?"sample.txt":"sample.pcap";
-                copy=new File(app.getFilesDir(),file);
+                copy=new File(app.getFilesDir(),"incoming");
                 try(InputStream in=resolver.openInputStream(uri);OutputStream out=new FileOutputStream(copy)){
-                    transfer(in,out,(backup?6:64)*1024L*1024);
+                    transfer(in,out,6*1024L*1024);
                 }
                 reply(q,"Text",copy.getAbsolutePath());
             }catch(Exception e){

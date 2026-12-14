@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39 · Mac and Android
+
+- **Stop now** is the only stop control for both single-photo and batch imports. It discards the unfinished download and skips the remaining queue. Completed photos stay saved. A photo already being written to its destination finishes saving.
+- Remove XApp diagnostics, including the text log and PCAP readers. Frameport’s own diagnostics remain available.
+
 ## 0.38 · Android
 
 - Check for a camera network that connected during Bluetooth setup or stayed connected across an app restart. Reuse a recent Android network handle only after the gallery has identified an X-E5.

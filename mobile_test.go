@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{"0.38</small>", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{appVersion + "</small>", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -247,5 +247,22 @@ func TestMobileSavedJoin(t *testing.T) {
 		if len(outbox) != 0 {
 			t.Fatal("unexpected retry or release")
 		}
+	}
+}
+
+func TestImportAndDiagnosticControls(t *testing.T) {
+	for name, body := range map[string]string{"Mac": settingsHTML(page), "Android": mobileHTML()} {
+		t.Run(name, func(t *testing.T) {
+			for _, control := range []string{`id="stopNow"`, `id="copyTransfer"`, `id="diag"`, `id="joinDebug"`, `id="backupDebug"`, `id="statsDetails"`, "api('stopImport'"} {
+				if strings.Count(body, control) != 1 {
+					t.Errorf("expected one %s", control)
+				}
+			}
+			for _, removed := range []string{`id="cancel"`, "$('cancel')", "Stop after photo", "compareDiag", "copyComparison", "XApp diagnostics", "'compare'"} {
+				if strings.Contains(body, removed) {
+					t.Errorf("unexpected %s", removed)
+				}
+			}
+		})
 	}
 }

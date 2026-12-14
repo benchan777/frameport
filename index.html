@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en" data-theme="light"><meta charset="utf-8"><title>Frameport</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f6f7;color:#222225;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between;padding:17px 4%;border-bottom:1px solid #dcdcdf}header strong{font-size:21px;letter-spacing:-.8px}header i{display:inline-block;width:21px;height:21px;border:5px solid #303034;vertical-align:-3px;margin-right:9px;border-radius:7px;transform:rotate(-12deg)}button,input{font:inherit;color:inherit;padding:9px 15px;border:1px solid #cfcfd3;border-radius:9px;background:#fff}button{cursor:pointer;font-weight:550}button:hover{background:#e8e8eb}button:disabled{opacity:.45;cursor:default}button.primary{color:white;background:#303034;border-color:#303034}button.primary:hover{background:#111114}button.link{background:none;border:none;color:#303034;padding:6px}main{margin:30px auto;max-width:1120px;width:92%}#intro{display:grid;grid-template-columns:37% 1fr;background:white;border:1px solid #dbdbde;border-radius:19px;overflow:hidden}.art{background:linear-gradient(140deg,#424247,#1b1b1e);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between}.art svg{width:100%;margin:25px auto}.small{font:600 11px ui-monospace,monospace;letter-spacing:1.6px;color:#d8d8dc}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:15px 0}h2{font-size:18px;letter-spacing:-.4px;margin:0}p{margin:7px 0 16px;color:#5c5c61}.art p{color:#d0d0d5;margin:0}.steps{padding:32px 36px}.num{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#eaeaec;color:#303034;font-size:14px;margin-right:8px}hr{border:0;border-top:1px solid #e1e1e4;margin:22px 0}input{width:145px}#note,#wifi{font-size:13px;margin-top:10px;overflow-wrap:anywhere}#wifi{background:#f1f1f3;padding:12px;border-radius:9px}#wifi input{width:100%;margin-top:4px}#usbrow{margin:17px 0;justify-content:space-between}#usbrow p{margin:0;font-size:13px}#msg{color:#934124;white-space:pre-wrap}footer{border:0;border-top:1px solid #dcdcdf;color:#57575d;font-size:13px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;margin:20px 0}.tile{padding:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:12px ui-monospace,monospace}.tile img,.tile span{display:block;width:100%;height:126px;line-height:126px;object-fit:contain;background:#e9e9ec;margin-bottom:7px;border-radius:5px}.tile[aria-pressed=true]{background:#e2e2e6;box-shadow:0 0 0 2px #303034}.spread{justify-content:space-between}#progress{font-size:13px;color:#37373b}[hidden]{display:none!important}@media(max-width:730px){#intro{grid-template-columns:1fr}.art svg,.art p{display:none}.art,.steps{padding:20px}}
-#scanbar{padding:12px 0;color:#59595f}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#5a5a60;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#ececef;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #cfcfd5;border-top-color:#303034;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(min-width:800px) and (max-height:810px){main{margin:20px auto}header,footer{padding:13px 4%}.art{padding:28px 32px}.art svg{margin:10px auto}.steps{padding:28px 34px}}#progress:empty,#msg:empty{display:none}#compareDiag[open]{padding-bottom:5px}.raw{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin:10px 0 3px;color:#845215}.raw:before{display:inline-block;content:"";background:currentColor;width:7px;height:7px;border-radius:100%;flex:none}.raw[data-ok=true]{color:#303034}.raw[hidden]{display:none}#rawGallery{margin:0}.tile img{background:#eaeaed}.tile span{line-height:1.5;display:grid;place-items:center;white-space:normal;padding:8px}.tile:focus-visible{outline:3px solid #303034;outline-offset:3px}
+#scanbar{padding:12px 0;color:#59595f}#scanning{flex:1;min-width:180px}#scanbar button{padding:6px 10px}details{font-size:13px;color:#5a5a60;margin-top:20px}summary{cursor:pointer}pre{font-size:12px;line-height:1.55;user-select:text}#empty{padding:40px 18px;border-radius:14px;background:#ececef;text-align:center}#empty p{margin-bottom:4px}.spinner{display:inline-block;height:13px;width:13px;margin-right:9px;vertical-align:-2px;border:2px solid #cfcfd5;border-top-color:#303034;border-radius:50%;animation:rotate 1s linear infinite}@keyframes rotate{to{transform:rotate(360deg)}}@media(min-width:800px) and (max-height:810px){main{margin:20px auto}header,footer{padding:13px 4%}.art{padding:28px 32px}.art svg{margin:10px auto}.steps{padding:28px 34px}}#progress:empty,#msg:empty{display:none}.raw{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin:10px 0 3px;color:#845215}.raw:before{display:inline-block;content:"";background:currentColor;width:7px;height:7px;border-radius:100%;flex:none}.raw[data-ok=true]{color:#303034}.raw[hidden]{display:none}#rawGallery{margin:0}.tile img{background:#eaeaed}.tile span{line-height:1.5;display:grid;place-items:center;white-space:normal;padding:8px}.tile:focus-visible{outline:3px solid #303034;outline-offset:3px}
 .tile[data-pending]{min-height:163px;background:#f0f0f2;border-color:#e6e6e9;color:#59595f;opacity:1}.tile[data-pending]::before{display:block;content:"";background:#e7e7ea;border-radius:5px;height:126px;margin-bottom:7px}
 :root{color-scheme:light;accent-color:#333337;--panel:#fff;--soft:#eeeeef;--line:#dadade;--muted:#5c5c62;--ink:#2c2c30;--accent:#404045;--track:#e4e4e7;--alert:#9b4029;--shadow:#1111130d}
 :root[data-theme=dark]{color-scheme:dark;accent-color:#ececef;--panel:#262628;--soft:#353538;--line:#47474b;--muted:#bdbdc4;--ink:#ececef;--accent:#d7d7db;--track:#424245;--alert:#ffa88c;--shadow:#0003}
@@ -188,7 +188,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.37</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.39</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
  <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
  <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
@@ -290,7 +290,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
 <section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
 <section hidden id="importPanel" aria-label="Import progress">
-<div class="row spread"><span id="importTitle" role="status"></span><div class="row"><button id="cancel">Stop after photo</button><button id="stopNow">Stop now</button></div><button hidden id="dismissImport">Dismiss</button></div>
+<div class="row spread"><span id="importTitle" role="status"></span><button id="stopNow" type="button">Stop now</button><button hidden id="dismissImport">Dismiss</button></div>
 <div id="stopHint" class="muted" role="status"></div>
 <div id="meters">
 <div class="meter"><div class="meterLine"><label for="batchBar">Overall</label><span id="batchCount"></span><b id="batchPct"></b></div>
@@ -305,9 +305,6 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><span id="rangeHint" role="status" hidden></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
 <div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
 <div id="grid" role="group" aria-label="Photos" aria-describedby="rangeHint"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
-<details id="compareDiag" style="margin-top:14px;font-size:13px"><summary style="cursor:pointer">XApp diagnostics</summary>
-<p>Optional · Open an existing XApp log or classic .pcap file to summarize requests locally. For this connection, use Gallery diagnostics.</p>
-<button id="compare">Open XApp log…</button> <button id="copyCompare" hidden>Copy summary</button> <span role="status" id="checkCompare"></span><pre style="max-height:240px;overflow:auto" id="comparison"></pre></details>
 <p role="status" id="progress"></p><p role="alert" id="msg"></p></main>
 <footer><span>Save to &nbsp; <b id="dest" style="overflow-wrap:anywhere"></b></span><button id="choose">Choose folder…</button><button class="link" id="show">Show in Finder</button></footer>
 <script>
@@ -625,21 +622,6 @@ function updateStatsView(){
 }
 function fail(e){$('msg').textContent=e.message}
 function on(id,fn){$(id).onclick=async()=>{$('msg').textContent='';try{await fn()}catch(e){fail(e)}}}
-on('compare',async()=>{
- $('compare').disabled=true;$('checkCompare').textContent='';$('comparison').textContent='';$('copyCompare').hidden=true
- try{const report=await api('compare');$('comparison').textContent=report;$('copyCompare').hidden=!report;if(report)$('checkCompare').textContent='Summary ready'}
- finally{$('compare').disabled=false}
-})
-on('copyCompare',async()=>{
- let ok=await api('copyComparison')
- if(!ok){
- const box=document.createElement('textarea');box.value=$('comparison').textContent
- box.style.position='fixed';box.style.opacity=0;document.body.append(box);box.select()
- try{ok=document.execCommand('copy')}catch{}box.remove()
- if(!ok){getSelection().selectAllChildren($('comparison'))}
- }
- $('checkCompare').textContent=ok?'Copied':'Press ⌘C to copy the selected summary'
-})
 let readyEpoch=-1, radioSequence=0, openingGallery=false
 function hideKey(){
  readyEpoch=-1
@@ -865,7 +847,7 @@ function refresh(){
  $('rangeHint').hidden=!total||!!gallery?.offline
  $('rangeHint').textContent=pending?'Checking '+pending+' more '+(pending===1?'item':'items')+'…':'Shift-click to select a range'
  $('save').textContent='Import '+(selected.size-pending);$('save').disabled=busy||gallery?.offline||!selected.size||pending>0
- for(const id of ['leave','select','clear','choose','compare'])$(id).disabled=busy
+ for(const id of ['leave','select','clear','choose'])$(id).disabled=busy
  $('prev').disabled=busy||page===0;$('next').disabled=busy||(page+1)*size>=total
  for(const tile of $('grid').children){tile.disabled=busy||tile.dataset.ok!=='yes';tile.setAttribute('aria-pressed',selected.has(+tile.dataset.i))}
 }
@@ -1218,7 +1200,7 @@ function showEstimates(p,received){
  }
  const left=p.estimate.update(now,received,p.size,p.count-p.slot-1)
  $('fileEta').textContent=left.file
- $('batchEta').textContent=cancel?left.file:left.batch
+ $('batchEta').textContent=cancel?'':left.batch
 }
 
 let serial=0
@@ -1249,7 +1231,7 @@ $('stopNow').onclick=async()=>{
  if(!busy||!task||task.stopping)return
  task.stopping=true
  cancel=true
- $('stopNow').disabled=$('cancel').disabled=true
+ $('stopNow').disabled=true
  $('importTitle').textContent='Stopping import…'
  $('batchEta').textContent=$('fileEta').textContent=''
  try{
@@ -1268,7 +1250,7 @@ $('stopNow').onclick=async()=>{
   if(currentTask!==task)return
   task.stopping=false
   $('stopNow').disabled=false
-  $('importTitle').textContent='Stopping after this photo…'
+  $('importTitle').textContent='Stop request unconfirmed'
   $('stopHint').textContent='Couldn’t confirm the stop request. Try Stop now again.'
  }
 }
@@ -1322,11 +1304,6 @@ $('copyTransfer').onclick=async()=>{
   if(run===serial)b.textContent='Try copying again'
  }finally{b.disabled=false}
 }
-$('cancel').onclick=()=>{
- cancel=true;$('cancel').disabled=true
- $('batchEta').textContent=$('fileEta').textContent
- $('importTitle').textContent='Stopping after this photo…'
-}
 on('save',async()=>{
  if(busy||!selected.size||!gallery||gallery.offline||gallery.checking.size)return
  gallery.base=null;gallery.anchor=null
@@ -1340,13 +1317,12 @@ on('save',async()=>{
  $('importPanel').dataset.result='running'
  $('importPanel').hidden=false
  $('dismissImport').hidden=true
- $('stopNow').hidden=$('stopNow').disabled=$('cancel').disabled=false
+ $('stopNow').hidden=$('stopNow').disabled=false
  $('stopHint').textContent='Stop now discards the unfinished photo and may require reconnecting.'
  try{
   for(const i of ids){
    if(cancel)break
    $('importTitle').textContent='Importing photo '+(done+1)+' of '+count
-   $('cancel').hidden=done+1===count
    estimate.begin(performance.now())
    const p={estimate,count,slot:done,name:gallery.cache.get(i)?.x.name||'',size:0,received:0,saved:false}
    drawImport(p)
@@ -1366,7 +1342,7 @@ on('save',async()=>{
   const complete=done===count
   $('importPanel').dataset.result=complete?'done':'stopped'
   $('importTitle').textContent=(complete?'':failed?'Import failed · ':'Stopped · ')+'Saved '+done+' of '+count
-  $('stopNow').hidden=$('cancel').hidden=true;$('dismissImport').hidden=false
+  $('stopNow').hidden=true;$('dismissImport').hidden=false
   if(complete||failed||$('fileBytes').textContent!=='Not saved')$('stopHint').textContent=''
   if($('diag').open)logs().catch(fail)
   busy=false;pageInfo();paint()

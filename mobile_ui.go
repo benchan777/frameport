@@ -35,7 +35,6 @@ func mobileHTML() string {
 <label id="originalWifiRow" hidden><span><b>Use original automatic connection</b><small>Off uses Android Save. Turn on to request a separate camera connection. Keeping home Wi-Fi active can slow transfers.</small></span><input type="checkbox" role="switch" class="toggle" id="originalWifi"></label>`,
 		`<div id="quickWarning"`, `<div id="speedChoice" class="singleSteps" hidden><span id="speedHint"></span><button id="fastConnect">Fast connect</button></div>
 <div id="quickWarning"`,
-		`0.37</small>`, appVersion+`</small>`,
 		`<div id="manualJoin" hidden>`, `<div id="manualJoin" hidden>
 <button id="chooseWifi" class="primary">Open Wi-Fi settings</button>`,
 		"Choose this network in the Mac Wi-Fi menu, then open the gallery. Stay connected if macOS reports no internet.", "Stay connected if Android reports no internet. If the gallery doesn’t open when you return, tap Open gallery.",

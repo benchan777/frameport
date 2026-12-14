@@ -19,6 +19,8 @@ import (
 	"time"
 )
 
+const appVersion = "0.39"
+
 //go:embed index.html
 var page string
 var folder string
@@ -26,7 +28,6 @@ var cam *camera
 var launchMode atomic.Uint32
 var lock sync.Mutex
 var version int
-var comparison string
 
 type scanningConn struct {
 	link       net.Conn
@@ -229,19 +230,6 @@ func action(q request) (any, error) {
 	lock.Lock()
 	defer lock.Unlock()
 	switch q.Action {
-	case "compare":
-		bluetooth("compare")
-		var err error
-		comparison, err = openComparison(<-picked)
-		return comparison, err
-	case "copyComparison":
-		if comparison == "" {
-			return false, nil
-		}
-		cmd := exec.Command("/usr/bin/pbcopy")
-		cmd.Stdin = strings.NewReader(comparison)
-		cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
-		return cmd.Run() == nil, nil
 	case "destination":
 		return folder, nil
 	case "choose":

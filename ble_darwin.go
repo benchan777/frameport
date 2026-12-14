@@ -213,18 +213,13 @@ func command(self ID, _ SEL, arg ID) {
 		checkLocation(self, action == "wifiPermission")
 	case "appearance":
 		applyAppAppearance()
-	case "choose", "compare":
+	case "choose":
 		panel := msg(cls("NSOpenPanel"), "openPanel")
-		msg(panel, "setCanChooseDirectories:", action == "choose")
-		msg(panel, "setCanChooseFiles:", action == "compare")
-		msg(panel, "setCanCreateDirectories:", action == "choose")
+		msg(panel, "setCanChooseDirectories:", true)
+		msg(panel, "setCanChooseFiles:", false)
+		msg(panel, "setCanCreateDirectories:", true)
 		msg(panel, "setAllowsMultipleSelection:", false)
-		if action == "choose" {
-			msg(panel, "setPrompt:", str("Choose destination"))
-		} else {
-			msg(panel, "setPrompt:", str("Read XApp requests"))
-			msg(panel, "setMessage:", str("Choose FTLPTPIPLog.txt, an XApp text log, or a classic .pcap file. Only a limited command or event summary is shown."))
-		}
+		msg(panel, "setPrompt:", str("Choose destination"))
 		path := ""
 		if msg(panel, "runModal") == 1 {
 			path = text(msg(msg(panel, "URL"), "path"))

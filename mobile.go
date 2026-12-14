@@ -33,8 +33,6 @@ type deviceReply struct {
 	Props            map[string]uint
 }
 
-func init() { appVersion = "0.38" }
-
 var mobileNetwork atomic.Int64
 var sequence atomic.Int64
 var outbox = make(chan deviceCall, 64)
@@ -42,7 +40,6 @@ var replies sync.Map
 var bootOnce sync.Once
 var mobileFiles sync.Mutex
 var mobileHome string
-var compareLock sync.Mutex
 
 func dispatch(ctx context.Context, timeout time.Duration, c deviceCall) (deviceReply, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -148,24 +145,6 @@ func phoneAction(q request) (any, error) {
 		defer func() { outbox <- deviceCall{Op: "wifiPerformance"} }()
 	case "choose", "destination", "show":
 		return phone(q.Action, "", "")
-	case "compare":
-		compareLock.Lock()
-		defer compareLock.Unlock()
-		path, e := phone("compare", "", "")
-		if e != nil || path == "" {
-			return "", e
-		}
-		if path != filepath.Join(mobileHome, "sample.txt") && path != filepath.Join(mobileHome, "sample.pcap") {
-			return nil, errors.New("invalid recording path")
-		}
-		defer os.Remove(path)
-		comparison, e = openComparison(path)
-		return comparison, e
-	case "copyComparison":
-		compareLock.Lock()
-		defer compareLock.Unlock()
-		_, e := phone("copy", "", comparison)
-		return e == nil, e
 	case "copyDiagnostics", "copyTransfer":
 		if q.Action == "copyTransfer" {
 			q.Action = "transferLog"

@@ -94,8 +94,6 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 	c.note(k, fmt.Sprintf("%d B", len(b)))
 }
 
-var appVersion = "0.37"
-
 func (c *camera) summary() map[string]any {
 	lines := []string{fmt.Sprintf("Frameport "+appVersion+" · %s · check %d", c.name, c.checks), fmt.Sprintf("Wi-Fi launch %d · %d gallery items", c.launch, len(c.ids))}
 	if c.savedCount+c.failedCount > 0 {
