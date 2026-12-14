@@ -149,6 +149,7 @@ type request struct {
 }
 
 func disconnect() {
+	activeSignal.Store(nil)
 	if cam != nil {
 		cam.call(0x1003, nil)
 		cam.Close()
@@ -157,6 +158,9 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
+	if q.Action == "wifiSignal" && sampleSignal != nil {
+		return currentSignal(q.Version), nil
+	}
 	if q.Action == "stopImport" {
 		return stopPhoto(q), nil
 	}
@@ -307,6 +311,11 @@ func action(q request) (any, error) {
 		}
 		cam = c
 		version++
+		if sampleSignal != nil && c.xe5() {
+			if addr, ok := conn.LocalAddr().(*net.TCPAddr); ok && addr.IP.To4() != nil {
+				activeSignal.Store(&signalTarget{version: version, local: addr.IP, ssid: snap.Network})
+			}
+		}
 		return c.summary(), nil
 	case "batchEnd":
 		if cam != nil && version == q.Version && q.Done >= 0 && q.Done <= q.Count {

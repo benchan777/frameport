@@ -121,7 +121,7 @@ func startCameraWiFi(request byte) {
 	setupBLE.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
 	write(launch, []byte{request, 0})
 	if startup.automatic && setupBLE.quickPhoto && startup.attempt == 1 {
-		setupBLE.note(fmt.Sprintf("Discovery after %s · first retry after %s if still off", discoveryDelay, firstRetryDelay))
+		setupBLE.note(fmt.Sprintf("Discovery on starting or %s into a retry · first retry after %s if still off", discoveryDelay, firstRetryDelay))
 	}
 }
 func waitingForWiFi() {
@@ -143,7 +143,7 @@ func pollCameraWiFi(action string) {
 	setupBLE.note(fmt.Sprintf("Wi-Fi #%d poll %d · status %04X valid %t", startup.attempt, startup.ticks, wifi.state, wifi.valid))
 	now := time.Now()
 	if setupBLE.quickPhoto && startup.startDiscovery(now, wifi) {
-		setupBLE.note(fmt.Sprintf("%s · %s after first request", beginDiscovery(network), preciseMS(now.Sub(startup.first))))
+		setupBLE.note(fmt.Sprintf("%s · %s after request #%d", beginDiscovery(network), preciseMS(now.Sub(startup.last)), startup.attempt))
 	}
 	if startup.retryAt(now, wifi) {
 		startup.recordAt(time.Now(), wifi)

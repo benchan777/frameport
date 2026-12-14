@@ -52,8 +52,13 @@ func TestDiscoveryHandoff(t *testing.T) {
 
 func TestMacPage(t *testing.T) {
 	html := settingsHTML(page)
-	if !strings.Contains(html, "0.39.9</small>") || !strings.Contains(html, "Gallery diagnostics") {
+	if !strings.Contains(html, "0.39.10</small>") || !strings.Contains(html, "Gallery diagnostics") {
 		t.Fatal("wrong page")
+	}
+	for _, needle := range []string{`id="wifiMeter"`, "startMeter(gallery)", "gallery.offline=true;stopMeter()", "gallery=null;stopMeter()", "api('wifiSignal')"} {
+		if !strings.Contains(html, needle) {
+			t.Fatal("missing signal meter hook", needle)
+		}
 	}
 	if dst := os.Getenv("MAC_TEST_HTML"); dst != "" {
 		if err := os.WriteFile(dst, []byte(html), 0600); err != nil {

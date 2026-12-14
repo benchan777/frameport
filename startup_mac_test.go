@@ -12,15 +12,14 @@ func TestMacDelayedStartup(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	off := wifiState{0x8000, true}
 	ready := wifiState{0x8001, true}
-	// Two observed runs reported ready 14.00 s and 13.81 s after
-	// request one. Replay the timing without injecting another launch.
-	for _, delay := range []time.Duration{5 * time.Second, 13813 * time.Millisecond, 14001 * time.Millisecond} {
+	// A warm reconnect was ready 6.097 seconds after launch.
+	for _, delay := range []time.Duration{5 * time.Second, 6097 * time.Millisecond, 7999 * time.Millisecond} {
 		s := macStartup{wifiStartup: wifiStartup{automatic: true}}
 		s.sentAt(t0)
 		for tick := 1; time.Duration(tick)*time.Second < delay; tick++ {
 			s.ticks = tick
 			now := t0.Add(time.Duration(tick) * time.Second)
-			if s.startDiscovery(now, off) != (tick == 8) || s.retryAt(now, off) {
+			if s.startDiscovery(now, off) || s.retryAt(now, off) {
 				t.Fatalf("unexpected discovery or retry at %d", tick)
 			}
 		}
@@ -40,12 +39,12 @@ func TestMacStartupFallback(t *testing.T) {
 	for _, automatic := range []bool{false, true} {
 		s := macStartup{wifiStartup: wifiStartup{automatic: automatic}}
 		now := start
-		for attempt, limit := range []int{16, 8, 12, 25} {
+		for attempt, limit := range []int{8, 8, 12, 25} {
 			s.sentAt(now)
 			for tick := 1; tick <= limit; tick++ {
 				s.ticks = tick
 				now = now.Add(time.Second)
-				if s.startDiscovery(now, off) != (automatic && attempt == 0 && tick == 8) {
+				if s.startDiscovery(now, off) != (automatic && attempt == 1 && tick == 5) {
 					t.Fatal("duplicate or missed discovery")
 				}
 				if s.retryAt(now, off) != (automatic && attempt < 3 && tick == limit) {

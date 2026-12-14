@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.10 · Mac Wi-Fi recovery and live signal (prerelease)
+
+- Retry the first Bluetooth hotspot request after eight seconds if Wi-Fi still reports off. Begin discovery when startup is reported or five seconds into a retry. A ready camera can join immediately.
+- Check the scan cache, try a broadcast scan for visible networks, then fall back to a directed scan. Require the exact secured camera network before joining.
+- Retry a transient join failure once after one second within the existing 65-second setup window. Keep previous attempts, scan methods, timings and errors in diagnostics through manual retries.
+- Show live Wi-Fi bars and dBm below the gallery status when available. Hover for channel and noise details. Sample the Mac interface every two seconds without scanning or sending camera commands.
+- Android stays on 0.39.
+
 ## 0.39.9 · Mac Wi-Fi startup timing (prerelease)
 
 - Remove the saved-network command when joining the X-E5. Disconnect can still restore the previous Wi-Fi network.

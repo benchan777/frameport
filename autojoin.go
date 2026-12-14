@@ -17,6 +17,7 @@ type joinState struct {
 	Stage, Message string
 	Busy           bool
 	Log            string
+	retryable      bool
 }
 type joinProgress func(string, string)
 type joinTarget struct{ ssid, key, host string }
@@ -75,7 +76,9 @@ func startJoin(q request) (any, error) {
 		return status.Join, nil
 	}
 	if !nativeJoin.TryLock() {
+		previous := status.Join.Log
 		status.Join = manual("macOS is still finishing the previous Wi-Fi request. Try again shortly.")
+		status.Join.Log = previous + "\nWi-Fi auto-join deferred · native request still active"
 		return status.Join, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
@@ -93,13 +96,23 @@ func startJoin(q request) (any, error) {
 			status.Join.Log = partial + " · timeout after 65 s"
 		}
 	})
-	status.Join = joinState{Stage: "starting", Message: "Checking Mac Wi-Fi…", Busy: true}
+	start := time.Now()
+	header := "Wi-Fi auto-join"
+	if prepareWiFi != nil {
+		// update() keeps this history only within the same camera setup.
+		if previous := status.Join.Log; previous != "" {
+			header = previous + "\n\n" + header + " · manual retry"
+		}
+		if scan := galleryScan.Load(); scan != nil {
+			header += " · since Bluetooth scan " + preciseMS(start.Sub(*scan))
+		}
+	}
+	status.Join = joinState{Stage: "starting", Message: "Checking Mac Wi-Fi…", Busy: true, Log: header}
 	target := joinTarget{status.Network, status.Key, q.IP}
 	go func() {
 		defer timer.Stop()
 		defer nativeJoin.Unlock()
 		defer cancel()
-		start := time.Now()
 		var log string
 		elapsed := func() int64 { return time.Since(start).Milliseconds() }
 		progress := func(stage, message string) {
@@ -109,7 +122,7 @@ func startJoin(q request) (any, error) {
 				// A diagnostic has no user-facing status and cannot change join state.
 				if message == "" {
 					log += "\n  " + stage
-					status.Join.Log = "Wi-Fi auto-join" + log
+					status.Join.Log = header + log
 					return
 				}
 				if prepareWiFi != nil {
@@ -117,7 +130,7 @@ func startJoin(q request) (any, error) {
 				} else {
 					log += fmt.Sprintf(" · %s %d ms", stage, elapsed())
 				}
-				status.Join = joinState{Stage: stage, Message: message, Busy: true, Log: "Wi-Fi auto-join" + log}
+				status.Join = joinState{Stage: stage, Message: message, Busy: true, Log: header + log}
 			}
 		}
 		result := joinDriver(ctx, target, progress)
@@ -130,7 +143,7 @@ func startJoin(q request) (any, error) {
 			result = manual("Wi-Fi setup timed out.")
 		}
 		if prepareWiFi != nil {
-			result.Log = fmt.Sprintf("Wi-Fi auto-join%s\nWi-Fi total · %s · %s", log, result.Stage, preciseMS(time.Since(start)))
+			result.Log = fmt.Sprintf("%s%s\nWi-Fi total · %s · %s", header, log, result.Stage, preciseMS(time.Since(start)))
 		} else {
 			result.Log = fmt.Sprintf("Wi-Fi auto-join%s · %s %d ms", log, result.Stage, elapsed())
 		}
@@ -171,7 +184,14 @@ func systemFailure(reason string, code int) joinState {
 	if code != 0 {
 		reason += fmt.Sprintf(" (macOS %d)", code)
 	}
-	return manual(reason)
+	result := manual(reason)
+	// Invalid configuration, unsupported security, authentication denial,
+	// and permission failures require intervention.
+	switch code {
+	case 0, -3902, -3905, -3906, -3913, -3925, -3929, -3931:
+		result.retryable = true
+	}
+	return result
 }
 
 // Use the exact secured camera network from discovery or CoreWLAN's
@@ -309,8 +329,8 @@ func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress join
 		path = "Fresh scan"
 		found, code := false, 0
 		// A rapid cache miss can precede the actual broadcast by several
-		// seconds. Extend only short, error-free misses on Mac. Never
-		// repeat a long hardware scan beyond the original three attempts.
+		// seconds. Allow extra short misses, but after a slow directed
+		// miss leave time for a fresh join with a new adapter and cache.
 		scanStart := time.Now()
 		limit := 3
 		_, mac := a.(quickWiFi)
@@ -324,6 +344,10 @@ func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress join
 			progress.measured(fmt.Sprintf("Fresh scan %d · secured match (code %d)", i, code), start, found)
 			current = j.check("After scan · current network", a.current)
 			if found || current {
+				break
+			}
+			if mac && i >= 2 && time.Since(start) >= 3*time.Second {
+				progress("Slow scan miss · ending this scan pass", "")
 				break
 			}
 			if mac && i == limit && i < 8 && code == 0 && time.Since(start) < 300*time.Millisecond && time.Since(scanStart) < 8*time.Second {
@@ -352,7 +376,7 @@ func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress join
 	if ctx.Err() != nil {
 		return stopped
 	}
-	return manual("Couldn’t verify the camera network address. If already connected, try Open gallery.")
+	return systemFailure("Couldn’t verify the camera network address. If already connected, try Open gallery.", 0)
 }
 func onCameraSubnet(name, host string) bool {
 	i, e := net.InterfaceByName(name)

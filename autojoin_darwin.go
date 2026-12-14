@@ -39,6 +39,7 @@ func checkLocation(self ID, ask bool) {
 }
 
 type macWiFi struct {
+	directed             bool
 	earlyAt              time.Time
 	earlyLog             string
 	iface, ssid, network ID
@@ -92,7 +93,20 @@ func personalSecurity(security ID) bool {
 func (a *macWiFi) scan() (bool, int) {
 	a.network = 0
 	var e ID
-	hits := msg(a.iface, "scanForNetworksWithSSID:error:", a.ssid, unsafe.Pointer(&e))
+	// A nil probe SSID asks CoreWLAN for broadcasting networks. The
+	// original directed scan remains the fallback. choose always checks
+	// the exact SSID bytes and personal security before association.
+	probe := a.ssid
+	method := "directed"
+	if !a.directed {
+		probe = 0
+		method = "broadcast"
+	}
+	a.directed = true
+	if a.progress != nil {
+		a.progress("CoreWLAN scan · "+method, "")
+	}
+	hits := msg(a.iface, "scanForNetworksWithSSID:error:", probe, unsafe.Pointer(&e))
 	if hits == 0 {
 		return false, int(msg(e, "code"))
 	}
@@ -202,51 +216,60 @@ func startPreparation() {
 func init() {
 	prepareWiFi = startPreparation
 	joinDriver = func(ctx context.Context, target joinTarget, progress joinProgress) joinState {
-		if !validTarget(target) {
-			return manual("The camera didn’t send a usable network name and password.")
-		}
-		if state := preparation.Load(); state != nil {
-			if detail := state.report.Load(); detail != nil {
-				progress(*detail, "")
-			} else {
-				progress("Wi-Fi preparation still running", "")
-			}
-		}
-		if state, used := takeDiscovery(ctx, target, progress); used {
-			return state
-		}
-		if ctx.Err() != nil {
-			return manual("Wi-Fi setup interrupted.")
-		}
-		// The blocking CoreWLAN calls and their autoreleased objects share this
-		// worker thread and pool. Bluetooth and AppKit stay on the main thread.
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		pool := msg(cls("NSAutoreleasePool"), "new")
-		defer msg(pool, "drain")
-		start := time.Now()
-		if !loadWiFi() {
-			return unavailableWiFi()
-		}
-		a := adapterFor(target.ssid)
-		progress.measured("Wi-Fi adapter setup", start, a != nil)
-		if a == nil {
-			return manual("No Mac Wi-Fi adapter was found.")
-		}
-		return a.join(ctx, target, progress)
+		return runMacJoins(ctx, progress, func(attempt int) joinState {
+			return macJoin(ctx, target, progress, attempt)
+		}, pauseJoin)
 	}
+}
+func macJoin(ctx context.Context, target joinTarget, progress joinProgress, attempt int) joinState {
+	if !validTarget(target) {
+		return manual("The camera didn’t send a usable network name and password.")
+	}
+	if state := preparation.Load(); attempt == 1 && state != nil {
+		if detail := state.report.Load(); detail != nil {
+			progress(*detail, "")
+		} else {
+			progress("Wi-Fi preparation still running", "")
+		}
+	}
+	if state, used := takeDiscovery(ctx, target, progress); used {
+		return state
+	}
+	if ctx.Err() != nil {
+		return manual("Wi-Fi setup interrupted.")
+	}
+	// The blocking CoreWLAN calls and their autoreleased objects share this
+	// worker thread and pool. Bluetooth and AppKit stay on the main thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pool := msg(cls("NSAutoreleasePool"), "new")
+	defer msg(pool, "drain")
+	start := time.Now()
+	if !loadWiFi() {
+		return unavailableWiFi()
+	}
+	a := adapterFor(target.ssid)
+	progress.measured("Wi-Fi adapter setup", start, a != nil)
+	if a == nil {
+		return manual("No Mac Wi-Fi adapter was found.")
+	}
+	a.directed = attempt > 1
+	return a.join(ctx, target, progress)
 }
 
 // CWNetwork and CWInterface both expose these signal and channel values.
 // Keep SSIDs, device addresses and credentials out of the diagnostics.
 func radioDetails(source ID) string {
+	return radioDetailsAt(source, int(msg(source, "rssiValue")))
+}
+func radioDetailsAt(source ID, rssi int) string {
 	var band, number, width int
 	if ch := msg(source, "wlanChannel"); ch != 0 {
 		band = int(msg(ch, "channelBand"))
 		number = int(msg(ch, "channelNumber"))
 		width = int(msg(ch, "channelWidth"))
 	}
-	return formatRadio(band, number, width, int(msg(source, "rssiValue")), int(msg(source, "noiseMeasurement")))
+	return formatRadio(band, number, width, rssi, int(msg(source, "noiseMeasurement")))
 }
 
 func (a *macWiFi) linkRadio() string {

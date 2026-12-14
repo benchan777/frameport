@@ -16,7 +16,7 @@ func cancelDiscovery() {
 	}
 }
 
-// The access point may not yet be visible. Run one SSID-specific scan
+// The access point may not yet be visible. Run one broadcast scan
 // only. Do not prompt, switch networks, or handle a password here.
 func beginDiscovery(name string) string {
 	cancelDiscovery()
@@ -48,7 +48,7 @@ func beginDiscovery(name string) string {
 		cacheTime := time.Since(start)
 		code := 0
 		if !found && d.ctx.Err() == nil && wifiAllowed() {
-			source = "targeted scan"
+			source = "broadcast scan"
 			found, code = a.scan()
 		}
 		a.earlyAt = time.Now()

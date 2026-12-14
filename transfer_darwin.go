@@ -115,21 +115,52 @@ func init() {
 		if iface == 0 {
 			return unavailable
 		}
-		device, e := net.InterfaceByName(text(msg(iface, "interfaceName")))
-		if e != nil {
-			return unavailable
-		}
-		addresses, e := device.Addrs()
-		if e != nil {
-			return unavailable
-		}
-		for _, a := range addresses {
-			ip, _, _ := net.ParseCIDR(a.String())
-			if !ip.Equal(local.IP) {
-				continue
-			}
+		if cameraInterface(iface, local.IP) {
 			return radioDetails(iface)
 		}
 		return unavailable
 	}
+	sampleSignal = func(s *signalTarget) signalReading {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		pool := msg(cls("NSAutoreleasePool"), "new")
+		defer msg(pool, "drain")
+		if !loadWiFi() {
+			return signalReading{}
+		}
+		iface := msg(msg(cls("CWWiFiClient"), "sharedWiFiClient"), "interface")
+		if iface == 0 || !cameraInterface(iface, s.local) {
+			return signalReading{}
+		}
+		// A manual connection can have no Bluetooth name. In that case
+		// the verified X-E5 gallery socket identifies the Wi-Fi link.
+		if s.ssid != "" {
+			if !wifiAllowed() {
+				return signalReading{}
+			}
+			a := macWiFi{iface: iface, ssid: msg(str(s.ssid), "dataUsingEncoding:", 4)}
+			if a.ssid == 0 || !a.current() {
+				return signalReading{}
+			}
+		}
+		dbm := int(msg(iface, "rssiValue"))
+		return signalReading{DBM: dbm, Details: radioDetailsAt(iface, dbm)}
+	}
+}
+
+func cameraInterface(iface ID, local net.IP) bool {
+	device, e := net.InterfaceByName(text(msg(iface, "interfaceName")))
+	if e != nil {
+		return false
+	}
+	addresses, e := device.Addrs()
+	if e != nil {
+		return false
+	}
+	for _, addr := range addresses {
+		if n, ok := addr.(*net.IPNet); ok && n.IP.Equal(local) {
+			return true
+		}
+	}
+	return false
 }
