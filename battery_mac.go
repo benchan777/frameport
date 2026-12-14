@@ -20,7 +20,7 @@ var batteryPanel string
 var batteryJS string
 
 func init() {
-	appVersion = "0.39.2"
+	appVersion = "0.39.3"
 	testLive = macLiveTest
 	page = strings.Replace(page, `<p style="margin-top:18px"><b>RAW photos</b>`, livePanel+`<p style="margin-top:18px"><b>RAW photos</b>`, 1)
 	testBattery = macBatteryTest

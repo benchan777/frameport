@@ -2,10 +2,19 @@
  const start=$('runLive'),copy=$('copyLive'),message=$('liveResult'),text=$('liveText'),panel=$('livePanel')
  const original={}; for(const id of ['quickHeading','connect','alternate'])original[id]=$(id).textContent
  function show(log,hint){
-  text.textContent=log;copy.hidden=text.hidden=false;message.textContent=hint;panel.open=true
+  liveProbe.finished=true
+  text.textContent=(liveProbe.trace?liveProbe.trace+'\n\n':'')+log;copy.hidden=text.hidden=false;message.textContent=hint;panel.open=true
  }
  liveProbe={
   active:false,
+  trace:'',
+  status(r){
+   if(!r.LiveLog||r.LiveLog===this.trace)return
+   this.trace=r.LiveLog
+   text.textContent=this.trace
+   text.hidden=copy.hidden=false
+   message.textContent=r.Network?'Camera Wi-Fi is ready.':r.CanStart&&launchSent?'Check the camera and retry, or copy the test log.':'Connection log'
+  },
   render(running){
    start.disabled=running||ending||openingGallery
    if(!this.active)return
@@ -18,7 +27,7 @@
    if(!this.active)return
    this.active=false
    for(const [id,title] of Object.entries(original))$(id).textContent=title
-   if(text.hidden)message.textContent='Test stopped.'
+   if(!this.finished)message.textContent=text.hidden?'Test stopped.':'Test stopped. Connection log retained.'
   },
   async stale(){
    show('No fresh remote launch. Camera Wi-Fi was already active.','End the Wi-Fi session on the X-E5, then try again.')
@@ -41,7 +50,7 @@
  }
  start.onclick=async()=>{
   if(gallery||ending||openingGallery||!$('stop').hidden||liveProbe.active)return
-  liveProbe.active=true
+  liveProbe.active=true;liveProbe.finished=false;liveProbe.trace=''
   text.textContent='';copy.hidden=text.hidden=true
   message.textContent='Follow the connection steps above.'
   $('msg').textContent=''

@@ -186,7 +186,7 @@ func TestBatteryMacGallery(t *testing.T) {
 	}
 }
 func TestBatteryMacPage(t *testing.T) {
-	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.2</small>") || strings.Count(page, "api('batteryTest')") != 1 {
+	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.3</small>") || strings.Count(page, "api('batteryTest')") != 1 {
 		t.Fatal("missing test panel")
 	}
 	if dst := os.Getenv("MAC_BATTERY_TEST_HTML"); dst != "" {

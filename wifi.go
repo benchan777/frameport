@@ -49,12 +49,13 @@ func (w wifiState) label() string {
 	return fmt.Sprintf("Unrecognized Wi-Fi status (%04X)", w.state)
 }
 
-// Only quick setup repeats the standard gallery request. The X-E5 can
+// Automatic starts may repeat the same launch request. The X-E5 can
 // acknowledge the BLE write without actually starting its access point.
 const maxWiFiStarts = 4
 const wifiStatusLimit = 25
 
 type wifiStartup struct {
+	request        byte
 	automatic      bool
 	attempt, ticks int
 	history        string

@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.3 · Mac remote Wi-Fi startup (prerelease)
+
+- The live-view battery test now makes up to four remote Wi-Fi requests when the X-E5 continues to report Wi-Fi off. It waits during startup and stops retrying when the network is ready.
+- Check the camera’s Bluetooth error details when available. Retry a short busy response promptly and show guidance for reported conflicts.
+- **Copy test log** now includes Bluetooth startup results, even if camera Wi-Fi never starts or the test is stopped. Android stays on 0.39.
+
 ## 0.39.2 · Mac live-view battery test (prerelease)
 
 - From the connection screen, open **Live-view battery test** and choose **Run battery test**. Frameport uses a fresh X-E5 remote session, reads the property list before video startup and disconnects. **Copy test log** retains only the test results in memory.

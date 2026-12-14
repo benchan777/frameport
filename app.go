@@ -47,6 +47,7 @@ type radio struct {
 	Message, Network, Key, Link    string
 	CanStart, CanPair              bool
 	StartHistory, BluetoothHistory string
+	LiveLog                        string `json:",omitempty"`
 	Launch                         uint32
 }
 

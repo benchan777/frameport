@@ -769,6 +769,7 @@ async function readRadio(){
   $('pair').hidden=!r.CanPair
   $('alternate').hidden=$('startwifi').hidden=!r.CanStart||(quickRun&&!launchSent)
   if(liveProbe?.active){
+   liveProbe.status(r)
    $('startwifi').hidden=true
    if(r.Network&&r.Launch!==4)return await liveProbe.stale()
   }
