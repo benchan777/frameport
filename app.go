@@ -126,12 +126,6 @@ func disconnect() {
 	}
 }
 func action(q request) (any, error) {
-	if q.Action == "lensHistory" {
-		lock.Lock()
-		dir := folder
-		lock.Unlock()
-		return lensHistory(dir)
-	}
 	if q.Action == "cameraStats" || strings.HasPrefix(q.Action, "backup") {
 		return settingsAction(q)
 	}

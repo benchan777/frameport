@@ -31,8 +31,6 @@ Switch between **Use manual steps** and **Use automatic setup** before connectin
 
 Turn on the X-E5, disconnect the gallery and close other camera apps. In **Camera stats**, choose **Read from camera**. Frameport requests a report over Bluetooth without joining camera Wi-Fi. It displays the counters the camera supplies, including total shots, mechanical shutter (rear curtain), electronic shutter, lens attachments and operating time. Front and rear curtain counts can overlap. Frameport also reads the mounted lens name when available. Results stay in memory for this session. If the request fails, open **Camera stats diagnostics**.
 
-To see which lenses appear in your imports, use **Scan save folder**. This reads lens metadata from X-E5 RAF and JPEG files at the top level of the selected folder, including files from any X-E5. Each file counts once, so a RAW and JPEG pair can count twice. Files with missing model or lens tags are skipped. This local summary covers only the files you have there. Frameport does not sign in to XApp or fetch its lifetime lens history.
-
 ## Backup & Restore
 
 Open **Backup & Restore** in the window header to view saved backups at any time, including during an import. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.

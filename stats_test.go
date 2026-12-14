@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -99,55 +98,6 @@ func TestCameraReport(t *testing.T) {
 		}
 		if _, err := os.Stat(settingsDir()); !os.IsNotExist(err) {
 			t.Fatal("stats created a backup")
-		}
-	}
-}
-
-func sampleJPEG(order binary.ByteOrder) []byte {
-	b := make([]byte, 82)
-	copy(b, "II")
-	if order == binary.BigEndian {
-		copy(b, "MM")
-	}
-	put := order.PutUint16
-	put32 := order.PutUint32
-	put(b[2:], 42)
-	put32(b[4:], 8)
-	put(b[8:], 2)
-	field := func(i int, tag, kind uint16, n, v uint32) {
-		put(b[i:], tag)
-		put(b[i+2:], kind)
-		put32(b[i+4:], n)
-		put32(b[i+8:], v)
-	}
-	field(10, 0x110, 2, 5, 38)
-	field(22, 0x8769, 4, 1, 44)
-	copy(b[38:], "X-E5")
-	put(b[44:], 1)
-	field(46, 0xa434, 2, 14, 62)
-	copy(b[62:], "XF23mmF2 R WR")
-	jpeg := []byte{255, 216, 255, 225, 0, byte(len(b) + 8), 'E', 'x', 'i', 'f', 0, 0}
-	return append(jpeg, b...)
-}
-func TestLensHistory(t *testing.T) {
-	dir := t.TempDir()
-	jpg := sampleJPEG(binary.LittleEndian)
-	raf := make([]byte, 512)
-	copy(raf, "FUJIFILMCCD-RAW ")
-	binary.BigEndian.PutUint32(raf[84:], 512)
-	raf = append(raf, sampleJPEG(binary.BigEndian)...)
-	for n, b := range map[string][]byte{"photo.jpg": jpg, "original.RAF": raf, "bad.raf": raf[:87], "other.jpeg": bytes.Replace(jpg, []byte("X-E5"), []byte("X-T5"), 1), "ignore.mov": jpg} {
-		if err := os.WriteFile(filepath.Join(dir, n), b, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s, e := lensHistory(dir)
-	if e != nil || s.Checked != 4 || len(s.Counts) != 1 || s.Counts["XF23mmF2 R WR"] != 2 {
-		t.Fatal(s, e)
-	}
-	for i := range jpg {
-		if readLens(bytes.NewReader(jpg[:i]), false) != "" {
-			t.Fatal("accepted truncated segment")
 		}
 	}
 }

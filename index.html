@@ -153,11 +153,10 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #stats h3{font-size:15px;margin:0}
 #stats p,#stats small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #stats p{margin:6px 0 12px}
-#stats .statGroup{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 #stats .statHead{margin:16px 0 12px}
 #stats .statHead small{display:block;margin-top:3px}
 #stats #statsMessage[data-error=true]{color:var(--alert)}
-#statsMessage:empty,#lensMessage:empty{display:none}
+#statsMessage:empty{display:none}
 #statMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 #statMain div{padding:12px;background:var(--soft);border-radius:10px}
 #statMain b{display:block;color:var(--green);font-size:22px;letter-spacing:-.6px}
@@ -170,16 +169,13 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.25</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.26</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
  <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
  <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
  <button class="primary" id="readStats">Read from camera</button><button id="statsStop" hidden>Stop</button></div>
  <p id="statsHelp"></p><p id="statsMessage" role="status"></p>
  <section id="statsResult" hidden><div id="statMain"></div><p id="curtainNote" hidden>Mechanical shutter uses the rear-curtain count. A single exposure can use both curtains.</p><dl id="statRows"></dl></section>
- <section class="statGroup"><div class="row spread"><h3>Lens history</h3><button id="scanLenses">Scan save folder</button></div>
- <p>Counts X-E5 files with a lens name in your save folder. Each RAF or JPEG counts once. Photos stay on your Mac.</p>
- <small id="lensFolder"></small><p id="lensMessage" role="status"></p><dl id="lensRows"></dl></section>
  <details id="statsDetails" hidden><summary>Camera stats diagnostics</summary><button id="copyStats">Copy diagnostics</button><pre id="statsLog"></pre></details>
 </dialog>
 <dialog id="backups" aria-labelledby="backupTitle">
@@ -498,10 +494,6 @@ function updateStatsView(){
  }
  $('statsLaunch').onclick=async()=>{
   modal.showModal();updateStatsView()
-  const dir=$('dest').textContent
-  if($('lensFolder').textContent!==dir){
-   $('lensFolder').textContent=dir;$('lensRows').replaceChildren();$('lensMessage').textContent=''
-  }
   if(!statsRunning){
    const s=await api('backupStatus').catch(()=>null)
    if(s?.Stats&&s.Busy&&!statsRunning){running(true);watch()}
@@ -520,18 +512,6 @@ function updateStatsView(){
   const sel=getSelection();sel.selectAllChildren($('statsLog'))
   if(document.execCommand('copy')){sel.removeAllRanges();$('copyStats').textContent='Copied'}
   else $('copyStats').textContent='Press ⌘C to copy'
- }
- $('scanLenses').onclick=async()=>{
-  $('scanLenses').disabled=true;$('lensMessage').textContent='Reading photo metadata…'
-  $('lensRows').replaceChildren()
-  const dir=$('lensFolder').textContent
-  try{
-   const s=await api('lensHistory')
-   if(dir!==$('lensFolder').textContent)return
-   const lenses=Object.entries(s.Counts).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
-   for(const [name,count] of lenses)row('lensRows',name,count.toLocaleString()+(count===1?' file':' files'))
-   $('lensMessage').textContent=lenses.length?lenses.length+(lenses.length===1?' lens':' lenses')+' · '+s.Checked.toLocaleString()+' files checked':s.Checked?'No X-E5 lens names found in these files.':'No RAF or JPEG files in this folder.'
-  }catch(e){$('lensMessage').textContent=e.message}finally{$('scanLenses').disabled=false}
  }
 }
 function fail(e){$('msg').textContent=e.message}

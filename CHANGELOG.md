@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.26
+
+Remove Lens history and the save-folder scan. Camera stats still shows the mounted lens, attachment count and other readings supplied by the X-E5 over Bluetooth.
+
 ## 0.25
 
 Add Camera stats for X-E5 Bluetooth counters and the mounted lens. Scan the save folder on request to count X-E5 RAF and JPEG files by lens. Support Shift-click ranges across gallery pages, skip videos and keep earlier individual selections. Show “X-E5 · Gallery connected” in the header and keep the launch code in diagnostics.
