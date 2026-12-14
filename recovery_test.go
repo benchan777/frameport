@@ -58,70 +58,60 @@ func TestDarwinRecovery(t *testing.T) {
 	}
 }
 func TestOriginalRequestLimits(t *testing.T) {
-	for _, small := range []bool{true, false} {
-		if photoLimit(0, small) != 1<<20 || photoLimit(333, small) != 333 {
-			t.Fatal("camera limit ignored")
-		}
+	if photoLimit(0) != 1<<20 || photoLimit(333) != 333 {
+		t.Fatal("camera limit ignored")
 	}
 	const size = 13_000_017
 	data := make([]byte, size)
 	for i := range data {
 		data[i] = byte(i % 251)
 	}
-	for _, tc := range []struct {
-		small    bool
-		requests []uint32
-	}{
-		{true, []uint32{4000000, 4000000, 4000000, 1000017}},
-		{false, []uint32{12582880, 417137}},
-	} {
-		t.Run(fmt.Sprint(tc.small), func(t *testing.T) {
-			left, right := net.Pipe()
-			defer left.Close()
-			right.SetDeadline(time.Now().Add(10 * time.Second))
-			done := make(chan error, 1)
-			go func() {
-				defer right.Close()
-				done <- func() error {
-					var offset uint32
-					for i := 0; i <= len(tc.requests); i++ {
-						q, e := frame(right)
-						if e != nil {
-							return e
-						}
-						op, tx := u16(q[6:]), u32(q[8:])
-						payload := words(12582880)
-						if i == 0 {
-							if op != 0x1015 || u32(q[12:]) != 0xd235 {
-								return fmt.Errorf("wrong capability request")
-							}
-						} else {
-							want := tc.requests[i-1]
-							if op != 0x101b || u32(q[12:]) != 7 || u32(q[16:]) != offset || u32(q[20:]) != want {
-								return fmt.Errorf("unexpected request %x", q)
-							}
-							payload = data[offset : offset+want]
-							offset += want
-						}
-						if _, e = right.Write(packet(2, op, tx, payload)); e != nil {
-							return e
-						}
-						if _, e = right.Write(packet(3, 0x2001, tx, nil)); e != nil {
-							return e
-						}
+	requests := []uint32{12582880, 417137}
+	left, right := net.Pipe()
+	defer left.Close()
+	right.SetDeadline(time.Now().Add(10 * time.Second))
+	done := make(chan error, 1)
+	go func() {
+		defer right.Close()
+		done <- func() error {
+			var offset uint32
+			for i := 0; i <= len(requests); i++ {
+				q, e := frame(right)
+				if e != nil {
+					return e
+				}
+				op, tx := u16(q[6:]), u32(q[8:])
+				payload := words(12582880)
+				if i == 0 {
+					if op != 0x1015 || u32(q[12:]) != 0xd235 {
+						return fmt.Errorf("wrong capability request")
 					}
-					return nil
-				}()
-			}()
-			c := camera{Conn: left, name: "X-E5"}
-			var dst bytes.Buffer
-			err := c.downloadOriginal(&dst, 7, size, tc.small)
-			if e := <-done; e != nil {
-				t.Fatal(e)
+				} else {
+					want := requests[i-1]
+					if op != 0x101b || u32(q[12:]) != 7 || u32(q[16:]) != offset || u32(q[20:]) != want {
+						return fmt.Errorf("unexpected request %x", q)
+					}
+					payload = data[offset : offset+want]
+					offset += want
+				}
+				if _, e = right.Write(packet(2, op, tx, payload)); e != nil {
+					return e
+				}
+				if _, e = right.Write(packet(3, 0x2001, tx, nil)); e != nil {
+					return e
+				}
 			}
-			if err != nil || !bytes.Equal(dst.Bytes(), data) {
-				t.Fatalf("mismatch %d %v", dst.Len(), err)
-			}
-		})
+			return nil
+		}()
+	}()
+	c := camera{Conn: left, name: "X-E5"}
+	var dst bytes.Buffer
+	err := c.download(&dst, 7, size)
+	if e := <-done; e != nil {
+		t.Fatal(e)
 	}
+	if err != nil || !bytes.Equal(dst.Bytes(), data) {
+		t.Fatalf("mismatch %d %v", dst.Len(), err)
+	}
+
 }

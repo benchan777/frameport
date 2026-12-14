@@ -21,6 +21,7 @@ const (
 )
 
 type phoneLink struct {
+	wake      wakeSession
 	id        int64
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -38,6 +39,9 @@ var phoneBLE atomic.Pointer[phoneLink]
 var phoneGuard sync.Mutex
 
 func mobileNotice(r deviceReply) {
+	if phoneObservation(r) {
+		return
+	}
 	if r.Key == "networkLost" {
 		mobileNetwork.CompareAndSwap(r.Network, 0)
 		return
@@ -46,7 +50,19 @@ func mobileNotice(r deviceReply) {
 	if l == nil || l.id != r.Session {
 		return
 	}
+	if r.Key == "handoff" && l.job == nil {
+		wakeNote("Startup link · %s · searching for the same camera", r.Text)
+		l.show(radio{Message: "Waiting for your X-E5 to reconnect…"})
+		return
+	}
+	if r.Key == "signal" {
+		if l.job == nil {
+			setBLESignal(r.DBM)
+		}
+		return
+	}
 	if r.Key == "lost" {
+		setBLESignal(0)
 		l.lost.Do(func() {
 			if l.job != nil {
 				close(l.job.wire.lost)
@@ -95,6 +111,9 @@ func mobileBluetooth(cmd string) {
 	phoneGuard.Lock()
 	defer phoneGuard.Unlock()
 	switch cmd {
+	case "disableDiagnostics":
+		outbox <- deviceCall{Op: cmd}
+		return
 	case "pair", "startwifi", "autowifi", "alternate":
 		if l := phoneBLE.Load(); l != nil && l.job == nil {
 			select {
@@ -106,8 +125,15 @@ func mobileBluetooth(cmd string) {
 	}
 	if l := phoneBLE.Swap(nil); l != nil {
 		l.cancel()
-		outbox <- deviceCall{Session: l.id, Op: "close"}
+		key := ""
+		if cmd == "stop" && l.job == nil && !diagnosticsOff.Load() {
+			key = "watch"
+			wakeNote("Releasing Bluetooth without a power command")
+		}
+		outbox <- deviceCall{Session: l.id, Op: "close", Key: key}
 	}
+	setBLESignal(0)
+	showOrigin("")
 	if cmd == "settingsEnd" {
 		return
 	}
@@ -135,6 +161,10 @@ func mobileBluetooth(cmd string) {
 		outbox <- deviceCall{Op: "release"}
 		mobileNetwork.Store(0)
 	}
+	if l.job == nil {
+		beginWakeLog()
+		wakeNote("Connect · %s", cmd)
+	}
 	phoneBLE.Store(l)
 	go func() {
 		if err := l.run(cmd); err != nil && l.ctx.Err() == nil {
@@ -157,6 +187,7 @@ func (l *phoneLink) note(s string) {
 	if l.job != nil {
 		l.job.log(s)
 	} else {
+		wakeNote("%s", s)
 		l.trace.note(s)
 		l.show(radio{Message: s})
 	}
@@ -190,7 +221,11 @@ func (l *phoneLink) run(mode string) error {
 	if !manual && (j == nil || j.stats) {
 		method = "findQuick"
 	}
-	r, err := l.call(method, target, nil, 90*time.Second)
+	purpose := ""
+	if j == nil && !manual {
+		purpose = "gallery"
+	}
+	r, err := dispatch(l.ctx, 90*time.Second, deviceCall{Session: l.id, Op: method, Key: target, Text: purpose})
 	if err != nil {
 		return err
 	}
@@ -202,20 +237,41 @@ func (l *phoneLink) run(mode string) error {
 		case <-l.controls:
 		}
 	}
-	l.note("Connecting to X-E5…")
+	if j == nil && r.Text != "" {
+		setBLESignal(r.DBM)
+		wakeNote("Discovery · %s · %s", r.Text, rssiText(r.DBM))
+	}
+	if r.Text == "startup" {
+		l.note("Waking your X-E5…")
+	} else {
+		l.note("Connecting to X-E5…")
+	}
 	fast := mode == "fastscan" && j == nil
 	key := ""
 	if fast {
 		key = "fast"
 	}
-	r, err = l.call("connect", key, nil, 65*time.Second)
+	r, err = l.call("connect", key, nil, 85*time.Second)
 	if err != nil {
 		return err
+	}
+	if j == nil {
+		l.wake.requested = r.Path == "startup"
+		l.wake.direct = r.Path == "direct" || r.Path == "recovered"
+		l.wake.recovered = r.Path == "recovered"
+		if l.wake.direct || l.wake.requested {
+			l.wake.target = r.Text
+		}
+		l.wake.galleryConnected(r.Text)
+		l.wake.classify("connected", 0)
+		wakeNote("Gallery connected · path %s · startup handoff %t", r.Path, l.wake.resumed)
 	}
 	l.props = r.Props
 	l.service = r.Key
 	if r.MTU > 0 {
-		l.note(fmt.Sprintf("Bluetooth MTU %d · %d characteristics", r.MTU, len(r.Props)))
+		if !diagnosticsOff.Load() {
+			l.note(fmt.Sprintf("Bluetooth MTU %d · %d characteristics", r.MTU, len(r.Props)))
+		}
 		if j != nil && !j.stats && r.MTU < 133 && configStatus().Name != "" {
 			j.log("Small Bluetooth packet size · restore writes are limited by this link")
 		}
@@ -229,6 +285,9 @@ func (l *phoneLink) run(mode string) error {
 	}
 	if j != nil {
 		return l.settings()
+	}
+	if !manual {
+		l.samplePower("wakeInitial")
 	}
 	if fast {
 		// New pairings keep the code prompt in front until acknowledged.
@@ -417,6 +476,12 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 		r.StartHistory = startup.history
 		r.BluetoothHistory = l.trace.history
 		l.show(r)
+		if !manual && (l.wake.initialZero || !diagnosticsOff.Load() || l.wake.origin == "") {
+			l.samplePower("ready")
+		}
+		if l.ctx.Err() == nil {
+			outbox <- deviceCall{Op: "galleryReady", Session: l.id}
+		}
 		return nil
 	}
 	if wifi.ready() {

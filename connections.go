@@ -12,22 +12,20 @@ import (
 	"time"
 )
 
-// Only Mac has the opt-in setting. Other platforms keep their existing behavior.
+// Read on the transfer and Bluetooth paths without taking the preferences lock.
 var diagnosticsOff atomic.Bool
 
-type connectionSettings struct{ Gallery, Restore, SmallRequests, Diagnostics bool }
+type connectionSettings struct{ Gallery, Restore, Diagnostics bool }
 
 func applyConnections(v connectionSettings) {
 	options.connectionSettings = v
-	if galleryWakeLog != nil {
-		diagnosticsOff.Store(!v.Diagnostics)
-	}
+	diagnosticsOff.Store(!v.Diagnostics)
 }
 
 var options = struct {
 	sync.Mutex
 	connectionSettings
-}{connectionSettings: connectionSettings{true, true, true, false}}
+}{connectionSettings: connectionSettings{true, true, false}}
 
 func preferences() connectionSettings {
 	options.Lock()
@@ -38,7 +36,7 @@ func settingsFile() string { return filepath.Join(filepath.Dir(preference), "con
 func loadConnections() {
 	options.Lock()
 	defer options.Unlock()
-	v := connectionSettings{true, true, true, false}
+	v := connectionSettings{true, true, false}
 	if data, e := os.ReadFile(settingsFile()); e == nil {
 		candidate := v
 		if json.Unmarshal(data, &candidate) == nil {
@@ -56,8 +54,6 @@ func setOption(name string, on bool) error {
 		v.Diagnostics = on
 	case "autoGallery":
 		v.Gallery = on
-	case "smallRequests":
-		v.SmallRequests = on
 	case "restore":
 		v.Restore = on
 	default:
@@ -75,7 +71,7 @@ func setOption(name string, on bool) error {
 }
 func settingsHTML(body string) string {
 	v := preferences()
-	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "smallRequests": v.SmallRequests, "diagnosticLogging": v.Diagnostics} {
+	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "diagnosticLogging": v.Diagnostics} {
 		if !on {
 			needle := "id=\"" + id + "\""
 			body = strings.Replace(body, needle+" checked", needle, 1)

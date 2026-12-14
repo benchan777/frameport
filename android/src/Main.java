@@ -201,6 +201,13 @@ public final class Main extends Activity {
                 case "release":
                     if(permission!=null&&"join".equals(permission.optString("Op")))permission=null;
                     wifi.release();reply(q);break;
+                case "wakeMeasure":
+                    if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION)){ble.observe(true);reply(q);}
+                    break;
+                case "wakeCancel":ble.cancelMeasurement();reply(q);break;
+                case "disableDiagnostics":ble.disableDiagnostics();break;
+                case "wakeSignal":if(ble.session==q.optLong("Session"))ble.signal();break;
+                case "galleryReady":if(ble.session==q.optLong("Session"))ble.ready();break;
                 case "find":case "findQuick":
                     if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))ble.find(q);
                     break;
@@ -208,7 +215,9 @@ public final class Main extends Activity {
                     wifi.cancelSetup(q.optLong("Session"));
                     if(ble.session==q.optLong("Session")){wifi.stopPending();wifi.performance(false);}
                     if(permission!=null&&permission.optLong("Session")==q.optLong("Session"))permission=null;
-                    if(ble.session==q.optLong("Session"))ble.close();
+                    if(ble.session==q.optLong("Session")){
+                        if("watch".equals(q.optString("Key")))ble.releaseGallery();else ble.close();
+                    }
                     break;
                 case "connect":case "read":case "write":case "subscribe":case "unsubscribe":ble.operation(q);break;
                 default:files.handle(q);

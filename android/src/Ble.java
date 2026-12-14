@@ -19,7 +19,94 @@ final class Ble {
     private BluetoothGatt gatt;
     private JSONObject pending;
     private boolean discovering, direct, connected;
-    private JSONObject origin;
+    private boolean startup, recovering, gallery, watching, measuring, ready, releasing;
+    private long lastSignal, observedAt;
+    private String targetAddress="";
+    private static final String POWER="F90F7D3A-3B64-45C6-AB21-933900184837";
+    private static final String RED="804DAA8E-FFEB-4AB3-8E75-6EDD7303208D";
+    private static final String BOOT="731893F9-744E-4899-B7E3-174106FF2B82";
+    private static String startupUUID(ScanRecord record){
+        if(record!=null&&record.getServiceUuids()!=null)
+            for(android.os.ParcelUuid u:record.getServiceUuids()){
+                String k=key(u.getUuid());
+                if(RED.equals(k)||BOOT.equals(k))return k;
+            }
+        return "";
+    }
+    private void event(String kind,String text,int dbm){
+        send(fields("Session",session,"Key",kind,"Text",text,"DBM",dbm));
+    }
+    private void finishObservation(String why){
+        if(!measuring&&!watching)return;
+        stopScan();
+        if(measuring)event("intervalEnd",why,0);
+        else event("standbyEnd",why,0);
+        measuring=watching=false;
+    }
+    void disableDiagnostics(){if(releasing)close();else if(watching)finishObservation("Standby check stopped");}
+    void observe(boolean measure){
+        if(gatt!=null||pending!=null||(scan!=null&&!watching)){
+            if(measure)event("intervalEnd","Finish the current Bluetooth task first.",0);
+            return;
+        }
+        finishObservation("Standby check stopped");
+        measuring=measure;watching=!measure;
+        try{
+            BluetoothAdapter a=app.getSystemService(BluetoothManager.class).getAdapter();
+            String address=app.prefs.getString("paired","");
+            if(a==null||!a.isEnabled()){finishObservation("Turn on Bluetooth.");return;}
+            if(address.isEmpty()||a.getRemoteDevice(address).getBondState()!=BluetoothDevice.BOND_BONDED){
+                finishObservation("Pair the X-E5 with the switch on first.");return;
+            }
+            scanner=a.getBluetoothLeScanner();
+            if(scanner==null){finishObservation("Bluetooth scanning unavailable.");return;}
+            observedAt=android.os.SystemClock.elapsedRealtimeNanos();
+            if(measure)event("intervalBegin","",0);
+            scan=new ScanCallback(){
+                @Override public void onScanFailed(int code){
+                    if(scan==this)finishObservation("Bluetooth scan failed ("+code+").");
+                }
+                @Override public void onScanResult(int type,ScanResult result){
+                    if(scan!=this||result.getTimestampNanos()<observedAt)return;
+                    try{
+                        if(!address.equalsIgnoreCase(result.getDevice().getAddress()))return;
+                        ScanRecord record=result.getScanRecord();
+                        String service=startupUUID(record);
+                        if(service.isEmpty())return;
+                        byte[] data=record.getManufacturerSpecificData(1240);
+                        send(fields("Key",measure?"intervalAd":"standbyAd","Text",service,
+                            "Data",encode(data),"DBM",result.getRssi(),"Elapsed",result.getTimestampNanos()-observedAt));
+                        if(!measure&&Wake.off(RED.equals(service),data))finishObservation("Standby observed");
+                    }catch(SecurityException e){finishObservation("Allow nearby device access.");}
+                }
+            };
+            ScanCallback active=scan;
+            scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);
+            ui.postDelayed(()->{if(scan==active)finishObservation(measure?"Measurement complete":"Standby unconfirmed");},measure?60000:20000);
+        }catch(RuntimeException e){finishObservation("Bluetooth scan unavailable.");}
+    }
+    void cancelMeasurement(){if(measuring)finishObservation("Measurement canceled");}
+    void ready(){ready=true;signal();}
+    void signal(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!ready||pending!=null||releasing||gatt==null||now-lastSignal<3000)return;
+        lastSignal=now;
+        try{gatt.readRemoteRssi();}catch(RuntimeException ignored){}
+    }
+    void releaseGallery(){
+        if(!ready||pending!=null||gatt==null){close();return;}
+        BluetoothGatt active=gatt;
+        releasing=true;
+        BluetoothGattCharacteristic power=chars.get(POWER);
+        try{
+            if(power!=null&&(power.getProperties()&2)!=0&&active.readCharacteristic(power)){
+                ui.postDelayed(()->{if(active==gatt&&releasing)releaseAndListen();},1000);
+                return;
+            }
+        }catch(RuntimeException ignored){}
+        releaseAndListen();
+    }
+    private void releaseAndListen(){close();observe(false);}
     private int mtu=23;
     long session;
 
@@ -37,6 +124,10 @@ final class Ble {
         scan=null;
     }
     void close(){
+        finishObservation("Measurement canceled");
+        startup=recovering=gallery=ready=releasing=false;
+        lastSignal=0;
+        targetAddress="";
         stopScan();
         BluetoothGatt old=gatt;
         gatt=null;
@@ -63,10 +154,40 @@ final class Ble {
         if("findQuick".equals(q.optString("Op"))){
             String last=target.isEmpty()?app.prefs.getString("paired",""):target;
             for(BluetoothDevice d:a.getBondedDevices())if(last.equalsIgnoreCase(d.getAddress())){
-                device=d;direct=true;origin=q;reply(q);return;
+                device=d;direct=true;targetAddress=last;
+                gallery="gallery".equals(q.optString("Text"));
+                if(gallery)checkStartup(a,q,last);else reply(q);
+                return;
             }
         }
         search(a,q,target,false);
+    }
+    private void checkStartup(BluetoothAdapter a,JSONObject q,String address){
+        scanner=a.getBluetoothLeScanner();
+        if(scanner==null){reply(q);return;}
+        scan=new ScanCallback(){
+            @Override public void onScanFailed(int code){
+                if(scan==this){stopScan();reply(q);}
+            }
+            @Override public void onScanResult(int type,ScanResult r){
+                if(scan!=this)return;
+                try{
+                    if(!address.equalsIgnoreCase(r.getDevice().getAddress()))return;
+                    ScanRecord record=r.getScanRecord();
+                    String service=startupUUID(record);
+                    if(!service.isEmpty()){
+                        if(!Wake.off(RED.equals(service),record.getManufacturerSpecificData(1240)))return;
+                        startup=true;
+                    }else if(record==null||record.getServiceUuids()==null&&record.getDeviceName()==null)return;
+                    stopScan();
+                    reply(q,"Text",startup?"startup":"normal","DBM",r.getRssi());
+                }catch(SecurityException e){stopScan();fail(q,"Allow nearby device access.");}
+            }
+        };
+        ScanCallback active=scan;
+        try{scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);}
+        catch(RuntimeException e){stopScan();reply(q);return;}
+        ui.postDelayed(()->{if(scan==active){stopScan();reply(q,"Text","direct");}},2000);
     }
     // A bonded address is a hint. Fall back to a fresh scan if the direct
     // link stalls. On stats recovery the address must still match.
@@ -83,6 +204,7 @@ final class Ble {
                 if(scan!=this)return;
                 BluetoothDevice d=result.getDevice();
                 try{
+                    if(!startupUUID(result.getScanRecord()).isEmpty())return;
                     String n=result.getScanRecord()==null?null:result.getScanRecord().getDeviceName();
                     if(n==null)n=d.getName();
                     if(!target.isEmpty()){
@@ -104,14 +226,20 @@ final class Ble {
     }
     private void fallback(){
         JSONObject q=pending;
-        String target=origin.optString("Key");
+        String target=targetAddress;
+        boolean wasStartup=startup, wasGallery=gallery;
         close();
+        targetAddress=target;startup=wasStartup;gallery=wasGallery;recovering=true;
         session=q.optLong("Session");
         try{search(app.getSystemService(BluetoothManager.class).getAdapter(),q,target,true);}
         catch(RuntimeException e){fail(q,"Bluetooth scan unavailable.");}
     }
     private void end(String error){
-        if(direct&&!connected&&waiting("connect")){fallback();return;}
+        if(releasing){releaseAndListen();return;}
+        if(direct&&(!connected||gallery)&&waiting("connect")){
+            if(gallery)event("handoff",error,0);
+            fallback();return;
+        }
         JSONObject q=pending;
         long id=session;
         close();
@@ -137,7 +265,9 @@ final class Ble {
                     // Only a previously bonded X-E5 can start in parallel.
                     // First-time pairing must keep the Android prompt visible.
                     if(direct&&"fast".equals(q.optString("Key")))app.fastConnect(session);
-                    if(direct)ui.postDelayed(()->{if(attempt==gatt&&!connected&&pending==q)fallback();},6000);
+                    if(direct)ui.postDelayed(()->{
+                        if(attempt==gatt&&!connected&&pending==q)end("Initial link timed out.");
+                    },startup?12000:6000);
                     ui.postDelayed(()->{if(attempt==gatt&&pending==q)end("X-E5 connection timed out.");},25000);
                 }
                 return;
@@ -177,6 +307,10 @@ final class Ble {
     private final Set<BluetoothGattCharacteristic> subscriptions=new HashSet<>();
     private boolean cIsSubscribed(BluetoothGattCharacteristic c){return subscriptions.contains(c);}
     private void complete(BluetoothGatt g,BluetoothGattCharacteristic c,String op,int status,byte[] data){
+        if(g==gatt&&releasing&&"read".equals(op)&&POWER.equals(key(c.getUuid()))){
+            if(status==0)send(fields("Key","finalPower","Data",encode(data)));
+            releaseAndListen();return;
+        }
         if(g!=gatt||!waiting(op)||chars.get(pending.optString("Key"))!=c)return;
         JSONObject q=pending;
         pending=null;
@@ -198,6 +332,9 @@ final class Ble {
                 else ui.postDelayed(()->discover(g),3000);
             }catch(RuntimeException e){end("Unable to negotiate Bluetooth transfer size.");}
         }
+        @Override public void onReadRemoteRssi(BluetoothGatt g,int rssi,int status){
+            if(g==gatt&&ready&&status==0)event("signal","",rssi);
+        }
         @Override public void onMtuChanged(BluetoothGatt g,int size,int status){
             if(g!=gatt)return;
             if(status==0)mtu=size;
@@ -216,9 +353,10 @@ final class Ble {
                     props.put(k,c.getProperties());
                 }
             }
+            if(gallery&&!chars.containsKey("F557D96B-8284-4667-8793-B971C1DECA2A")){end("Waiting for X-E5 gallery services.");return;}
             JSONObject q=pending;
             pending=null;
-            reply(q,"Text",device.getAddress(),"Props",new JSONObject(props),"Key",service,"MTU",mtu);
+            reply(q,"Path",startup?"startup":recovering?"recovered":direct?"direct":"","Text",device.getAddress(),"Props",new JSONObject(props),"Key",service,"MTU",mtu);
         }
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int status){
             complete(g,c,"read",status,c.getValue());

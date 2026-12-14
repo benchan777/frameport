@@ -25,6 +25,8 @@ type deviceCall struct {
 	Data                []byte
 }
 type deviceReply struct {
+	Path             string
+	Elapsed          int64
 	DBM              int
 	MTU              int
 	ID, Session      int64
@@ -86,6 +88,8 @@ func mobileRPC(op int, b []byte) []byte {
 					}
 				}
 			}
+			standbyPlatform = "Android"
+			bleAction = phoneWakeAction
 			loadAppearance()
 			loadConnections()
 			bluetooth = mobileBluetooth
@@ -148,7 +152,23 @@ func phoneAction(q request) (any, error) {
 		defer func() { outbox <- deviceCall{Op: "wifiPerformance"} }()
 	case "choose", "destination", "show":
 		return phone(q.Action, "", "")
+	case "copyInterval", "copyWake":
+		log := intervalLog()
+		if q.Action == "copyWake" {
+			if diagnosticsOff.Load() {
+				return false, nil
+			}
+			log = wakeReport()
+		}
+		if log == "" {
+			return false, errors.New("No log available yet.")
+		}
+		_, err := phone("copy", "", log)
+		return err == nil, err
 	case "copyDiagnostics", "copyTransfer":
+		if diagnosticsOff.Load() {
+			return map[string]any{"ok": false, "log": ""}, nil
+		}
 		if q.Action == "copyTransfer" {
 			q.Action = "transferLog"
 		} else {

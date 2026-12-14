@@ -1,5 +1,3 @@
-//go:build darwin || mactest
-
 package main
 
 import (
@@ -110,7 +108,7 @@ func beginWakeLog() {
 	}
 	wakeLog.Lock()
 	wakeLog.start = time.Now()
-	wakeLog.lines = []string{"Frameport " + appVersion + " · X-E5 · Mac gallery Bluetooth"}
+	wakeLog.lines = []string{"Frameport " + appVersion + " · X-E5 · " + standbyPlatform + " gallery Bluetooth"}
 	wakeLog.Unlock()
 }
 func wakeNote(format string, args ...any) {
@@ -179,7 +177,6 @@ on('copyWake',async()=>{await api('copyWake');$('copyWake').textContent='Copied'
 		"</section>\n<section id=\"previewSettings\">", `<label><span><b>Diagnostics</b><small>Record troubleshooting logs in memory and check standby after disconnecting. Enable before connecting. The interval test is always available.</small></span><input type="checkbox" role="switch" class="toggle" id="diagnosticLogging" checked></label>
 </section>
 <section id="previewSettings">`,
-		"'restore','smallRequests']", "'restore','smallRequests','diagnosticLogging']",
 		"async function logs(){", "async function logs(){if(!$('diagnosticLogging').checked)return;",
 		"Open Gallery diagnostics below and choose Copy diagnostics.", "Choose Refresh to check the camera again.",
 		"Choose Copy diagnostics below to see the Bluetooth result.", "Disconnect and try again.",

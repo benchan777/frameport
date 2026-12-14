@@ -250,7 +250,6 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <h3 id="prefsTitle">Connection</h3>
 <label><span><b>Open gallery automatically</b><small>Start loading previews once Frameport verifies the camera network.</small></span><input type="checkbox" role="switch" class="toggle" id="autoGallery" checked></label>
 <label><span><b>Restore previous Wi-Fi</b><small>When you disconnect or quit, ask macOS to rejoin the network Frameport switched away from.</small></span><input type="checkbox" role="switch" class="toggle" id="restore" checked></label>
-<label id="macTransfer"><span><b>Use 4 MB photo requests</b><small>Turn off to use the previous camera limit of up to 12.58 MB. Applies to the next photo.</small></span><input type="checkbox" role="switch" class="toggle" id="smallRequests" checked></label>
 </section>
 <section id="previewSettings"><div id="thumbUsage" style="font-weight:600;margin-bottom:8px">Thumbnail cache</div><button id="clearThumbs">Clear thumbnail cache</button>
 <small id="thumbStatus" role="status">Clearing previews keeps your imported photos.</small></section>
@@ -713,7 +712,7 @@ function connectionView(){
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
 }
-for(const id of ['autoGallery','restore','smallRequests']){
+for(const id of ['autoGallery','restore','diagnosticLogging']){
  if(!$(id))continue
  $(id).onchange=async()=>{
   const input=$(id),next=input.checked

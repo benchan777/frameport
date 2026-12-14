@@ -19,7 +19,7 @@ func TestMobilePage(t *testing.T) {
 			t.Fatal(needle)
 		}
 	}
-	for _, needle := range []string{"await fetch(", "Prefer fast connect", "macTransfer", "Use 4 MB photo requests", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
+	for _, needle := range []string{"await fetch(", "Prefer fast connect", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
 		if strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -126,6 +126,8 @@ func runMobileGalleryLaunch(t *testing.T, mode string) {
 					launched = true
 					postDevice(t, deviceReply{Session: l.id, Key: ap, Data: shortValue(0x8001)})
 				}
+			case "galleryReady":
+				continue
 			case "subscribe", "findQuick":
 			default:
 				t.Fatal(q)
@@ -339,5 +341,30 @@ func TestMobileJoinHistory(t *testing.T) {
 	}
 	if strings.Contains(log, "fictional-key") || strings.Contains(log, "Test-camera") {
 		t.Fatal("logged credentials")
+	}
+}
+
+func TestAndroidStandbyMeasurementWithoutDiagnostics(t *testing.T) {
+	off := diagnosticsOff.Swap(true)
+	defer diagnosticsOff.Store(off)
+	mobileNotice(deviceReply{Key: "intervalBegin"})
+	for i := 1; i <= 4; i++ {
+		mobileNotice(deviceReply{Key: "intervalAd", Text: startupRED, DBM: -60, Elapsed: int64(i) * 500000000, Data: []byte{1, 0, 0, 0, 0, 0, 0}})
+	}
+	mobileNotice(deviceReply{Key: "intervalEnd", Text: "Measurement complete"})
+	v := bleSnapshot(true)
+	if v.Count != 4 || v.Running || !strings.Contains(v.Details, "Median 500.0 ms") || !strings.Contains(v.Details, "-60 dBm") {
+		t.Fatal(v)
+	}
+}
+
+func TestAndroidWakeSignalIsolation(t *testing.T) {
+	l := &phoneLink{id: sequence.Add(1)}
+	phoneBLE.Store(l)
+	defer func() { phoneBLE.Store(nil); setBLESignal(0) }()
+	mobileNotice(deviceReply{Session: l.id, Key: "signal", DBM: -53})
+	mobileNotice(deviceReply{Session: l.id - 1, Key: "signal", DBM: -110})
+	if bleSnapshot(false).DBM != -53 {
+		t.Fatal("stale signal")
 	}
 }

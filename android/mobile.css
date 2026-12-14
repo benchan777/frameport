@@ -66,3 +66,11 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
  header strong small{font-size:11px!important}
  header i{width:17px;height:17px;border-width:4px;margin-right:6px;border-radius:5px}
 }
+@media(max-width:730px){
+ header:has(#leave:not([hidden])) #cameraLink{grid-area:2/1}
+ header:has(#leave:not([hidden])) #leave{grid-area:2/2}
+ #radioMeters{align-items:flex-start!important;justify-content:flex-start!important}
+ #startupOrigin,#radioMeters>div{font-size:11px!important}
+ #wakeDetails{margin:0 0 18px;overflow-wrap:anywhere}
+ #wakeDetails button{margin:4px 0}
+}

@@ -17,12 +17,6 @@ var deviceCSS string
 // Android serves no HTTP endpoint. The only transport is the local JNI bridge.
 func mobileHTML() string {
 	s := settingsHTML(page)
-	if a := strings.Index(s, `<label id="macTransfer">`); a >= 0 {
-		_, after, ok := strings.Cut(s[a:], "</label>")
-		if ok {
-			s = s[:a] + after
-		}
-	}
 	if darkMode.Load() {
 		s = strings.Replace(s, `data-theme="light"`, `data-theme="dark"`, 1)
 	}

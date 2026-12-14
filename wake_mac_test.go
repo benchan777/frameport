@@ -1,5 +1,3 @@
-//go:build darwin || mactest
-
 package main
 
 import (

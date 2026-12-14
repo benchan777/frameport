@@ -1,5 +1,3 @@
-//go:build darwin || mactest
-
 package main
 
 import (
@@ -9,6 +7,8 @@ import (
 	"sync"
 	"time"
 )
+
+var standbyPlatform = "Mac"
 
 const standbyWindow = 20
 const sampleWindow = 60 * time.Second
@@ -84,7 +84,7 @@ func (r *intervalRun) summary() string {
 			long++
 		}
 	}
-	return fmt.Sprintf("%s\nMedian %.1f ms · min %.1f ms · max %.1f ms\nLong gaps (>1.75× median) · %d. macOS may batch or miss broadcasts.", prefix, median, g[0], g[len(g)-1], long)
+	return fmt.Sprintf("%s\nMedian %.1f ms · min %.1f ms · max %.1f ms\nLong gaps (>1.75× median) · %d. The OS may batch or miss broadcasts.", prefix, median, g[0], g[len(g)-1], long)
 }
 func rssiText(n int) string {
 	if n >= 0 || n < -127 {
@@ -144,12 +144,12 @@ func intervalDone(r *intervalRun, why string) {
 	bleUI.Details = ""
 	if r != nil && !r.start.IsZero() {
 		bleUI.Result += fmt.Sprintf(" · %.1f s\n", time.Since(r.start).Seconds()) + r.summary()
-		bleUI.Details = "Frameport " + appVersion + " · Mac X-E5 standby · observed BLE intervals\n" + bleUI.Result + "\nCallback gaps below 10 ms merged.\n" + strings.Join(r.rows, "\n")
+		bleUI.Details = "Frameport " + appVersion + " · " + standbyPlatform + " X-E5 standby · observed BLE intervals\n" + bleUI.Result + "\nCallback gaps below 10 ms merged.\n" + strings.Join(r.rows, "\n")
 	}
 }
 func init() {
 	intervalLog = func() string { return bleSnapshot(true).Details }
-	macBLEAction = func(action string) (any, error) {
+	bleAction = func(action string) (any, error) {
 		switch action {
 		case "wakeMeasure", "wakeCancel", "wakeSignal":
 			if action == "wakeMeasure" && configActive() {

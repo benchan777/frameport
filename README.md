@@ -19,6 +19,8 @@ Frameport lets you jump to a shooting date, select a range of photos and track e
 
 ¹ Frameport uses its own backup format. Restore on a physical X-E5 remains unverified. Keep an independent XApp backup and only restore trusted files with matching firmware. Backups are unencrypted.
 
+In one X-E5 setup, Frameport connected over Bluetooth about **2–3× faster than XApp**. On a Pixel 11 Pro, Frameport transferred RAF files at **15–20 MB/s** with **Prioritize transfer speed** enabled. Keeping two Wi-Fi networks connected was much slower in those tests. Speeds vary by device and radio conditions.
+
 ## First import
 
 1. **Mac** — Unzip the Mac download and move Frameport to Applications. The app is ad hoc signed and lacks Apple notarization. **Android** — Install the APK from Releases.
@@ -26,4 +28,4 @@ Frameport lets you jump to a shooting date, select a range of photos and track e
 3. Choose a folder, select photos and press **Import**. For a range, select the first photo, then Shift-click the last on Mac or long-press it on Android. **Select all** covers the current page.
 4. Choose **Disconnect** when finished. You can clear local previews in Settings without deleting imports.
 
-**Experimental on Mac** — [Wake a paired X-E5 with its switch off](GUIDE.md#mac-remote-wake-experimental) and check whether it returns to standby after disconnecting.
+**Experimental on Mac and Android** — [Wake a paired X-E5 with its switch off](GUIDE.md#remote-wake-experimental) and check whether it returns to standby after disconnecting.

@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-var appVersion = "0.41.5"
-var macBLEAction func(string) (any, error)
+var appVersion = "0.41.6"
+var bleAction func(string) (any, error)
 var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
 
@@ -168,10 +168,10 @@ func action(q request) (any, error) {
 			return "", nil
 		}
 	}
-	if macBLEAction != nil {
+	if bleAction != nil {
 		switch q.Action {
 		case "wakeSignal", "wakeMeasure", "wakeCancel", "intervalReport", "intervalStatus":
-			return macBLEAction(q.Action)
+			return bleAction(q.Action)
 		}
 	}
 	if (q.Action == "wakeReport" || q.Action == "copyWake" || q.Action == "copyInterval") && galleryWakeLog != nil {
@@ -215,7 +215,7 @@ func action(q request) (any, error) {
 	switch q.Action {
 	case "option":
 		err := setOption(q.Option, q.Enabled)
-		if err == nil && q.Option == "diagnosticLogging" && !q.Enabled && macBLEAction != nil {
+		if err == nil && q.Option == "diagnosticLogging" && !q.Enabled && bleAction != nil {
 			bluetooth("disableDiagnostics")
 		}
 		return true, err

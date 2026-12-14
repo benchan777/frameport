@@ -18,12 +18,12 @@ func preferencesInTemp(t *testing.T) {
 }
 func TestConnectionPreferences(t *testing.T) {
 	preferencesInTemp(t)
-	if preferences() != (connectionSettings{true, true, true, false}) {
+	if preferences() != (connectionSettings{true, true, false}) {
 		t.Fatal("defaults")
 	}
 	for i := 0; i < 8; i++ {
-		want := connectionSettings{i&1 != 0, i&2 != 0, i&4 != 0, false}
-		for id, v := range map[string]bool{"autoGallery": want.Gallery, "restore": want.Restore, "smallRequests": want.SmallRequests} {
+		want := connectionSettings{i&1 != 0, i&2 != 0, i&4 != 0}
+		for id, v := range map[string]bool{"autoGallery": want.Gallery, "restore": want.Restore, "diagnosticLogging": want.Diagnostics} {
 			if e := setOption(id, v); e != nil {
 				t.Fatal(e)
 			}
@@ -99,7 +99,7 @@ func TestOlderConnectionFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadConnections()
-	if preferences() != (connectionSettings{false, true, true, false}) || strings.Contains(page, `id="single"`) {
+	if preferences() != (connectionSettings{false, true, false}) || strings.Contains(page, `id="single"`) {
 		t.Fatal("old setting migration")
 	}
 	if setOption("single", true) == nil {

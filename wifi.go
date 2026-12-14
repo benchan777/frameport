@@ -81,6 +81,9 @@ func (s *wifiStartup) label() string {
 	return fmt.Sprintf("Starting camera Wi-Fi · attempt %d of %d", s.attempt, maxWiFiStarts)
 }
 func (s *wifiStartup) record(w wifiState) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	if s.attempt == 0 {
 		return
 	}

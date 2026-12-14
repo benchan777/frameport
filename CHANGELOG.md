@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.6 · Mac and Android prerelease
+
+- Remove the Mac 4 MB request option and use the same camera-limited original downloads on both platforms.
+- Android automatic setup can wake a bonded X-E5 with Connect While Power Off enabled. Follow the same device through reconnection and let the camera manage standby after disconnect.
+- Android shows Bluetooth strength and session origin, hides Camera stats and Backup & Restore in the gallery, and offers the 60-second standby interval test.
+- Android diagnostics are opt-in. Enable them before connecting for detailed logs, transfer monitoring and a passive standby check.
+- Add observed X-E5 performance to the README. Android wake and standby behavior still need physical camera testing.
+
 ## 0.41.5 · Mac prerelease
 
 - Add **Settings → Diagnostics**, off by default. Enable it before reproducing a problem to see detailed logs.

@@ -1,0 +1,103 @@
+//go:build android || mobiletest
+
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+)
+
+var phoneIntervals struct {
+	sync.Mutex
+	run *intervalRun
+}
+
+// The main looper checks the bonded address before emitting an observation.
+// Keep raw addresses out of the UI and restore the company ID omitted by ScanRecord.
+func phoneObservation(r deviceReply) bool {
+	switch r.Key {
+	case "finalPower":
+		if !diagnosticsOff.Load() {
+			_, label := remoteSwitch(r.Data)
+			wakeNote("Disconnect · %s", label)
+		}
+	case "standbyAd":
+		if !diagnosticsOff.Load() {
+			_, label := startupMatch(r.Text, append([]byte{0xd8, 4}, r.Data...), "paired", "paired")
+			wakeNote("After release · %.4s · %s · %s", r.Text, rssiText(r.DBM), label)
+		}
+	case "standbyEnd":
+		wakeNote("%s", r.Text)
+	case "intervalBegin", "intervalAd", "intervalEnd":
+		phoneIntervals.Lock()
+		defer phoneIntervals.Unlock()
+		switch r.Key {
+		case "intervalBegin":
+			phoneIntervals.run = &intervalRun{start: time.Now()}
+			bleUI.Lock()
+			bleUI.Running = true
+			bleUI.Result = "Listening for standby broadcasts…"
+			bleUI.Details = ""
+			bleUI.Count = 0
+			bleUI.Unlock()
+		case "intervalAd":
+			if run := phoneIntervals.run; run != nil {
+				run.add(run.start.Add(time.Duration(r.Elapsed)), r.Text, append([]byte{0xd8, 4}, r.Data...), "paired", "paired", r.DBM)
+				bleUI.Lock()
+				bleUI.Count = len(run.rows)
+				bleUI.Unlock()
+			}
+		case "intervalEnd":
+			intervalDone(phoneIntervals.run, r.Text)
+			phoneIntervals.run = nil
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func phoneWakeAction(op string) (any, error) {
+	switch op {
+	case "wakeMeasure", "wakeCancel":
+		if op == "wakeMeasure" && (configActive() || phoneBLE.Load() != nil || bleSnapshot(false).Running) {
+			return nil, errors.New("Finish the current Bluetooth task first.")
+		}
+		if _, err := dispatch(context.Background(), 90*time.Second, deviceCall{Op: op}); err != nil {
+			return nil, err
+		}
+	case "wakeSignal":
+		if l := phoneBLE.Load(); l != nil && l.job == nil && l.ctx.Err() == nil {
+			select {
+			case outbox <- deviceCall{Op: op, Session: l.id}:
+			default:
+			}
+		}
+	}
+	return bleSnapshot(op == "intervalReport"), nil
+}
+
+func (l *phoneLink) samplePower(phase string) {
+	var b []byte
+	if l.props[powerKey]&2 != 0 {
+		var err error
+		b, err = l.read(powerKey)
+		if err != nil {
+			wakeNote("%s · power state unavailable", phase)
+		}
+	}
+	if !diagnosticsOff.Load() {
+		_, label := remoteSwitch(b)
+		wakeNote("%s · %s", phase, label)
+	}
+	if len(b) == 2 {
+		l.wake.classify(phase, u16(b))
+	}
+	phoneGuard.Lock()
+	defer phoneGuard.Unlock()
+	if phoneBLE.Load() == l && l.ctx.Err() == nil {
+		showOrigin(l.wake.origin)
+	}
+}

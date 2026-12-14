@@ -17,7 +17,6 @@ import (
 // path is timed. Preview traffic and retries never inflate the goodput.
 type transferTrace struct {
 	intervals                                string
-	mode                                     string
 	probe                                    *pauseProbe
 	job                                      *photoJob
 	started, dataStart                       time.Time
@@ -203,9 +202,6 @@ func (d *transferTrace) report(state string, received, total uint32) string {
 	fmt.Fprintf(&b, "%d/%d B · %.2f s total · %.2f MB/s end to end\n", received, total, elapsed.Seconds(), mbps(received, elapsed))
 	fmt.Fprintf(&b, "Download loop %.2f s · %.2f MB/s (%.2f Mbps) · includes temp writes and retries\n", d.download.Seconds(), rate, 8*rate)
 	fmt.Fprintf(&b, "Setup through metadata %d ms · temp writes %d ms · verify/sync %d ms · publish %d ms (%s)\n", d.setup.Milliseconds(), d.writes.Milliseconds(), d.verify.Milliseconds(), d.publish.Milliseconds(), d.destination)
-	if d.mode != "" {
-		fmt.Fprintf(&b, "Mac request mode · %s\n", d.mode)
-	}
 	fmt.Fprintf(&b, "D235 %d B · request limit %d B · %d requests · %d busy · %d short\n", d.advertised, d.window, d.chunks, d.busy, d.short)
 	fmt.Fprintf(&b, "101B totals · wait for first payload %d ms · receiving %d ms · final reply %d ms\n", d.first.Milliseconds(), d.body.Milliseconds(), d.tail.Milliseconds())
 	fmt.Fprintf(&b, "%d payload reads · %d gaps ≥200 ms (%d ms combined) · longest %d ms\n", d.reads, d.stalls, d.stalled.Milliseconds(), d.longest.Milliseconds())

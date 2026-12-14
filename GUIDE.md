@@ -27,7 +27,7 @@ bash android/build.sh
 
 ## Mac camera connection
 
-**Settings → Use 4 MB photo requests** is on by default. Turn it off for the 0.36 limit of up to 12,582,880 bytes. Both modes respect any smaller maximum from the camera. Changes apply from the next original photo. Thumbnails use the same requests in both modes.
+Frameport requests up to 12,582,880 bytes at a time and respects smaller limits reported by the X-E5.
 
 For a comparison, import the same RAF once in each mode without moving the camera or Mac. Choose **Copy transfer log** after each import. Each log shows the mode, actual request limit, roughly one-second payload rates, file position and the final partial interval. Compare the same region of the file in both runs. The Mac reports local TCP recovery and reordering flags, retransmission timeout (RTO), outgoing retransmitted bytes and incoming out-of-order bytes when available. These readings cannot establish the camera’s retransmission count or prove a cause for pauses.
 
@@ -47,9 +47,9 @@ open build/Frameport.app
 
 The script creates a locally ad hoc signed app. It does not notarize it. The optional Linux cross-build path uses rcodesign and Python 3.
 
-## Diagnostics on Mac
+## Diagnostics
 
-Starting with 0.41.5, **Settings → Diagnostics** is off by default. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+Starting with Mac 0.41.5 and Android 0.41.6, **Settings → Diagnostics** is off by default. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
 
 ## Transfer diagnostics
 
@@ -80,9 +80,11 @@ Camera stats and automatic photo setup share a single CoreBluetooth identifier. 
 
 The first connection scans for an X-E5. For automatic gallery connections on Mac, Frameport checks for startup advertisements from the remembered X-E5 for up to two seconds before trying a direct connection. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
 
-### Mac remote wake (experimental)
+### Remote wake (experimental)
 
-Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. The Mac must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
+Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. Frameport must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
+
+On Android, use automatic setup with the bonded X-E5. Keep Frameport in the foreground during interval measurements. Android may throttle repeated scans. If detection fails, turn the switch on and reconnect.
 
 While the camera starts, Frameport shows **Waking your X-E5…**. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
 
@@ -90,7 +92,7 @@ Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 
-**Bluetooth interval test** below the connection panel includes **Measure interval**. With Diagnostics enabled, it also shows the wake log. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. macOS may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
+**Bluetooth interval test** below the connection panel includes **Measure interval**. With Diagnostics enabled, it also shows the wake log. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 

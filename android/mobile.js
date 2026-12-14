@@ -53,7 +53,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  new MutationObserver(()=>Native.appearance(document.documentElement.dataset.theme==='dark')).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
  let previous=false
  const update=()=>{
-  const active=!$('stop').hidden||!$('gallery').hidden||$('readStats').disabled||!$('backupWork').hidden
+  const active=!$('intervalStop').hidden||!$('stop').hidden||!$('gallery').hidden||$('readStats').disabled||!$('backupWork').hidden
   if(previous!==active){Native.awake(active);previous=active}
  }
  new MutationObserver(update).observe(document.body,{attributes:true,subtree:true,attributeFilter:['disabled','hidden']})
