@@ -919,6 +919,7 @@ func makeDelegate() ID {
 		"peripheral:didWriteValueForCharacteristic:error:":              wrote,
 		"peripheral:didUpdateNotificationStateForCharacteristic:error:": notified,
 	}
+	addPreferenceMethods(table)
 	var methods []objc.MethodDef
 	for s, f := range table {
 		methods = append(methods, objc.MethodDef{Cmd: sel(s), Fn: f})

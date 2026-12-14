@@ -8,17 +8,18 @@ import (
 	"sync/atomic"
 )
 
-var darkMode atomic.Bool
+var darkMode, followSystem atomic.Bool
 var themeLock sync.Mutex
 var applyAppAppearance = func() {}
 
 func appearancePath() string { return filepath.Join(filepath.Dir(preference), "appearance") }
 func loadAppearance() {
 	data, _ := os.ReadFile(appearancePath())
+	followSystem.Store(string(data) == "auto")
 	darkMode.Store(string(data) == "dark")
 }
 func changeAppearance(theme string) error {
-	if theme != "light" && theme != "dark" {
+	if theme != "light" && theme != "dark" && theme != "auto" {
 		return errors.New("unknown appearance")
 	}
 	themeLock.Lock()
@@ -26,6 +27,7 @@ func changeAppearance(theme string) error {
 	if err := writePreference(appearancePath(), theme); err != nil {
 		return err
 	}
+	followSystem.Store(theme == "auto")
 	darkMode.Store(theme == "dark")
 	bluetooth("appearance")
 	return nil

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var appVersion = "0.41.6"
+var appVersion = "0.43.0"
 var bleAction func(string) (any, error)
 var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
@@ -510,7 +510,9 @@ func serve() string {
 		if r.Method == "GET" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			body := settingsHTML(page)
-			if darkMode.Load() {
+			if followSystem.Load() {
+				body = strings.Replace(body, `data-theme="light"`, `data-theme="light" data-auto="true"`, 1)
+			} else if darkMode.Load() {
 				body = strings.Replace(body, `data-theme="light"`, `data-theme="dark"`, 1)
 			}
 			io.WriteString(w, body)

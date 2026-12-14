@@ -62,6 +62,7 @@ func TestLiveCounter(t *testing.T) {
 	}
 }
 func TestAppearancePreference(t *testing.T) {
+	defer followSystem.Store(followSystem.Load())
 	old, initial, action := preference, darkMode.Load(), bluetooth
 	defer func() { preference = old; darkMode.Store(initial); bluetooth = action }()
 	preference = filepath.Join(t.TempDir(), "settings", "destination")
@@ -74,7 +75,7 @@ func TestAppearancePreference(t *testing.T) {
 	if darkMode.Load() {
 		t.Fatal("first launch")
 	}
-	for _, theme := range []string{"dark", "light"} {
+	for _, theme := range []string{"dark", "auto", "light"} {
 		if err := changeAppearance(theme); err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestAppearancePreference(t *testing.T) {
 		}
 		darkMode.Store(theme != "dark")
 		loadAppearance()
-		if darkMode.Load() != (theme == "dark") {
+		if darkMode.Load() != (theme == "dark") || followSystem.Load() != (theme == "auto") {
 			t.Fatal(theme)
 		}
 	}

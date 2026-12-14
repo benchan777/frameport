@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.0 · Mac
+
+- Open a separate native Settings window with **⌘,**. Its toolbar remembers the last section. **⌘W** closes the focused window.
+- Choose **General → Auto** to follow macOS appearance changes. Light and Dark remain available.
+- Change the import folder, reveal it in Finder and manage the thumbnail cache in Storage. The main window keeps its folder controls.
+- Find diagnostics and the Bluetooth interval test in Advanced. Open **About Frameport** from the app menu for version information, GitHub and licenses.
+
 ## 0.42.5 · Android
 
 - One location sharing switch now covers background operation and automatic camera detection. Sharing stays off until you start it.

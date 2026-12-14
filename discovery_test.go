@@ -20,9 +20,20 @@ func TestMacJoinRequiresReadyNetwork(t *testing.T) {
 	}
 }
 
+func TestMacSettingsBridge(t *testing.T) {
+	for _, hook := range []string{"messageHandlers?.frameportSettings", "window.macPreferences=", "window.macStorageVisible", "prefers-color-scheme: dark", "await destination('choose')", "await $('clearThumbs').onclick()", "api('intervalStatus')", "api('copyInterval')"} {
+		if !strings.Contains(page, hook) {
+			t.Errorf("missing Mac settings hook %q", hook)
+		}
+	}
+	if strings.Count(page, "window.macPreferences=") != 1 {
+		t.Fatal("expected a single settings bridge")
+	}
+}
+
 func TestMacPage(t *testing.T) {
 	html := settingsHTML(page)
-	if !strings.Contains(html, "0.41.6</small>") || !strings.Contains(html, "Gallery diagnostics") {
+	if !strings.Contains(html, appVersion+"</small>") || !strings.Contains(html, "Gallery diagnostics") {
 		t.Fatal("wrong page")
 	}
 	for _, needle := range []string{`id="wifiMeter"`, "startMeter(gallery)", "gallery.offline=true;stopMeter()", "gallery=null;stopMeter()", "api('wifiSignal')"} {

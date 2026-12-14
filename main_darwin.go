@@ -24,12 +24,10 @@ func init() { runtime.LockOSThread() }
 
 type rect struct{ X, Y, W, H float64 }
 
-var webView ID
+var webView, mainWindow ID
 
 func showSettings(_ ID, _ SEL, _ ID) {
-	if webView != 0 {
-		msg(webView, "evaluateJavaScript:completionHandler:", str("window.openSettings && window.openSettings()"), ID(0))
-	}
+	openPreferences()
 }
 
 func main() {
@@ -42,6 +40,7 @@ func main() {
 	app := msg(cls("NSApplication"), "sharedApplication")
 	msg(app, "setActivationPolicy:", 0)
 	delegate := makeDelegate()
+	prefsDelegate = delegate
 	msg(app, "setDelegate:", delegate)
 	bluetooth = func(s string) {
 		runtime.LockOSThread()
@@ -53,14 +52,25 @@ func main() {
 	menu := msg(cls("NSMenu"), "new")
 	item := msg(menu, "addItemWithTitle:action:keyEquivalent:", str("Frameport"), SEL(0), str(""))
 	sub := msg(cls("NSMenu"), "new")
+	about := msg(sub, "addItemWithTitle:action:keyEquivalent:", str("About Frameport"), sel("frameportAbout:"), str(""))
+	msg(about, "setTarget:", delegate)
+	msg(sub, "addItem:", msg(cls("NSMenuItem"), "separatorItem"))
 	settings := msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Settings…"), sel("openFrameportSettings:"), str(","))
 	msg(settings, "setTarget:", delegate)
 	msg(sub, "addItem:", msg(cls("NSMenuItem"), "separatorItem"))
 	msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Quit Frameport"), sel("terminate:"), str("q"))
 	msg(item, "setSubmenu:", sub)
+	fileItem := msg(menu, "addItemWithTitle:action:keyEquivalent:", str("File"), SEL(0), str(""))
+	fileMenu := msg(msg(cls("NSMenu"), "alloc"), "initWithTitle:", str("File"))
+	msg(fileMenu, "addItemWithTitle:action:keyEquivalent:", str("Close Window"), sel("performClose:"), str("w"))
+	msg(fileItem, "setSubmenu:", fileMenu)
 	msg(app, "setMainMenu:", menu)
 	address := serve()
 	applyAppAppearance = func() {
+		if followSystem.Load() {
+			msg(app, "setAppearance:", ID(0))
+			return
+		}
 		name := "NSAppearanceNameAqua"
 		if darkMode.Load() {
 			name = "NSAppearanceNameDarkAqua"
@@ -75,7 +85,11 @@ func main() {
 	win := msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", bounds, 15, 2, false)
 	msg(win, "setDelegate:", delegate)
 	msg(win, "setTitle:", str("Frameport"))
-	view := msg(msg(cls("WKWebView"), "alloc"), "initWithFrame:configuration:", bounds, msg(cls("WKWebViewConfiguration"), "new"))
+	mainWindow = win
+	prefsURL = address
+	config := msg(cls("WKWebViewConfiguration"), "new")
+	msg(msg(config, "userContentController"), "addScriptMessageHandler:name:", delegate, str("frameportSettings"))
+	view := msg(msg(cls("WKWebView"), "alloc"), "initWithFrame:configuration:", bounds, config)
 	webView = view
 	msg(win, "setContentView:", view)
 	url := msg(cls("NSURL"), "URLWithString:", str(address))

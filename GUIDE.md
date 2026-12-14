@@ -70,9 +70,19 @@ open build/Frameport.app
 
 The script creates a locally ad hoc signed app. It does not notarize it. The optional Linux cross-build path uses rcodesign and Python 3.
 
+## Mac settings
+
+Use **Frameport → Settings…** or **⌘,**. Changes take effect immediately. Close Settings with **⌘W**. Frameport remembers the last section.
+
+- **General** offers Light, Dark and Auto appearance. Auto follows macOS. Choose whether to open the gallery automatically and restore your previous Wi-Fi on disconnect.
+- **Storage** shows the import folder and thumbnail cache usage. Changing the destination also updates the main window.
+- **Advanced** contains diagnostic logging and the 60-second Bluetooth interval test.
+
+Open **Frameport → About Frameport** for the version, camera model, repository and licenses.
+
 ## Diagnostics
 
-Diagnostics is off by default. On Mac, use **Settings → Diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+Diagnostics is off by default. On Mac, use **Settings → Advanced → Record diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
 
 ## Transfer diagnostics
 
@@ -89,7 +99,7 @@ With transfer diagnostics enabled, Frameport samples the camera connection every
 3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop now** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
-Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Settings → Clear thumbnail cache** removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
+Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Clear Thumbnail Cache** in Storage settings removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
 
 Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.
 
@@ -113,11 +123,11 @@ On Android, use automatic setup with the bonded X-E5. Frameport first opens a de
 
 While the camera starts, Frameport shows **Waking your X-E5…**. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
 
-Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable **Settings → Diagnostics** before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
+Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable **Settings → Advanced → Record diagnostics** before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 
-**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and below the connection panel on Mac) includes **Measure interval**. With Diagnostics enabled, it also shows the wake log. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
+**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and **Settings → Advanced** on Mac) includes **Measure interval**. On Mac, enabling diagnostics also reveals the Bluetooth wake log on the connection screen. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 
