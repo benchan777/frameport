@@ -362,7 +362,11 @@ func characteristics(_ ID, _ SEL, p, s, e ID) {
 	}
 	required := []string{identity, client, ssid, launch}
 	if nativeSettings != nil {
-		required = []string{identity, client, backupRequest, backupState, fileState, fileResult, fileIndex, blockSize, fileBlock, fileInfo}
+		req, state := backupRequest, backupState
+		if nativeSettings.stats {
+			req, state = vitalRequest, vitalState
+		}
+		required = []string{identity, client, req, state, fileState, fileResult, fileIndex, blockSize, fileBlock, fileInfo}
 	}
 	for _, k := range required {
 		if found[k] == 0 {

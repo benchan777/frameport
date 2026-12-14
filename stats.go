@@ -19,36 +19,81 @@ const (
 	lensProduct  = "68887A7A-10A7-4A4A-AADD-6F9DB1ABAA0E"
 )
 
+// The normal status response excludes identifiers, error text and unrecognized
+// fields. The separate details action returns the last verified report on request.
+type reportDetails struct {
+	Vital     string
+	Bluetooth map[string]string
+}
 type cameraReport struct {
 	Firmware, Lens string
 	ReadAt         time.Time
 	Counters       map[string]uint64
+	Dates          map[string]string
+	Device         map[string]string
+	Logging        map[string]string
+	FieldCount     int
+	private        reportDetails
 }
 
-// Do not pass through serial numbers, raw error logs or unknown fields.
-func parseVital(data []byte) (map[string]uint64, error) {
+var vitalCounters = []string{
+	"total_shot_count", "front_curtain_shutter_count", "rear_curtain_shutter_count",
+	"electronic_shutter_count", "shutter_exchange_count", "shutter_upper_limit_count",
+	"lens_attachment_count", "flash_count", "start_count", "total_operation_second",
+	"shooting_mode_operation_second", "evf_total_display_second", "dust_reduction_count",
+	"usb_insertion_count", "ok_switch_count", "s1_switch_count", "zoom_drive_steps",
+	"battery_end_detection", "cmos_temp_performance", "cmos_temp_function",
+	"cmos_temp_unguaranteed", "variable_finder_switching", "command_dial_rotation",
+	"command_dial_push", "gps_positioning_second", "temp_warning_count", "temp_warning_power_off_count",
+}
+
+func reading(v json.RawMessage) (uint64, bool) {
+	n, err := strconv.ParseUint(strings.Trim(string(v), "\""), 10, 53)
+	return n, err == nil && n != 0xffffffff
+}
+func (r *cameraReport) parseVital(data []byte) error {
 	data = bytes.TrimSpace(bytes.TrimRight(data, "\x00"))
 	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil {
-		return nil, errors.New("the camera report was not readable JSON")
+		return errors.New("the camera report was not readable JSON")
 	}
-	counts := make(map[string]uint64)
-	for _, key := range []string{"total_shot_count", "front_curtain_shutter_count", "rear_curtain_shutter_count", "electronic_shutter_count", "lens_attachment_count", "flash_count", "start_count", "total_operation_second", "shooting_mode_operation_second", "evf_total_display_second", "dust_reduction_count", "usb_insertion_count", "shutter_exchange_count"} {
-		value := fields[key]
-		if len(value) == 0 {
+	r.Counters = map[string]uint64{}
+	for _, key := range vitalCounters {
+		if n, ok := reading(fields[key]); ok {
+			r.Counters[key] = n
+		}
+	}
+	if len(r.Counters) == 0 {
+		return fmt.Errorf("no recognized counters in the camera report (%d fields)", len(fields))
+	}
+	var age map[string]json.RawMessage
+	if json.Unmarshal(fields["battery_age"], &age) == nil {
+		for _, slot := range []string{"body", "body_L", "body_R", "grip", "grip_L", "grip_R"} {
+			if n, ok := reading(age[slot]); ok && n <= 100 {
+				r.Counters["battery_age_"+slot] = n
+			}
+		}
+	}
+	r.Dates = map[string]string{}
+	for _, key := range []string{"cmos_cleaning_datetime", "sensor_dust_check_datetime"} {
+		var date string
+		if json.Unmarshal(fields[key], &date) != nil || len(date) < 8 || len(date) > 50 || strings.IndexFunc(date, func(c rune) bool { return !strings.ContainsRune("0123456789-+: /.TZ", c) }) >= 0 || strings.Trim(date, "0-+: /.TZ") == "" {
 			continue
 		}
-		s := strings.Trim(string(value), "\"")
-		n, err := strconv.ParseUint(s, 10, 53)
-		if err == nil && n != 0xffffffff {
-			counts[key] = n
+		r.Dates[key] = date
+	}
+	// Keep all fields, even sentinels and nested values, with original number
+	// precision. Limit extra indentation for unusual or deeply nested reports.
+	r.FieldCount = len(fields)
+	r.private.Vital = string(data)
+	if len(data) < 65536 && bytes.Count(data, []byte("{"))+bytes.Count(data, []byte("[")) < 128 {
+		var pretty bytes.Buffer
+		if json.Indent(&pretty, data, "", "  ") == nil {
+			r.private.Vital = pretty.String()
 		}
 	}
-	if len(counts) == 0 {
-		return nil, fmt.Errorf("no recognized counters in the camera report (%d fields)", len(fields))
-	}
-	return counts, nil
+	return nil
 }
 
 func cleanLens(b []byte) string {
@@ -63,7 +108,10 @@ func cleanLens(b []byte) string {
 func (j *settingsJob) readStats(fw string) (string, error) {
 	w := &j.wire
 	j.stage("Reading camera stats", "Keep the camera on and close to your Mac.")
-	report := &cameraReport{Firmware: fw}
+	report := &cameraReport{Firmware: fw, Device: map[string]string{}, private: reportDetails{Bluetooth: map[string]string{}}}
+	for k, b := range w.setupValues {
+		report.record(k, b)
+	}
 	if j.canReadLens {
 		b, e := w.do("read", lensProduct, nil)
 		if e == nil {
@@ -91,17 +139,21 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 	if size > 0 && size < len(data) && len(bytes.Trim(data[size:], " \r\n\t\x00")) == 0 {
 		data = data[:size]
 	}
-	report.Counters, err = parseVital(data)
+	err = report.parseVital(data)
 	if err != nil {
 		return "", err
 	}
 	report.ReadAt = time.Now()
 	w.trace(fmt.Sprintf("Report verified · %d counters", len(report.Counters)))
-	config.Lock()
-	if config.job == j {
-		config.status.Report = report
-	}
-	config.Unlock()
+	// Publish the immutable snapshot even if the final acknowledgement fails.
+	defer func() {
+		config.Lock()
+		if config.job == j {
+			config.status.Report = report
+			config.lastReport = report
+		}
+		config.Unlock()
+	}()
 	// XApp acknowledges a log file with Success, waits for processing (4),
 	// then sends Finish. The backup workflow instead sends Finish immediately.
 	if err = w.write(fileResult, shortValue(1)); err != nil {
@@ -121,5 +173,6 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 	default:
 		return "", fmt.Errorf("unexpected camera report completion state %d", state)
 	}
+	j.readAdditionalStats(report)
 	return "Camera stats updated.", nil
 }

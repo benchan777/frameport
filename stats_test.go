@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Use the same block generator as settings but require the distinct Vital
@@ -22,6 +24,12 @@ func bindVital(j *settingsJob, c *fileCamera, visit func(fileEvent)) {
 		switch e.key {
 		case lensProduct:
 			reply([]byte("XF23mmF2 R WR\x00"))
+		case lensFirmware:
+			reply([]byte("02.04"))
+		case lensSerial:
+			reply([]byte("private lens"))
+		case "2A19":
+			reply([]byte{86})
 		case vitalRequest:
 			j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(1)}
 			reply(nil)
@@ -38,6 +46,7 @@ func bindVital(j *settingsJob, c *fileCamera, visit func(fileEvent)) {
 	}
 }
 func TestCameraReport(t *testing.T) {
+	defer func() { config.Lock(); config.lastReport = nil; config.Unlock() }()
 	old := preference
 	defer func() { preference = old }()
 	preference = filepath.Join(t.TempDir(), "destination")
@@ -99,5 +108,91 @@ func TestCameraReport(t *testing.T) {
 		if _, err := os.Stat(settingsDir()); !os.IsNotExist(err) {
 			t.Fatal("stats created a backup")
 		}
+	}
+}
+
+func TestExtendedStats(t *testing.T) {
+	defer func() {
+		config.Lock()
+		config.job = nil
+		config.status = settingsStatus{}
+		config.lastReport = nil
+		config.Unlock()
+	}()
+	j := newJob()
+	c := fileCamera{separateChecksum: true, data: []byte(`{"body_serial_number":"private body","error_log":"private error","total_shot_count":871,"command_dial_push":0,"ok_switch_count":700,"gps_positioning_second":4294967295,"battery_age":{"body":12,"grip":255,"body_L":null},"cmos_cleaning_datetime":"2026-11-26","sensor_dust_check_datetime":"0000-00-00","extra":{"unrecognized":987654321123456789}}`)}
+	caps := map[string]uint{lensFirmware: 2, "2A19": 2, lensSerial: 2, bodySerial: 8, resizeRate: 0x10, ssid: 2, "E809256A-915C-4967-92E8-53B7D4CAD213": 2}
+	j.extraReads = readableStats(func(k string) uint { return caps[k] })
+	if len(j.extraReads) != 3 {
+		t.Fatal(j.extraReads)
+	}
+	j.wire.setupValues = map[string][]byte{loggingSetting: {1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0}, powerKey: {1, 2}, remoteBootSetting: {1, 0}}
+	done := false
+	bindVital(j, &c, func(e fileEvent) {
+		if e.key == fileResult && u16(e.data) == 3 {
+			done = true
+		}
+		for _, k := range j.extraReads {
+			if e.key == k && (!done || e.kind != "read") {
+				t.Fatal("optional read out of order")
+			}
+		}
+	})
+	config.Lock()
+	config.job = j
+	config.status = settingsStatus{Stats: true}
+	config.Unlock()
+	j.ready <- "01.12"
+	if _, err := j.transfer("Stats", savedSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	s := configStatus()
+	r := s.Report
+	if r == nil || r.Device["Lens firmware"] != "02.04" || r.Device["Battery charge"] != "86%" || r.Device["Power switch"] != "On" || r.Logging["Shooting events"] != "On" || r.Device["Remote power-on"] != "On" {
+		t.Fatal("device report incomplete")
+	}
+	if r.Counters["battery_age_body"] != 12 || len(r.Counters) != 4 || len(r.Dates) != 1 || r.FieldCount != 10 {
+		t.Fatal(r.Counters, r.Dates, r.FieldCount)
+	}
+	ordinary, _ := json.Marshal(s)
+	if bytes.Contains(ordinary, []byte("private")) || bytes.Contains(ordinary, []byte("unrecognized")) {
+		t.Fatal("private value leaked")
+	}
+	if _, err := action(request{Action: "cameraReportDetails", ID: "stale"}); err == nil {
+		t.Fatal("stale report returned")
+	}
+	full, err := action(request{Action: "cameraReportDetails", ID: r.ReadAt.Format(time.RFC3339Nano)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail := full.(reportDetails)
+	if !strings.Contains(detail.Vital, "987654321123456789") || !strings.Contains(detail.Vital, "private body") || detail.Bluetooth["Lens serial"] != "private lens" {
+		t.Fatal("fields lost")
+	}
+}
+
+func TestOptionalFailures(t *testing.T) {
+	j := newJob()
+	j.wire.timeout = 10 * time.Millisecond
+	j.extraReads = []string{lensFirmware, resizeRate, bodySerial, "2A19"}
+	n := 0
+	j.wire.send = func(e fileEvent) {
+		n++
+		switch e.key {
+		case lensFirmware:
+			e.err = errors.Join(errOptionalRead, errors.New("request declined"))
+		case resizeRate:
+			e.data = shortValue(1)
+		case bodySerial:
+			return
+		default:
+			t.Fatal("read attempted after timeout")
+		}
+		j.wire.events <- e
+	}
+	r := &cameraReport{Device: map[string]string{}, private: reportDetails{Bluetooth: map[string]string{}}}
+	j.readAdditionalStats(r)
+	if n != 3 || r.Device["Transfer size"] != "S" || j.wire.timeout != 10*time.Millisecond {
+		t.Fatal(n, r.Device)
 	}
 }

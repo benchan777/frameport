@@ -22,6 +22,7 @@ type settingsStatus struct {
 }
 type settingsJob struct {
 	stats, canReadLens bool
+	extraReads         []string
 	wire               settingsWire
 	ops                chan fileEvent
 	ready              chan string
@@ -31,8 +32,9 @@ type settingsJob struct {
 
 var config struct {
 	sync.Mutex
-	job    *settingsJob
-	status settingsStatus
+	job        *settingsJob
+	status     settingsStatus
+	lastReport *cameraReport
 }
 
 func configActive() bool           { config.Lock(); defer config.Unlock(); return config.job != nil }

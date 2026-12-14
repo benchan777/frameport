@@ -126,6 +126,15 @@ func disconnect() {
 	}
 }
 func action(q request) (any, error) {
+	if q.Action == "cameraReportDetails" {
+		config.Lock()
+		report := config.lastReport
+		config.Unlock()
+		if report == nil || q.ID != report.ReadAt.Format(time.RFC3339Nano) {
+			return nil, errors.New("Refresh camera stats to see the current report.")
+		}
+		return report.private, nil
+	}
 	if q.Action == "cameraStats" || strings.HasPrefix(q.Action, "backup") {
 		return settingsAction(q)
 	}

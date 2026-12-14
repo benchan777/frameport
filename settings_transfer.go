@@ -32,16 +32,17 @@ type fileEvent struct {
 	err       error
 }
 type settingsWire struct {
-	send       func(fileEvent)
-	events     chan fileEvent
-	lost       chan struct{}
-	pending    []fileEvent
-	progress   func(int, int)
-	trace      func(string)
-	timeout    time.Duration
-	active     bool
-	setup      []fileEvent
-	probeAfter time.Duration
+	send        func(fileEvent)
+	events      chan fileEvent
+	lost        chan struct{}
+	pending     []fileEvent
+	progress    func(int, int)
+	trace       func(string)
+	timeout     time.Duration
+	active      bool
+	setup       []fileEvent
+	setupValues map[string][]byte
+	probeAfter  time.Duration
 }
 
 const powerKey = "F90F7D3A-3B64-45C6-AB21-933900184837"
@@ -75,6 +76,9 @@ func (w *settingsWire) prepare() error {
 		b, err := w.do(op.kind, op.key, nil)
 		if err != nil {
 			return fmt.Errorf("Bluetooth setup · %s %s · %w", op.kind, op.key[:4], err)
+		}
+		if op.kind == "read" && w.setupValues != nil {
+			w.setupValues[op.key] = b
 		}
 		if op.kind == "subscribe" {
 			count++

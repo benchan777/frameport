@@ -31,6 +31,10 @@ Switch between **Use manual steps** and **Use automatic setup** before connectin
 
 Turn on the X-E5, disconnect the gallery and close other camera apps. In **Camera stats**, choose **Read from camera**. Frameport requests a report over Bluetooth without joining camera Wi-Fi. It displays the counters the camera supplies, including total shots, mechanical shutter (rear curtain), electronic shutter, lens attachments and operating time. Front and rear curtain counts can overlap. Frameport also reads the mounted lens name when available. Results stay in memory for this session. If the request fails, open **Camera stats diagnostics**.
 
+Choose **Expand all** for controls, power, viewfinder, sensor maintenance, temperature warnings, connection settings and activity logging flags. Optional details such as lens firmware and current charge depend on readable Bluetooth characteristics. The battery wear scale runs from 0 to 100, with higher values indicating more wear. The camera's shutter reference count does not predict remaining shutter life.
+
+**Reveal full report** shows the verified camera JSON, including fields with unknown meanings or unavailable values, and the additional Bluetooth readings. Serial numbers and error logs may appear here. The app keeps this report in memory, hides the private view when the panel closes and excludes private fields from **Copy diagnostics**. Camera stats leaves the camera's preferences unchanged. It does not request Wi-Fi credentials, photos or the separate activity log.
+
 ## Backup & Restore
 
 Open **Backup & Restore** in the window header to view saved backups at any time, including during an import. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.

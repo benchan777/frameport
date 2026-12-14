@@ -147,7 +147,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 .tile{position:relative}
 .tile img{-webkit-user-drag:none}
 .tile[aria-pressed=true]::after{content:"✓";position:absolute;right:11px;top:11px;color:white;background:#10664d;border:1.5px solid white;border-radius:50%;font:bold 14px/21px -apple-system,sans-serif;width:21px;height:21px;box-shadow:0 1px 4px #0003}
-#stats{width:min(590px,94vw);max-height:90vh;overflow:auto}
+#stats{width:min(650px,94vw);max-height:90vh;overflow:auto}
 #stats [hidden]{display:none}
 #statsClose{font-size:22px;line-height:1;color:var(--muted)}
 #stats h3{font-size:15px;margin:0}
@@ -166,16 +166,36 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #stats dt{overflow-wrap:anywhere}
 #stats dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
 #stats dl,#statMain{font-variant-numeric:tabular-nums}
+#stats>.row:first-child{position:sticky;top:-22px;z-index:1;background:var(--panel)}
+#statsSections{margin:12px 0 4px}
+#statsSections button{padding:6px 2px}
+#statRows details{margin:0;border-top:1px solid var(--line);color:inherit;font-size:14px}
+#statRows summary{padding:11px 0;font-weight:600;color:var(--green)}
+#statRows summary small{float:right;font-weight:400;font-variant-numeric:tabular-nums}
+#statRows dl{margin:0 0 10px 16px}
+#statRows dt{color:var(--muted)}
+#stats dd{user-select:text}
+#stats .reportBox{background:var(--soft);padding:14px;border-radius:12px;margin-top:10px}
+#stats .reportBox .row{position:static;background:transparent}
+#privateValues:empty{display:none}
+#fullReport{color:inherit;max-height:310px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.26</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.27</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
  <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
  <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
  <button class="primary" id="readStats">Read from camera</button><button id="statsStop" hidden>Stop</button></div>
  <p id="statsHelp"></p><p id="statsMessage" role="status"></p>
- <section id="statsResult" hidden><div id="statMain"></div><p id="curtainNote" hidden>Mechanical shutter uses the rear-curtain count. A single exposure can use both curtains.</p><dl id="statRows"></dl></section>
+ <section id="statsResult" hidden><div id="statMain"></div><p id="curtainNote" hidden>Mechanical shutter uses the rear-curtain count. A single exposure can use both curtains.</p>
+ <div class="row spread" id="statsSections"><h3>Camera details</h3><button class="link" id="expandStats">Expand all</button></div>
+ <div id="statRows"></div>
+ <div class="reportBox"><div class="row spread"><h3>Full camera report</h3><small id="fieldCount"></small></div>
+ <p>Includes all fields as received, which may contain serial numbers and error logs. These stay in memory and are excluded from copied diagnostics.</p>
+ <button id="revealReport" aria-expanded="false" aria-controls="privateValues fullReport">Reveal full report</button>
+ <small id="privateStatus" role="status"></small><dl id="privateValues"></dl><pre id="fullReport" tabindex="0" hidden></pre></div>
+ </section>
  <details id="statsDetails" hidden><summary>Camera stats diagnostics</summary><button id="copyStats">Copy diagnostics</button><pre id="statsLog"></pre></details>
 </dialog>
 <dialog id="backups" aria-labelledby="backupTitle">
@@ -450,28 +470,102 @@ function updateStatsView(){
 }
 {
  const modal=$('stats')
- const labels={total_shot_count:'Total shots',rear_curtain_shutter_count:'Mechanical shutter',electronic_shutter_count:'Electronic shutter',front_curtain_shutter_count:'Front curtain',lens_attachment_count:'Lens attachments',flash_count:'Flash uses',start_count:'Power-ons',total_operation_second:'Operating time',shooting_mode_operation_second:'Shooting mode',evf_total_display_second:'EVF display time',dust_reduction_count:'Dust reduction cycles',usb_insertion_count:'USB connections',shutter_exchange_count:'Shutter replacements'}
+ let reportID='',revealID=0
  function row(list,label,value,main=false){
   const wrap=document.createElement('div'),key=document.createElement(main?'small':'dt'),val=document.createElement(main?'b':'dd')
-  key.textContent=label;val.textContent=value;wrap.append(key,val);$(list).append(wrap)
+  key.textContent=label;val.textContent=value;wrap.append(key,val);list.append(wrap)
+ }
+ function hidePrivate(){
+  ++revealID
+  $('fullReport').hidden=true;$('fullReport').textContent=''
+  $('privateValues').replaceChildren()
+  $('revealReport').textContent='Reveal full report';$('revealReport').disabled=false
+  $('revealReport').setAttribute('aria-expanded','false')
+  $('privateStatus').textContent=''
+ }
+ $('revealReport').onclick=async()=>{
+  if(!$('fullReport').hidden){hidePrivate();return}
+  const run=++revealID
+  $('revealReport').disabled=true
+  try{
+   const data=await api('cameraReportDetails',0,{ID:reportID})
+   if(run!==revealID||!modal.open)return
+   $('privateStatus').textContent=''
+   const vital=JSON.parse(data.Vital)
+   if(typeof vital.body_serial_number==='string'&&vital.body_serial_number)row($('privateValues'),'Body serial',vital.body_serial_number)
+   for(const [k,v] of Object.entries(data.Bluetooth||{}))if(k.endsWith('serial'))row($('privateValues'),k,v)
+   if(typeof vital.error_log==='string'&&vital.error_log&&vital.error_log.length<=160)row($('privateValues'),'Error log',vital.error_log)
+   const fields=Object.entries(data.Bluetooth||{}).filter(([k])=>!k.endsWith('serial'))
+   $('fullReport').textContent=data.Vital+(fields.length?'\n\nBluetooth readings (hex)\n'+fields.map(([k,v])=>k+'   '+v).join('\n'):'')
+   $('fullReport').hidden=false;$('revealReport').textContent='Hide full report'
+   $('revealReport').setAttribute('aria-expanded','true')
+   $('fullReport').scrollTop=0
+   $('fullReport').scrollIntoView({block:'nearest'})
+  }catch(e){if(run===revealID)$('privateStatus').textContent=e.message}
+  finally{if(run===revealID)$('revealReport').disabled=false}
+ }
+ modal.onclose=()=>{hidePrivate();modal.scrollTop=0}
+ function groupToggle(){
+  const groups=[...$('statRows').children]
+  $('expandStats').textContent=groups.every(g=>g.open)?'Collapse all':'Expand all'
+ }
+ $('expandStats').onclick=()=>{
+  const groups=[...$('statRows').children],open=groups.some(g=>!g.open)
+  for(const g of groups)g.open=open
+  groupToggle()
  }
  function renderReport(r){
+  if(reportID===r.ReadAt)return
+  hidePrivate();reportID=r.ReadAt
   $('statsResult').hidden=false
   $('statsDate').textContent='FW '+r.Firmware+' · '+new Date(r.ReadAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
   $('statMain').replaceChildren();$('statRows').replaceChildren()
   $('curtainNote').hidden=r.Counters.rear_curtain_shutter_count==null
-  if(r.Lens)row('statRows','Mounted lens',r.Lens)
-  for(const [k,label] of Object.entries(labels)){
+  const number=n=>n.toLocaleString()
+  const counter=k=>{
    const n=r.Counters[k]
-   if(n==null)continue
-   const main=['total_shot_count','rear_curtain_shutter_count','electronic_shutter_count'].includes(k)
-   const value=k.endsWith('_second')?Math.floor(n/3600).toLocaleString()+' h '+Math.floor(n/60%60)+' min':n.toLocaleString()
-   row(main?'statMain':'statRows',label,value,main)
+   if(n==null)return
+   if(k.startsWith('battery_age_'))return number(n)+' / 100'
+   if(k.endsWith('_second'))return [n>=3600?number(Math.floor(n/3600))+' h':'',n>=60?Math.floor(n/60%60)+' min':'',n%60+' s'].filter(Boolean).join(' ')
+   return number(n)
   }
+  const group=(name,rows,note='',open=false)=>{
+   rows=rows.filter(([,v])=>v!=null&&v!=='')
+   if(!rows.length)return
+   const g=document.createElement('details'),heading=document.createElement('summary'),list=document.createElement('dl')
+   heading.textContent=name
+   const count=document.createElement('small')
+   count.textContent=rows.length+(rows.length===1?' field':' fields');heading.append(count)
+   for(const [k,v] of rows)row(list,k,v)
+   g.append(heading,list)
+   if(note){const p=document.createElement('p');p.textContent=note;g.append(p)}
+   g.open=open;g.ontoggle=groupToggle;$('statRows').append(g)
+  }
+  const counters=labels=>Object.entries(labels).map(([k,label])=>[label,counter(k)])
+  const device=(...keys)=>keys.map(k=>[k,r.Device?.[k]])
+  for(const [k,v] of counters({total_shot_count:'Total shots',rear_curtain_shutter_count:'Mechanical shutter',electronic_shutter_count:'Electronic shutter'}))if(v!=null)row($('statMain'),k,v,true)
+  group('Camera & lens',[
+   ...device('Manufacturer','Model','Hardware revision','Software revision'),['Camera firmware',r.Firmware],
+   ['Mounted lens',r.Lens],...device('Lens firmware'),['Lens attachments',counter('lens_attachment_count')],...device('Battery charge')
+  ],'',true)
+  group('Shutter & shooting',counters({front_curtain_shutter_count:'Front curtain',shutter_exchange_count:'Shutter replacements',shutter_upper_limit_count:'Shutter reference count',flash_count:'Flash uses',shooting_mode_operation_second:'Time in shooting mode',zoom_drive_steps:'Zoom motor steps'}),r.Counters.shutter_upper_limit_count>0?'The camera’s reference count cannot predict when the shutter will fail.':'')
+  group('Controls & viewfinder',counters({s1_switch_count:'Shutter half-presses (S1)',ok_switch_count:'MENU/OK presses',command_dial_rotation:'Command dial turns',command_dial_push:'Command dial presses',variable_finder_switching:'Viewfinder switches',evf_total_display_second:'EVF display time'}))
+  const battery=counters({battery_age_body:'Battery wear · body',battery_age_body_L:'Battery wear · body left',battery_age_body_R:'Battery wear · body right',battery_age_grip:'Battery wear · grip',battery_age_grip_L:'Battery wear · grip left',battery_age_grip_R:'Battery wear · grip right'})
+  group('Power & usage',[...device('Power switch'),...counters({start_count:'Power-ons',total_operation_second:'Operating time',battery_end_detection:'Depleted battery detections',usb_insertion_count:'USB connections',gps_positioning_second:'GPS positioning time'}),...battery],battery.some(([,v])=>v!=null)?'A higher wear reading indicates more battery aging. Charge level changes with use.':'')
+  group('Sensor & temperature',[
+   ...counters({dust_reduction_count:'Dust reduction cycles',temp_warning_count:'Temperature warnings',temp_warning_power_off_count:'Thermal shutdowns'}),
+   ['Sensor cleaning',r.Dates?.cmos_cleaning_datetime],['Sensor dust check',r.Dates?.sensor_dust_check_datetime],
+   ...counters({cmos_temp_performance:'CMOS · performance',cmos_temp_function:'CMOS · function',cmos_temp_unguaranteed:'CMOS · outside guaranteed range'})
+  ],Object.keys(r.Counters).some(k=>k.startsWith('cmos_temp_'))?'The report gives no units for the CMOS readings. Frameport shows the original values.':'')
+  group('Connection & transfer',device('Camera Wi-Fi','Photo transfer','Remote power-on','Wake mode','Location sync','Resize on transfer','Transfer size','IPTC metadata','Camera status code'))
+  group('Activity logging',Object.entries(r.Logging||{}),'These switches show which events the camera is set to record. Frameport leaves them unchanged.')
+  groupToggle()
+  $('fieldCount').textContent=r.FieldCount+(r.FieldCount===1?' report field':' report fields')
   $('readStats').textContent='Refresh stats'
+  modal.scrollTop=0
  }
  function running(on){
-  statsRunning=on;$('statsClose').disabled=on;$('statsStop').hidden=true
+  statsRunning=on;if(on)hidePrivate();$('revealReport').disabled=on;$('statsClose').disabled=on;$('statsStop').hidden=true
   updateStatsView()
  }
  function notice(message,error=false){

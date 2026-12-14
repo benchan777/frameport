@@ -29,7 +29,7 @@ func settingsCommand(self ID, action string) {
 			return
 		}
 		settingsLost, awaitingBackup = false, false
-		nativeSettings.log("Frameport 0.26 · Looking for X-E5 over Bluetooth")
+		nativeSettings.log("Frameport 0.27 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)
@@ -116,6 +116,8 @@ func settingsReady(fw string) {
 	if nativeSettings.stats {
 		keys = []string{fileState, vitalState, vitalRequest, lensProduct}
 		nativeSettings.canReadLens = props(lensProduct)&2 != 0
+		nativeSettings.extraReads = readableStats(props)
+		nativeSettings.wire.setupValues = make(map[string][]byte)
 	}
 	for _, k := range keys {
 		nativeSettings.log(fmt.Sprintf("%s · properties 0x%02X", k[:4], props(k)))
@@ -188,6 +190,9 @@ func settingsEvent(kind string, c, e ID) {
 		}
 	} else if (kind == "subscribe" || kind == "unsubscribe") && ((msg(c, "isNotifying") != 0) != (kind == "subscribe")) {
 		ev.err = fmt.Errorf("notification change not confirmed on %s", k[:4])
+	}
+	if nativeSettings.stats && kind == "read" && ev.err != nil {
+		ev.err = fmt.Errorf("%w · %v", errOptionalRead, ev.err)
 	}
 	select {
 	case nativeSettings.wire.events <- ev:

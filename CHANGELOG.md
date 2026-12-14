@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.27
+
+Expand Camera stats with button and dial usage, battery wear, sensor maintenance, temperature warnings, camera settings and optional lens firmware. Add a private view of the entire camera report, including fields specific to the installed firmware. Keep serial numbers and error logs out of copied diagnostics.
+
 ## 0.26
 
 Remove Lens history and the save-folder scan. Camera stats still shows the mounted lens, attachment count and other readings supplied by the X-E5 over Bluetooth.
