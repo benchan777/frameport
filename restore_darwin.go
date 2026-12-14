@@ -81,7 +81,7 @@ func shouldQuit(_ ID, _ SEL, _ ID) uint64 {
 	if configActive() {
 		return 0
 	}
-	needWake := wake.requested || wake.confirmed || endingWake
+	needWake := wake.requested || wake.observedID != "" || endingWake
 	if !needWake && !preferences().Restore {
 		return 1
 	}

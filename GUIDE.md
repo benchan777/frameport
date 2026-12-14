@@ -80,7 +80,9 @@ The first connection scans for an X-E5. For automatic gallery connections on Mac
 
 Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. The Mac must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
 
-Choose **Disconnect** and keep Frameport open for 12 seconds. Frameport checks the power state after registration, when camera Wi-Fi is ready and on disconnect. It only requests standby after confirmed remote OFF readings on the same verified camera. Unknown readings, including 0x0000, cannot authorize shutdown. After releasing Bluetooth, Frameport listens for the camera's standby signal even when it skipped the command. A new connection cancels observation. A timeout leaves the result unknown.
+While the camera starts, Frameport shows **Waking your X-E5…**. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
+
+Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, leave Frameport open for 12 seconds. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
 
 **Bluetooth wake diagnostics** remains available below the connection panel until another attempt or app exit.
 

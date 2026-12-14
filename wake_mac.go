@@ -12,7 +12,6 @@ import (
 const (
 	startupService = "731893F9-744E-4899-B7E3-174106FF2B82"
 	startupRED     = "804DAA8E-FFEB-4AB3-8E75-6EDD7303208D"
-	powerControl   = "43070F6C-51E0-4887-86A7-5F762BDA5791"
 	remoteOff      = 0x0100
 )
 
@@ -39,33 +38,50 @@ func startupMatch(service string, data []byte, target, seen string) (bool, strin
 }
 
 type wakeSession struct {
-	direct                                        bool // A connection to the remembered peripheral was actually issued.
-	target                                        string
-	checking, requested, resumed, confirmed, lost bool
-	ignored                                       bool
-	pending                                       bool   // Never allow an earlier F90F callback to authorize the final write.
-	observedID                                    string // Actual gallery peripheral, used only for passive scanning.
+	requestedAt, releasedAt                                      time.Time
+	scanStarted                                                  bool
+	seen                                                         int
+	target, observedID                                           string
+	checking, requested, resumed, direct, lost, ignored, pending bool
 }
 
-// A later sample may revoke, but never grant, permission to send PowerOff.
-func (s *wakeSession) observePower(off bool) {
-	s.confirmed = s.confirmed && off
+// A startup callback (success or error) is insufficient. Wait for a normal
+// gallery connection to the same paired peripheral.
+func (s *wakeSession) galleryConnected(id string) {
+	s.observedID = id
+	s.resumed = s.requested && id != "" && id == s.target
 }
-
 func (s wakeSession) watchAfterRelease(quitting bool) bool {
 	return !quitting && s.observedID != ""
 }
-
-func (s wakeSession) canEnd(id string, ack bool) bool {
-	return !s.pending && ((s.requested && s.resumed) || (!s.requested && s.direct)) && s.confirmed && !s.lost && ack && s.target != "" && s.target == id
-}
-
-// A failed initial direct connection may be followed by a remote boot.
-// Preserve only the attempted route and target, never previous permission
-// to end a session. Require new identity and power reads on the new link.
 func (s wakeSession) fallback() wakeSession {
-	return wakeSession{target: s.target, direct: s.direct}
+	return wakeSession{target: s.target, direct: s.direct, requested: s.requested, requestedAt: s.requestedAt}
 }
+func (s wakeSession) standbyResult() string {
+	if !s.scanStarted {
+		return "Bluetooth scan never started"
+	}
+	if s.seen == 0 {
+		return "no advertisements from this X-E5"
+	}
+	return fmt.Sprintf("%d advertisements from this X-E5 without a matching standby signal", s.seen)
+}
+func (s wakeSession) status(phase, message string) string {
+	if s.requested && !s.resumed {
+		switch phase {
+		case "wakeLink", "wakeHandoff", "scan", "connect":
+			return "Waking your X-E5…"
+		}
+	}
+	return message
+}
+func wakeError(domain string, code int) string {
+	if domain == "CBErrorDomain" && code == 15 {
+		return "CBErrorDomain code 15 · Bluetooth encryption timed out"
+	}
+	return fmt.Sprintf("%s code %d", domain, code)
+}
+
 func remoteSwitch(b []byte) (bool, string) {
 	if len(b) != 2 {
 		return false, fmt.Sprintf("unexpected power state length %d", len(b))

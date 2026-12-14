@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.3 · Mac prerelease
+
+- Leave power management to the X-E5. Listen for its standby signal in the background after releasing Bluetooth.
+- Show “Waking your X-E5…” until the paired camera reconnects for the gallery. Recognize that handoff even after a Bluetooth encryption timeout.
+- Record the Bluetooth error domain, wake and standby timings, and why an observation ended without a result.
+
 ## 0.41.2 · Mac prerelease
 
 - Read the X-E5 power state when camera Wi-Fi becomes ready and again at disconnect, even if the initial reading was unknown. A late or ambiguous reply cannot authorize shutdown.

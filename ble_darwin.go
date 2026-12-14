@@ -31,7 +31,7 @@ var subscribed int
 var startup macStartup
 var firstRead bool
 
-func report(s string) { update(radio{RAW: rawBLE, Message: s, Link: link}) }
+func report(s string) { update(radio{RAW: rawBLE, Message: wake.status(step, s), Link: link}) }
 
 var wait pairingWait
 var phase string
@@ -71,6 +71,9 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
+	if step == "standbyDelay" || step == "verifyStandby" {
+		wakeNote("Standby check interrupted · Bluetooth session reset after %.3f s", time.Since(wake.releasedAt).Seconds())
+	}
 	wake = wakeSession{}
 	setupBLE = bluetoothSetup{}
 	launchMode.Store(0)
@@ -249,6 +252,7 @@ func command(self ID, _ SEL, arg ID) {
 			msg(manager, "connectPeripheral:options:", device, ID(0))
 		}
 	case "scan", "quickscan":
+		interrupted := step == "standbyDelay" || step == "verifyStandby"
 		resetRadio()
 		if action == "scan" {
 			beginWakeLog()
@@ -257,6 +261,9 @@ func command(self ID, _ SEL, arg ID) {
 		if action == "quickscan" {
 			startLookup(true)
 			wakeStart()
+		}
+		if interrupted {
+			wakeNote("Previous standby check interrupted by new connection · result unknown")
 		}
 		step = "scan"
 		report("Looking for an X-E5 nearby…")
@@ -270,7 +277,9 @@ func changed(_ ID, _ SEL, m ID) {
 		return
 	}
 	if step == "verifyStandby" {
+		wakeNote("Standby observer · Bluetooth state %d", msg(m, "state"))
 		if msg(m, "state") == 5 {
+			wake.scanStarted = true
 			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 		}
 		return
@@ -324,7 +333,7 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if n == "" {
 		n = text(msg(p, "name"))
 	}
-	if !xe5Name(n) && !((wake.resumed || wake.direct) && peripheralID(p) == wake.target && n == "") {
+	if !xe5Name(n) && !((wake.requested || wake.direct) && peripheralID(p) == wake.target && n == "") {
 		return
 	}
 	if nativeSettings != nil && nativeSettings.stats {
@@ -352,7 +361,7 @@ func connected(self ID, _ SEL, m, p ID) {
 	if m == manager && p == device && step == "wakeLink" {
 		wakeNote("Startup BLE connected · waiting for expected disconnect")
 		step = "wakeHandoff"
-		report("X-E5 wake requested · waiting for Bluetooth handoff…")
+		report("Waking your X-E5…")
 		return
 	}
 	if m != manager || p != device || (step != "connect" && step != "direct") {
@@ -366,12 +375,15 @@ func connected(self ID, _ SEL, m, p ID) {
 		}
 		lookupLog("Direct connection established")
 	}
+	if nativeSettings == nil {
+		wake.galleryConnected(peripheralID(p))
+	}
 	if setupBLE.quickPhoto {
 		wake.checking = false
+		if wake.resumed {
+			wakeNote("Wake handoff confirmed · same X-E5 connected for gallery · %.3f s since wake request", time.Since(wake.requestedAt).Seconds())
+		}
 		wakeNote("Gallery BLE connected · same peripheral %t · after wake %t", peripheralID(p) == wake.target, wake.resumed)
-	}
-	if nativeSettings == nil {
-		wake.observedID = peripheralID(p)
 	}
 	setupBLE.note("Link established")
 	link = "Bluetooth connected"
@@ -389,7 +401,7 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if endingWake {
-		finishWake("Link ended during " + step + " · shutdown unconfirmed")
+		finishWake("Link ended during " + step + " · switch reading unavailable")
 		return
 	}
 	if step == "wakeHandoff" || step == "wakeLink" {
@@ -397,7 +409,7 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if setupBLE.quickPhoto {
-		wakeNote("BLE disconnected at %s · %s code %d", step, text(msg(e, "domain")), msg(e, "code"))
+		wakeNote("BLE disconnected at %s · %s", step, bluetoothEndReason(e))
 		wake.lost = true
 	}
 	if step == "direct" {
@@ -465,7 +477,7 @@ func characteristics(_ ID, _ SEL, p, s, e ID) {
 		return
 	}
 	if setupBLE.quickPhoto {
-		wakeNote("Services ready · F90F readable %t · 4307 properties 0x%X", readable(powerKey), msg(found[powerControl], "properties"))
+		wakeNote("Services ready · F90F readable %t", readable(powerKey))
 	}
 	required := []string{identity, client, ssid, launch}
 	if nativeSettings != nil {
@@ -660,7 +672,7 @@ func showNetwork() {
 	wait.advance()
 	if step != "ready" {
 		if setupBLE.quickPhoto {
-			wakeNote("Wi-Fi ready · RAW acknowledged %t · remote shutdown eligible %t", rawBLE.Confirmed, canRequestOff())
+			wakeNote("Wi-Fi ready · RAW acknowledged %t · wake handoff confirmed %t", rawBLE.Confirmed, wake.resumed)
 		}
 		setupBLE.note("Wi-Fi ready")
 		if wake.observedID != "" && powerReadable() && !wake.pending {
@@ -804,14 +816,6 @@ func value(_ ID, _ SEL, p, c, e ID) {
 func wrote(_ ID, _ SEL, p, c, e ID) {
 	if nativeSettings != nil && step == "settings" && p == device {
 		settingsEvent("write", c, e)
-		return
-	}
-	if p == device && endingWake && step == "wakeEndWrite" && c == found[powerControl] {
-		if e == 0 {
-			finishWake("PowerOff write acknowledged")
-		} else {
-			finishWake(fmt.Sprintf("PowerOff error %d", msg(e, "code")))
-		}
 		return
 	}
 	if p != device || step != "write"+uuid(c) {

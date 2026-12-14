@@ -2,7 +2,10 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestStartupAdvertisement(t *testing.T) {
 	for _, s := range []string{startupService, startupRED} {
@@ -32,17 +35,7 @@ func TestStartupAdvertisement(t *testing.T) {
 		}
 	}
 }
-func TestWakePowerGuard(t *testing.T) {
-	for mask := 0; mask < 64; mask++ {
-		s := wakeSession{requested: mask&1 != 0, resumed: mask&2 != 0, confirmed: mask&4 != 0, lost: mask&8 != 0, target: "cam"}
-		id := "cam"
-		if mask&16 != 0 {
-			id = "wrong"
-		}
-		if s.canEnd(id, mask&32 != 0) != (mask == 39) {
-			t.Fatal(mask)
-		}
-	}
+func TestPowerLabels(t *testing.T) {
 	for n := 0; n <= 65535; n++ {
 		if ok, _ := remoteSwitch([]byte{byte(n), byte(n >> 8)}); ok != (n == 0x100) {
 			t.Fatal(n)
@@ -55,59 +48,53 @@ func TestWakePowerGuard(t *testing.T) {
 	}
 }
 
-func TestDirectWakeFallback(t *testing.T) {
-	before := wakeSession{target: "saved", direct: true, lost: true, confirmed: true}
-	s := before.fallback()
-	if s.canEnd("saved", true) || s.confirmed || s.lost {
-		t.Fatal("stale authorization or loss state")
+func TestStartupError15Handoff(t *testing.T) {
+	if wakeError("CBErrorDomain", 15) == wakeError("CBATTErrorDomain", 15) || wakeError("CBATTErrorDomain", 15) != "CBATTErrorDomain code 15" {
+		t.Fatal("domain")
 	}
-	s.confirmed = true
-	if !s.canEnd("saved", true) || s.canEnd("other", true) || s.canEnd("saved", false) {
-		t.Fatal("direct wake guard")
+	s := wakeSession{requested: true, target: "xe5", requestedAt: time.Now()}.fallback()
+	if s.requestedAt.IsZero() {
+		t.Fatal("lost wake timestamp")
 	}
-	s.lost = true
-	if s.canEnd("saved", true) {
-		t.Fatal("lost link")
-	}
-	s.lost = false
-	s.requested = true
-	if s.canEnd("saved", true) {
-		t.Fatal("incomplete explicit handoff")
-	}
-}
-
-func TestPassiveStandbyIndependentOfWrite(t *testing.T) {
-	s := wakeSession{direct: true, target: "cam", observedID: "cam"}
-	s.confirmed, _ = remoteSwitch([]byte{0, 0})
-	if s.canEnd("cam", true) || !s.watchAfterRelease(false) || s.watchAfterRelease(true) {
-		t.Fatal("unknown initial state should only allow observation")
-	}
-	s.confirmed = true
-	s.pending = true
-	if s.canEnd("cam", true) {
-		t.Fatal("earlier read outstanding")
-	}
-	s.pending = false
-	if !s.canEnd("cam", true) {
-		t.Fatal("verified session")
-	}
-	s.lost = true
-	if !s.watchAfterRelease(false) || s.canEnd("cam", true) {
-		t.Fatal("lost link")
-	}
-	if s.fallback().watchAfterRelease(false) {
-		t.Fatal("no gallery peripheral")
-	}
-}
-
-func TestWiFiSampleCannotGrantShutdown(t *testing.T) {
-	for _, initial := range []bool{false, true} {
-		for _, sample := range []bool{false, true} {
-			s := wakeSession{confirmed: initial, direct: true, target: "cam"}
-			s.observePower(sample)
-			if s.canEnd("cam", true) != (initial && sample) {
-				t.Fatal(initial, sample)
-			}
+	for _, phase := range []string{"wakeLink", "wakeHandoff", "scan", "connect"} {
+		if s.status(phase, "scanning") != "Waking your X-E5…" || s.resumed {
+			t.Fatal(phase)
 		}
+	}
+	if s.status("failed", "retry") != "retry" {
+		t.Fatal("masked failure")
+	}
+	for _, id := range []string{"", "other", "xe5"} {
+		s.galleryConnected(id)
+		if s.resumed != (id == "xe5") {
+			t.Fatal(id)
+		}
+	}
+	if s.status("services", "connected") != "connected" || !s.watchAfterRelease(false) || s.watchAfterRelease(true) {
+		t.Fatal("end state")
+	}
+	if ok, _ := startupMatch(startupRED, []byte{0xd8, 4, 1, 1, 2, 3, 4, 5, 0}, s.observedID, "xe5"); !ok {
+		t.Fatal("standby")
+	}
+}
+func TestDirectWakeFallback(t *testing.T) {
+	s := wakeSession{direct: true, target: "cam", lost: true, observedID: "old"}.fallback()
+	if !s.direct || s.lost || s.watchAfterRelease(false) {
+		t.Fatal("stale session")
+	}
+	s.galleryConnected("cam")
+	if s.resumed || !s.watchAfterRelease(false) {
+		t.Fatal("direct connection is not an explicit wake")
+	}
+}
+
+func TestStandbyDiagnostics(t *testing.T) {
+	s := wakeSession{}
+	unavailable := s.standbyResult()
+	s.scanStarted = true
+	silent := s.standbyResult()
+	s.seen = 2
+	if silent == unavailable || s.standbyResult() == silent {
+		t.Fatal("ambiguous standby diagnostics")
 	}
 }

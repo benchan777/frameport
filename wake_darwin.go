@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 )
 
 // CoreBluetooth objects and wake state stay on the main queue. The HTTP
-// and quit workers wait off the main queue for the final read/write.
+// and quit workers wait off the main queue for the final diagnostic read only.
 var wake wakeSession
 var endWake sync.Mutex
 var wakeDone = make(chan struct{}, 1)
@@ -42,7 +43,8 @@ func wakeCommand(self ID, action string) bool {
 		return true
 	}
 	if action == fmt.Sprintf("wakeVerify:%d", wait.serial) && step == "verifyStandby" {
-		wakeNote("Standby unconfirmed · no matching startup advertisement in 10 s")
+		wakeNote("Standby unconfirmed · %s · %.3f s since release", wake.standbyResult(), time.Since(wake.releasedAt).Seconds())
+		step = ""
 		resetRadio()
 		return true
 	}
@@ -56,13 +58,9 @@ func wakeCommand(self ID, action string) bool {
 			wakeDone <- struct{}{}
 			return true
 		}
-		wakeNote("End session · direct attempted %t · startup requested %t · reconnected %t · initial remote OFF %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.confirmed, wake.lost, identified)
-		if !powerReadable() {
-			finishWake("No shutdown · disconnected, unidentified or F90F unavailable")
-		} else if wake.pending {
-			step = "wakeDrain"
-			wakeNote("Disconnect · waiting for earlier F90F reply before fresh read")
-			schedule("wakeEnd", 4)
+		wakeNote("End session · direct attempted %t · startup requested %t · handoff confirmed %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.lost, identified)
+		if quitting.Load() || wake.pending || !powerReadable() {
+			finishWake("Skipping final power sample · quitting, prior read pending or link unavailable")
 		} else {
 			readAtDisconnect()
 		}
@@ -94,7 +92,7 @@ func wakeCommand(self ID, action string) bool {
 		finishWake("Timeout · " + step + " · no retry")
 	}
 	if action == fmt.Sprintf("wakeInitial:%d", wait.serial) && step == "wakeInitial" {
-		wakeNote("Initial switch read timed out · automatic shutdown disabled")
+		wakeNote("Initial switch read timed out")
 		read(ssid)
 	}
 	return true
@@ -105,20 +103,18 @@ func powerReadable() bool {
 func readAtDisconnect() {
 	step = "wakeEndRead"
 	wakeNote("Disconnect · checking switch again before releasing BLE")
-	schedule("wakeEnd", 4)
+	schedule("wakeEnd", 1)
 	msg(device, "readValueForCharacteristic:", found[powerKey])
 }
-func canRequestOff() bool {
-	return device != 0 && manager != 0 && link == "Bluetooth connected" && msg(manager, "state") == 5 && msg(device, "state") == 2 && wake.canEnd(peripheralID(device), identified)
-}
 func finishWake(reason string) {
-	wakeNote("%s · releasing Bluetooth", reason)
+	wakeNote("%s · releasing Bluetooth without a power command", reason)
 	target := wake.observedID
 	check := wake.watchAfterRelease(quitting.Load())
 	resetRadio()
 	if check {
 		wake.target = target
 		step = "standbyDelay"
+		wake.releasedAt = time.Now()
 		wakeNote("Listening for standby for up to 10 s after release · no reconnection")
 		schedule("wakeListen", 1)
 	}
@@ -132,6 +128,7 @@ func observeStandby(p, adv ID) {
 	if peripheralID(p) != wake.target {
 		return
 	}
+	wake.seen++
 	service := startupUUID(adv)
 	if service == "" {
 		wakeNote("Same peripheral seen without startup service · still checking")
@@ -143,7 +140,8 @@ func observeStandby(p, adv ID) {
 		wakeNote("Post-disconnect startup %.4s · %s", service, why)
 		return
 	}
-	wakeNote("Standby observed · matched startup %.4s · physical switch OFF", service)
+	wakeNote("Standby observed · matched startup %.4s · physical switch OFF · %.3f s since release", service, time.Since(wake.releasedAt).Seconds())
+	step = ""
 	resetRadio()
 }
 func startupUUID(adv ID) string {
@@ -201,6 +199,7 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 	}
 	wake.checking = false
 	wake.requested = true
+	wake.requestedAt = time.Now()
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	step = "wakeLink"
@@ -211,69 +210,33 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 	msg(m, "connectPeripheral:options:", p, ID(0))
 	return true
 }
-func wakeReconnect(self ID, e ID) {
-	wakeNote("Startup link ended · code %d · scanning for same camera", msg(e, "code"))
-	s := wake
-	s.resumed = step == "wakeHandoff"
-	if !s.resumed {
-		wakeNote("Startup connection not confirmed · shutdown disabled")
+func bluetoothEndReason(e ID) string {
+	if e == 0 {
+		return "no error"
 	}
+	return wakeError(text(msg(e, "domain")), int(msg(e, "code")))
+}
+func wakeReconnect(self ID, e ID) {
+	wakeNote("Startup link ended · %s · awaiting same camera on gallery Bluetooth", bluetoothEndReason(e))
 	fallbackScan(self, "Waiting for gallery Bluetooth")
-	wake = s
 	phase = "Waiting for the awakened X-E5"
-	report("Waiting for your X-E5 to reconnect…")
+	report("Waking your X-E5…")
 	schedule("timeout", 35)
 }
 func wakeRead(c, e ID) {
 	if c != found[powerKey] {
 		return
 	}
-	if wake.pending {
-		wake.pending = false
-		if step != "wakeInitial" {
-			off := false
-			label := fmt.Sprintf("unverified · error %d", msg(e, "code"))
-			if e == 0 && msg(c, "isNotifying") == 0 {
-				off, label = remoteSwitch(wakeData(msg(c, "value")))
-			}
-			wake.observePower(off)
-			wakeNote("Background power reading · %s · phase %s · remote OFF still confirmed %t", label, step, wake.confirmed)
-			if endingWake && step == "wakeDrain" {
-				if powerReadable() {
-					readAtDisconnect()
-				} else {
-					finishWake("No shutdown · link unavailable")
-				}
-			}
-			return
-		}
+	wake.pending = false
+	label := "unverified · " + bluetoothEndReason(e)
+	if e == 0 && msg(c, "isNotifying") == 0 {
+		_, label = remoteSwitch(wakeData(msg(c, "value")))
 	}
-	initial := step == "wakeInitial"
-	if msg(c, "isNotifying") != 0 || e != 0 {
-		wakeNote("Switch read unverified · error %d", msg(e, "code"))
-		if initial {
-			read(ssid)
-		} else {
-			finishWake("No shutdown · switch unreadable")
-		}
-		return
-	}
-	off, label := remoteSwitch(wakeData(msg(c, "value")))
 	wakeNote("%s · %s", step, label)
-	if initial {
-		wake.confirmed = off
-		wakeNote("Automatic standby eligible %t · same peripheral %t · direct attempted %t", canRequestOff(), peripheralID(device) == wake.target, wake.direct)
+	switch step {
+	case "wakeInitial":
 		read(ssid)
-		return
+	case "wakeEndRead":
+		finishWake("Final power check complete")
 	}
-	if !off || !canRequestOff() || !endingWake || found[powerControl] == 0 || msg(found[powerControl], "properties")&8 == 0 {
-		finishWake("No shutdown · remote OFF not confirmed twice, session changed or control unavailable")
-		return
-	}
-	step = "wakeEndWrite"
-	wakeNote("Remote session still OFF · sending PowerOff 01 00 with response")
-	b := [2]byte{1, 0}
-	data := msg(cls("NSData"), "dataWithBytes:length:", unsafe.Pointer(&b[0]), 2)
-	schedule("wakeEnd", 4)
-	msg(device, "writeValue:forCharacteristic:type:", data, found[powerControl], 0)
 }
