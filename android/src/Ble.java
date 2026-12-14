@@ -310,7 +310,7 @@ final class Ble {
             BluetoothGatt link=gatt;
             ui.postDelayed(()->{
                 if(pending==q&&gatt==link)scanAfterBoot(q,"wake link timeout");
-            },6500);
+            },3500);
         }catch(RuntimeException e){finishBoot(q,"wake link unavailable");}
     }
     private void finishBoot(JSONObject q,String result){

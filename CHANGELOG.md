@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.10 · Android prerelease
+
+- Shorten the dedicated wake link timeout from 6.5 to 3.5 seconds. The following scan still has its own 3.5-second window.
+- Wait 300 ms before the first registration when the paired X-E5 sends a fresh normal broadcast and the link negotiates an MTU above 23. Log the delay with Diagnostics enabled.
+- Keep the existing retry delays, three registration attempts and optional 60-second standby observation.
+
 ## 0.41.9 · Android prerelease
 
 - After a confirmed standby broadcast, wake the paired X-E5 on a separate Bluetooth link. Wait for the camera to disconnect, then scan for its normal broadcast before registration.

@@ -388,6 +388,19 @@ func TestAndroidZeroMatchIntervalLog(t *testing.T) {
 	}
 }
 
+func TestWakeRegistrationDelay(t *testing.T) {
+	for _, tc := range []struct {
+		fresh   bool
+		mtu, ms int
+	}{
+		{true, 255, 300}, {false, 255, 800}, {true, 23, 2000}, {false, 23, 2000}, {true, 0, 2000},
+	} {
+		if got := defaultWakePolicy.registrationDelay(tc.fresh, tc.mtu); got != time.Duration(tc.ms)*time.Millisecond {
+			t.Errorf("case %+v got %v", tc, got)
+		}
+	}
+}
+
 func TestWakeRecovery(t *testing.T) {
 	for _, tc := range []string{"bootStop", "recover", "stop", "exhaust", "small", "changed", "direct"} {
 		t.Run(tc, func(t *testing.T) {

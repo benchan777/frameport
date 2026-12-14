@@ -297,15 +297,31 @@ func (l *phoneLink) run(mode string) error {
 // Only a verified startup advertisement from the bonded gallery target
 // can enter this path. Stop cancels both the delay and any pending RPC.
 type wakePolicy struct {
-	settle, slowSettle, registration, backoff time.Duration
+	fastSettle, settle, slowSettle, registration, backoff time.Duration
 }
 
-var defaultWakePolicy = wakePolicy{800 * time.Millisecond, 2 * time.Second, 8 * time.Second, 1500 * time.Millisecond}
+var defaultWakePolicy = wakePolicy{
+	fastSettle: 300 * time.Millisecond, settle: 800 * time.Millisecond, slowSettle: 2 * time.Second,
+	registration: 8 * time.Second, backoff: 1500 * time.Millisecond,
+}
+
+// The handoff advertisement is fresh only for the first registration link.
+// Ble resets MTU to 23 on each link and updates it on successful negotiation.
+func (p wakePolicy) registrationDelay(fresh bool, mtu int) time.Duration {
+	if mtu <= 23 {
+		return p.slowSettle
+	}
+	if fresh {
+		return p.fastSettle
+	}
+	return p.settle
+}
+
 var errWakeIdentity = errors.New("wake connection changed camera")
 
 func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	if !wake {
-		return l.registerOnce(key, false, p)
+		return l.registerOnce(key, false, false, p)
 	}
 	// Only a confirmed switch-OFF advertisement from the bonded gallery
 	// camera reaches this path. Run the wake phase once per user action.
@@ -323,13 +339,14 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	} else {
 		wakeNote("Wake handoff · %s · direct fallback", boot.Text)
 	}
+	fresh := err == nil && boot.Text == "normal advertisement"
 	const tries = 3
 	for n := 1; n <= tries; n++ {
 		if err := l.ctx.Err(); err != nil {
 			return err
 		}
 		wakeNote("Wake attempt %d of %d · same paired X-E5", n, tries)
-		err := l.registerOnce(key, true, p)
+		err := l.registerOnce(key, true, fresh && n == 1, p)
 		if err == nil {
 			return nil
 		}
@@ -355,7 +372,7 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	}
 	return nil
 }
-func (l *phoneLink) registerOnce(key string, wake bool, p wakePolicy) error {
+func (l *phoneLink) registerOnce(key string, wake, fresh bool, p wakePolicy) error {
 	j := l.job
 	timeout := 85 * time.Second
 	if wake {
@@ -395,9 +412,9 @@ func (l *phoneLink) registerOnce(key string, wake bool, p wakePolicy) error {
 		return errors.New("different X-E5 on reconnect")
 	}
 	if wake {
-		settle := p.settle
+		settle := p.registrationDelay(fresh, r.MTU)
+		wakeNote("Registration delay · %d ms · fresh broadcast %t · MTU %d", settle.Milliseconds(), fresh, r.MTU)
 		if r.MTU <= 23 {
-			settle = p.slowSettle
 			wakeNote("Default MTU · allowing extra startup time")
 		}
 		l.note("Waiting for your X-E5 to finish waking…")
