@@ -27,6 +27,12 @@ final class Geo {
     static boolean due(long last,long now,int seconds){
         return last<0||now-last>=seconds*1000L;
     }
+    // Temporary camera test only. Never install a mock provider on the phone.
+    static byte[] testPacket(int sample,long utc){
+        if(sample==0)return packet(48.85837,2.29448,0,0,utc);
+        if(sample==1)return packet(51.50073,-0.12463,0,0,utc);
+        throw new IllegalArgumentException();
+    }
     static byte[] packet(double lat,double lon,double altitude,double speed,long utc){
         if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)
             throw new IllegalArgumentException();

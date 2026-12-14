@@ -32,6 +32,8 @@ bash android/build.sh
 3. Tap **Start sharing**. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut. Android does not require an always-on location grant for this user-started session.
 4. Wait for the first location, take a photo and check its GPS metadata. A Bluetooth acknowledgement alone cannot confirm the camera geotagged a photo. Physical X-E5 verification is pending.
 
+**Test locations** sends the Eiffel Tower in Paris and Big Ben in London alternately to the camera only. Choose a fixed interval or use Adaptive for a 30-second test cycle. After the first confirmed send, take a photo, tap **Send next test location**, wait for confirmation and take another. Compare their GPS tags. Stopping clears test mode. The camera may retain the last location, so send a real fix or disable camera location sync before taking personal photos.
+
 Adaptive uses estimated speed. It requests updates every 2 minutes when stationary, 30 seconds when walking, 15 seconds when running or cycling and 5 seconds when driving. Speed changes take effect at the next fix. Fixed options are 5, 10, 15, 30, 60, 120 and 300 seconds. These are target intervals. Android power management and GPS reception can delay updates. Frameport skips fixes older than 15 seconds or less accurate than 100 metres.
 
 **Stop sharing** on the home screen or in Settings, or **Stop** in the notification, ends GPS requests, Bluetooth, reconnection and the foreground service. Disabling background sharing during a session also stops it immediately. With that option off, leaving the app ends sharing. Removing the app from Recents ends the session. Your preferences persist but sharing always starts manually.

@@ -31,9 +31,9 @@ func mobileHTML() string {
 		`<section id="connectionPrefs"`, locationHTML+`<section id="connectionPrefs"`,
 		`<main>`, `<main><section id="geoBanner" hidden>
 <div class="geoHero"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="10"/><path d="M16 1v8m0 14v8M1 16h8m14 0h8"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
-<h2>Location sharing</h2><div id="geoBrief" role="status"></div></div>
-<div class="geoInfo"><div>Update mode<b id="geoMode"></b></div><div>Last accuracy<b id="geoAccuracy"></b></div><div>Last sent<b id="geoTime"></b></div></div>
-<p id="geoHelp"></p><button id="geoStop" class="primary">Stop sharing</button></section>`,
+<h2 id="geoHeading">Location sharing</h2><div id="geoBrief" role="status"></div></div>
+<div class="geoInfo"><div>Update mode<b id="geoMode"></b></div><div><span id="geoAccuracyLabel">Last accuracy</span><b id="geoAccuracy"></b></div><div>Last sent<b id="geoTime"></b></div></div>
+<p id="geoHelp"></p><button id="geoNext" hidden>Send next test location</button><button id="geoStop" class="primary">Stop sharing</button></section>`,
 		"v.Running||!v.Count", "v.Running||!v.Result",
 		"This 60-second test listens without waking the camera.", "This 60-second test listens without waking the camera. Keep Frameport open. You can copy the log even if no reports match.",
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>

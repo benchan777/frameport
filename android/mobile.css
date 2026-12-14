@@ -98,3 +98,7 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
 #geoHelp{font-weight:400;color:var(--muted);font-size:13px;margin:16px 0}
 #geoStop{width:100%}
 #locationPrefs [hidden],#geoBanner[hidden],.sharing-location #setup,.sharing-location #wakeDetails,.sharing-location #statsLaunch,.sharing-location #backupLaunch,.sharing-location footer{display:none!important}
+#geoNext,#geoNextPrefs{width:100%;margin:0 0 10px}
+#geoNextPrefs{margin-top:12px}
+#geoTest:checked{background:var(--alert)}
+#locationPrefs:has(#geoTest:checked) #geoTestHint{color:var(--alert)}

@@ -9,7 +9,9 @@
 <select id="geoSeconds"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
 <label>Continue in background<input type="checkbox" role="switch" class="toggle" id="geoBg" checked></label>
 <p id="geoBgHelp"></p>
+<label>Test locations<input id="geoTest" class="toggle" type="checkbox" role="switch"></label>
+<p id="geoTestHint">Use sample coordinates instead of your phone’s GPS for one session.</p>
 <details><summary>Camera setup</summary><p>Pair once in Frameport, then disconnect the gallery. Turn on Smartphone Location Sync on your X-E5 and close XApp. Keep the camera on. Stop sharing before importing or reading camera stats.</p><p>GPS pauses when the camera disconnects. Frameport looks for it for up to 15 minutes. The camera may retain the last location after you stop.</p></details>
-<div class="geoCard"><strong id="geoState" role="status">Off</strong><div id="geoDetail" hidden></div><button id="geoAction" class="primary">Start sharing</button></div>
+<div class="geoCard"><strong id="geoState" role="status">Off</strong><div id="geoDetail" hidden></div><button id="geoNextPrefs" hidden>Send next test location</button><button id="geoAction" class="primary">Start sharing</button></div>
 <details id="geoLogs" hidden><summary>Location diagnostics</summary><button id="geoCopy">Copy diagnostics</button><pre id="geoLog"></pre></details>
 </section>

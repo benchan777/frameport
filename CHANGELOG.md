@@ -6,6 +6,7 @@ Versions 0.1 through 0.18 were assembled from surviving release snapshots in rel
 
 - Share the phone’s location with a paired X-E5 over Bluetooth. Choose adaptive timing or a fixed interval from 5 seconds to 5 minutes.
 - Start explicitly in Settings. Optionally continue with the screen locked. Stop from the home screen, Settings or the Android notification. No service runs between sessions.
+- Test location changes with alternating Paris and London coordinates or advance manually. Test mode lasts one session and leaves Android location unchanged.
 - View the current interval, last accuracy and last send time. GPS pauses while reconnecting. Camera geotagging and screen-off operation still need device verification.
 
 ## 0.41.12 · Android

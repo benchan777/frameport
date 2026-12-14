@@ -107,7 +107,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
  const mode=$('geoAuto'),fixed=$('geoFixed'),seconds=$('geoSeconds'),bg=$('geoBg'),action=$('geoAction')
  let state={},timer
- const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),bg.checked,!!$('diagnosticLogging')?.checked)
+ const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),bg.checked,!!$('diagnosticLogging')?.checked,$('geoTest').checked)
  function choice(auto){
   mode.setAttribute('aria-pressed',String(auto))
   fixed.setAttribute('aria-pressed',String(!auto))
@@ -119,15 +119,25 @@ document.addEventListener('DOMContentLoaded',()=>{
   const elapsed=Math.max(0,Math.floor((Date.now()-state.last)/1000))
   const interval=state.interval>=60?(state.interval/60)+' min':state.interval+' s'
   $('geoMode').textContent=(state.fixed?'Fixed':'Adaptive')+' · '+interval
-  $('geoAccuracy').textContent=state.last?'±'+state.accuracy+' m':'—'
+  $('geoAccuracyLabel').textContent=state.testing?'Last sample':'Last accuracy'
+  $('geoAccuracy').textContent=state.testing?(state.landmark||'—'):state.last?'±'+state.accuracy+' m':'—'
   $('geoTime').textContent=state.last?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'Waiting for first fix'
-  $('geoDetail').textContent=state.last?'Every '+interval+' · ±'+state.accuracy+' m · Last sent '+(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'No location sent yet'
+  $('geoDetail').textContent=state.testing?'Alternating Paris and London · '+interval:state.last?'Every '+interval+' · ±'+state.accuracy+' m · Last sent '+(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'No location sent yet'
  }
  function tick(){
   clearInterval(timer)
   if(state.active&&!document.hidden){age();timer=setInterval(age,1000)}
  }
+ function testHint(){
+  const test=$('geoTest').checked
+  $('geoTestHint').textContent=test?'Test photos will be geotagged in Paris and London. Adaptive uses 30 s in this mode. The X-E5 may keep the last sample after you stop.':'Use sample coordinates instead of your phone’s GPS for one session.'
+  if(!state.active&&!state.pending)action.textContent=test?'Start test sharing':'Start sharing'
+ }
+ $('geoTest').onchange=testHint
+ $('geoNext').onclick=$('geoNextPrefs').onclick=()=>send('next')
  window.showGeo=s=>{
+  if(s.active||s.pending)$('geoTest').checked=!!s.testing
+  else if(state.active||state.pending||s.message!==state.message)$('geoTest').checked=false
   state=s
   $('geoLogs').hidden=!s.report
   $('geoLog').textContent=s.report||''
@@ -141,6 +151,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   for(const control of [mode,fixed,seconds])control.disabled=s.active||s.pending
   action.disabled=s.pending
   action.textContent=s.pending?'Waiting for permission…':s.active?'Stop sharing':'Start sharing'
+  $('geoTest').disabled=s.active||s.pending
+  $('geoHeading').textContent=s.testing?'Test locations':'Location sharing'
+  $('geoNext').hidden=$('geoNextPrefs').hidden=!(s.active&&s.testing&&s.landmark&&s.message.startsWith('Test ·'))
+  if(s.testing)$('geoHelp').textContent='Test coordinates alternate between the Eiffel Tower (Paris) and Big Ben (London). Stop and send a real GPS fix before taking personal photos.'
+  testHint()
   $('geoState').textContent=s.message
   $('geoDetail').hidden=!s.active
   $('geoBanner').hidden=!s.active

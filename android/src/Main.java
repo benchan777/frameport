@@ -122,6 +122,7 @@ public final class Main extends Activity {
     private void renderGeo(){
         if(current!=this||web==null)return;
         JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
+            "testing",LocationShare.testing,"landmark",LocationShare.landmark,
             "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
             "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
             "fixed",prefs.getInt("geoInterval",0),"background",prefs.getBoolean("geoBackground",true));
@@ -129,7 +130,7 @@ public final class Main extends Activity {
     }
     private void geoError(String error){
         geoReady=false;geoPermission=false;
-        LocationShare.message=error;renderGeo();
+        LocationShare.testing=false;LocationShare.message=error;renderGeo();
     }
     private void beginGeo(boolean ask){
         if(current!=this||LocationShare.active||geoPermission)return;
@@ -142,7 +143,7 @@ public final class Main extends Activity {
             if(checkSelfPermission(BLUETOOTH_SCAN)!=0)needed.add(BLUETOOTH_SCAN);
             if(checkSelfPermission(BLUETOOTH_CONNECT)!=0)needed.add(BLUETOOTH_CONNECT);
         }
-        if(checkSelfPermission(ACCESS_FINE_LOCATION)!=0){
+        if((!LocationShare.testing||api<31)&&checkSelfPermission(ACCESS_FINE_LOCATION)!=0){
             needed.add(ACCESS_COARSE_LOCATION);needed.add(ACCESS_FINE_LOCATION);
         }
         if(!needed.isEmpty()){
@@ -165,10 +166,10 @@ public final class Main extends Activity {
         }catch(RuntimeException e){LocationShare.active=false;geoError("Could not start. Check app permissions.");}
     }
     private final class Bridge {
-        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics){
+        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics,boolean testing){
             ui.post(()->{
                 if(current!=Main.this)return;
-                if("start".equals(action))LocationShare.logging(diagnostics);
+                if("next".equals(action)){LocationShare.nextSample();return;}
                 if("copy".equals(action)){
                     String log=LocationShare.report();
                     if(!log.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Location diagnostics",log));
@@ -181,7 +182,11 @@ public final class Main extends Activity {
                 }
                 if(!LocationShare.active&&!geoPermission&&Geo.valid(fixed)&&("save".equals(action)||"start".equals(action))){
                     prefs.edit().putInt("geoInterval",fixed).putBoolean("geoBackground",background).apply();
-                    if("start".equals(action)){beginGeo(true);return;}
+                    if("start".equals(action)){
+                        LocationShare.testing=testing;
+                        LocationShare.logging(diagnostics);
+                        beginGeo(true);return;
+                    }
                 }
                 renderGeo();
             });
