@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.4 · Android
+
+- Auto-detection keeps running after a swipe from Recents. Android can restart it for the same paired camera after reclaiming the process.
+- Stop from Frameport or the notification to end sharing and cancel recovery. Standard sharing still ends on swipe.
+
 ## 0.42.3 · Android
 
 - Enable **Auto-detect X-E5** in location settings to listen for the paired camera between uses, including with the screen locked. Stop from the app or notification to end listening and sharing.

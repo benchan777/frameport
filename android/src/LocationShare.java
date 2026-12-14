@@ -14,6 +14,9 @@ import static android.os.SystemClock.elapsedRealtime;
 // WebView, saved coordinates, Wi-Fi connection or always-on worker is needed.
 public final class LocationShare extends Service implements LocationListener {
     private static final String CHANNEL="location", STOP="app.frameport.STOP_LOCATION";
+    // Only a system restart of this service can consume this marker.
+    // Opening the activity or booting the phone never starts a session.
+    private static final String RESUME="geoResumeCamera";
     private static final int ID=420;
     private static final long LIMIT=15*60*1000L;
     private static final UUID CLIENT=UUID.fromString("85B9163E-62D1-49FF-A6F5-054B4630D4A1"),
@@ -44,6 +47,7 @@ public final class LocationShare extends Service implements LocationListener {
         active=false;
         if(running!=null)running.end(why);
         else {
+            clearRecovery(c);
             c.stopService(new Intent(c,LocationShare.class));
             message=why;
             Main.geoChanged();
@@ -77,15 +81,27 @@ public final class LocationShare extends Service implements LocationListener {
     private final Runnable timeout=()->retry("Timed out during "+stage);
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent==null||STOP.equals(intent.getAction())||!active){
+        if(intent!=null&&STOP.equals(intent.getAction())){
             stop(this,"Sharing stopped");
             stopSelf();return START_NOT_STICKY;
         }
-        if(live)return START_NOT_STICKY;
-        running=this;live=true;
-        history.clear();started=elapsedRealtime();note("Bluetooth location session started");
+        if(live)return detect?START_STICKY:START_NOT_STICKY;
         SharedPreferences prefs=getSharedPreferences("Frameport",MODE_PRIVATE);
         address=prefs.getString("paired","");
+        boolean restoring=intent==null;
+        if(restoring){
+            // Static state is lost when Android reclaims the process.
+            if(address.isEmpty()||!address.equals(prefs.getString(RESUME,""))){
+                clearRecovery(this);
+                stopSelf();return START_NOT_STICKY;
+            }
+            active=detect=true;
+        }else if(!active){
+            stopSelf();return START_NOT_STICKY;
+        }
+        running=this;live=true;
+        history.clear();started=elapsedRealtime();
+        note(restoring?"Restoring auto-detection":"Bluetooth location session started");
         fixed=prefs.getInt("geoInterval",0);
         background=detect||prefs.getBoolean("geoBackground",true);
         synced=0;accuracy=0;interval=fixed==0?30:fixed;
@@ -97,7 +113,11 @@ public final class LocationShare extends Service implements LocationListener {
             startForeground(ID,notification());
             Main.geoChanged();
             if(!Geo.valid(fixed)||address.isEmpty()){end("Pair the camera first.");return START_NOT_STICKY;}
+            if(!detect)clearRecovery(this);
             if(detect){
+                if(!restoring&&!prefs.edit().putString(RESUME,address).commit()){
+                    end("Could not save auto-detection state. Start again.");return START_NOT_STICKY;
+                }
                 note("Auto-detection enabled");
                 // Protected Bluetooth system broadcast. The Bluetooth stack runs under a separate UID.
                 IntentFilter filter=new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
@@ -107,7 +127,17 @@ public final class LocationShare extends Service implements LocationListener {
             }
             beginWait();search();
         }catch(RuntimeException e){end("Unable to start. Check location and nearby device permissions.");}
-        return START_NOT_STICKY;
+        return live&&detect?START_STICKY:START_NOT_STICKY;
+    }
+    @Override public void onTaskRemoved(Intent root){
+        if(live&&detect)note("Removed from Recents · auto-detection continues");
+        else if(live)end("Sharing stopped");
+        super.onTaskRemoved(root);
+    }
+    private static void clearRecovery(Context c){
+        SharedPreferences prefs=c.getSharedPreferences("Frameport",MODE_PRIVATE);
+        // Finish revoking recovery before releasing the foreground service.
+        if(prefs.contains(RESUME))prefs.edit().remove(RESUME).commit();
     }
     private Notification notification(){
         int flags=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
@@ -131,7 +161,8 @@ public final class LocationShare extends Service implements LocationListener {
     }
     private void end(String why){
         if(!live)return;
-        live=false;active=false;running=null;
+        clearRecovery(this);
+        live=false;active=false;detect=false;running=null;
         if(watchingRadio){unregisterReceiver(radio);watchingRadio=false;}
         h.removeCallbacksAndMessages(null);
         release();
