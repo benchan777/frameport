@@ -107,7 +107,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
  const mode=$('geoAuto'),fixed=$('geoFixed'),seconds=$('geoSeconds'),bg=$('geoBg'),action=$('geoAction')
  let state={},timer
- const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),bg.checked,!!$('diagnosticLogging')?.checked,$('geoTest').checked)
+ const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),bg.checked,!!$('diagnosticLogging')?.checked)
  function choice(auto){
   mode.setAttribute('aria-pressed',String(auto))
   fixed.setAttribute('aria-pressed',String(!auto))
@@ -118,26 +118,31 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(!state.active)return
   const elapsed=Math.max(0,Math.floor((Date.now()-state.last)/1000))
   const interval=state.interval>=60?(state.interval/60)+' min':state.interval+' s'
-  $('geoMode').textContent=(state.fixed?'Fixed':'Adaptive')+' · '+interval
-  $('geoAccuracyLabel').textContent=state.testing?'Last sample':'Last accuracy'
-  $('geoAccuracy').textContent=state.testing?(state.landmark||'—'):state.last?'±'+state.accuracy+' m':'—'
-  $('geoTime').textContent=state.last?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'Waiting for first fix'
-  $('geoDetail').textContent=state.testing?'Alternating Paris and London · '+interval:state.last?'Every '+interval+' · ±'+state.accuracy+' m · Last sent '+(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'No location sent yet'
+  const detail=state.last?'Sent '+(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago · ±'+state.accuracy+' m · Every '+interval:'No location sent yet'
+  $('geoDetail').textContent=$('geoLive').textContent=detail
  }
  function tick(){
   clearInterval(timer)
   if(state.active&&!document.hidden){age();timer=setInterval(age,1000)}
  }
- function testHint(){
-  const test=$('geoTest').checked
-  $('geoTestHint').textContent=test?'Test photos will be geotagged in Paris and London. Adaptive uses 30 s in this mode. The X-E5 may keep the last sample after you stop.':'Use sample coordinates instead of your phone’s GPS for one session.'
-  if(!state.active&&!state.pending)action.textContent=test?'Start test sharing':'Start sharing'
+ const toggle=$('geoSwitch')
+ window.openGeo=()=>{
+  window.openSettings()
+  $('geoTitle').focus({preventScroll:true})
+  $('locationPrefs').scrollIntoView({block:'start'})
  }
- $('geoTest').onchange=testHint
- $('geoNext').onclick=$('geoNextPrefs').onclick=()=>send('next')
+ $('geoGear').onclick=window.openGeo
+ window.startGeo=()=>{
+  if(state.active||state.pending)return
+  if(photoSessionActive()||$('stats').open||$('backups').open){
+   Native.geo('busy',0,false,false)
+   return
+  }
+  send('start')
+ }
+ window.releaseGeoForGallery=()=>send('gallery')
+ toggle.onchange=()=>toggle.checked?window.startGeo():send('stop')
  window.showGeo=s=>{
-  if(s.active||s.pending)$('geoTest').checked=!!s.testing
-  else if(state.active||state.pending||s.message!==state.message)$('geoTest').checked=false
   state=s
   $('geoLogs').hidden=!s.report
   $('geoLog').textContent=s.report||''
@@ -147,19 +152,17 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('geoBgHelp').textContent=bg.checked?'Keep sharing when the screen locks or you switch apps. Stop from the notification or Frameport.':'Sharing stops when you leave Frameport or lock the screen.'
   bg.disabled=s.pending||s.active&&!s.background
   if(s.active&&s.background)$('geoBgHelp').textContent='Turning this off ends the current session immediately.'
-  $('geoHelp').textContent=(s.background?'Sharing continues with the screen locked.':'Keep Frameport visible to share.')+' Stop sharing to import photos or use other camera features.'
   for(const control of [mode,fixed,seconds])control.disabled=s.active||s.pending
   action.disabled=s.pending
   action.textContent=s.pending?'Waiting for permission…':s.active?'Stop sharing':'Start sharing'
-  $('geoTest').disabled=s.active||s.pending
-  $('geoHeading').textContent=s.testing?'Test locations':'Location sharing'
-  $('geoNext').hidden=$('geoNextPrefs').hidden=!(s.active&&s.testing&&s.landmark&&s.message.startsWith('Test ·'))
-  if(s.testing)$('geoHelp').textContent='Test coordinates alternate between the Eiffel Tower (Paris) and Big Ben (London). Stop and send a real GPS fix before taking personal photos.'
-  testHint()
+  toggle.checked=s.active
+  toggle.disabled=s.pending
+  const label=s.fixed?seconds.selectedOptions[0].textContent:'Adaptive'
+  const summary=label+' · '+(s.background?'Background enabled':'Only while open')
   $('geoState').textContent=s.message
-  $('geoDetail').hidden=!s.active
-  $('geoBanner').hidden=!s.active
-  $('geoBrief').textContent=s.message
+  $('geoDetail').hidden=$('geoLive').hidden=!s.active
+  $('geoBrief').textContent=s.pending?'Waiting for permission…':s.active?s.message+' · '+label:
+   (['Off','Sharing stopped','Sharing stopped for gallery'].includes(s.message)?summary:s.message)
   document.body.classList.toggle('sharing-location',s.active)
   tick()
  }
@@ -168,8 +171,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  fixed.onclick=()=>{choice(false);send('save')}
  seconds.onchange=()=>send('save')
  bg.onchange=()=>send(state.active?'disableBackground':'save')
- action.onclick=()=>send(state.active?'stop':'start')
- $('geoStop').onclick=()=>send('stop')
+ action.onclick=()=>state.active?send('stop'):window.startGeo()
  document.addEventListener('visibilitychange',tick)
  new MutationObserver(tick).observe($('preferences'),{attributes:true,attributeFilter:['open']})
  if(typeof Native.geo==='function')send('status')

@@ -15,10 +15,6 @@ public final class GeoTest {
         StringBuilder hex=new StringBuilder();
         for(byte b:Geo.packet(1.0,-1.0,-15,2.5,1704067200000L))hex.append(String.format("%02x",b&255));
         check(hex.toString().equals("80969800806967fff1fffffffa000000e8070101000000"));
-        java.nio.ByteBuffer paris=java.nio.ByteBuffer.wrap(Geo.testPacket(0,1704067200000L)).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        java.nio.ByteBuffer london=java.nio.ByteBuffer.wrap(Geo.testPacket(1,1704067200000L)).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        check(paris.getInt()==488583700&&paris.getInt()==22944800);
-        check(london.getInt()==515007300&&london.getInt()==-1246300);
         System.out.println("Location packet, interval and movement tests passed");
     }
 }

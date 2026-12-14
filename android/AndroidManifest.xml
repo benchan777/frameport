@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.frameport" android:versionCode="51" android:versionName="0.42.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.frameport" android:versionCode="52" android:versionName="0.42.1">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
     <uses-feature android:name="android.hardware.wifi" android:required="true"/>
@@ -25,9 +25,17 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".LocationShare" android:exported="false"
             android:foregroundServiceType="location|connectedDevice" android:stopWithTask="true"/>
+        <service android:name=".LocationTile" android:label="Frameport GPS" android:icon="@drawable/location_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode|density|fontScale"
             android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

@@ -29,11 +29,12 @@ func mobileHTML() string {
 ` + s[end:]
 	return androidLabel(strings.NewReplacer(
 		`<section id="connectionPrefs"`, locationHTML+`<section id="connectionPrefs"`,
-		`<main>`, `<main><section id="geoBanner" hidden>
-<div class="geoHero"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="10"/><path d="M16 1v8m0 14v8M1 16h8m14 0h8"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
-<h2 id="geoHeading">Location sharing</h2><div id="geoBrief" role="status"></div></div>
-<div class="geoInfo"><div>Update mode<b id="geoMode"></b></div><div><span id="geoAccuracyLabel">Last accuracy</span><b id="geoAccuracy"></b></div><div>Last sent<b id="geoTime"></b></div></div>
-<p id="geoHelp"></p><button id="geoNext" hidden>Send next test location</button><button id="geoStop" class="primary">Stop sharing</button></section>`,
+		`<main>`, `<main><section id="geoBanner">
+<label for="geoSwitch"><span>Location sharing</span><input id="geoSwitch" type="checkbox" role="switch" class="toggle" disabled></label>
+<button id="geoGear" aria-label="Location sharing settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
+<div id="geoBrief" role="status"></div><div id="geoLive" hidden></div>
+</section>`,
+		`clearBLE();const run=++session`, `window.releaseGeoForGallery?.();clearBLE();const run=++session`,
 		"v.Running||!v.Count", "v.Running||!v.Result",
 		"This 60-second test listens without waking the camera.", "This 60-second test listens without waking the camera. Keep Frameport open. You can copy the log even if no reports match.",
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>

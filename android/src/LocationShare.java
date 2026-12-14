@@ -27,19 +27,7 @@ public final class LocationShare extends Service implements LocationListener {
     static String message="Off";
     static long synced;
     static int accuracy,interval;
-    static boolean background,diagnostics,testing;
-    static String landmark="";
-    private int sample;
-    private final Runnable automaticSample=this::sendSample;
-    static void nextSample(){
-        if(running!=null&&testing)running.sendSample();
-    }
-    private void sendSample(){
-        if(!live||!ready||!testing||!"idle".equals(stage))return;
-        h.removeCallbacks(automaticSample);
-        fixAt=elapsedRealtime();
-        checkSetting();
-    }
+    static boolean background,diagnostics;
     private static final ArrayDeque<String> history=new ArrayDeque<>();
     private static long started;
     static String report(){return String.join("\n",history);}
@@ -53,7 +41,7 @@ public final class LocationShare extends Service implements LocationListener {
         history.addLast((elapsedRealtime()-started)+" ms  "+text);
     }
     static void stop(Context c,String why){
-        active=false;testing=false;landmark="";
+        active=false;
         if(running!=null)running.end(why);
         else {
             c.stopService(new Intent(c,LocationShare.class));
@@ -88,14 +76,13 @@ public final class LocationShare extends Service implements LocationListener {
         address=prefs.getString("paired","");
         fixed=prefs.getInt("geoInterval",0);
         background=prefs.getBoolean("geoBackground",true);
-        synced=0;accuracy=0;landmark="";sample=0;interval=fixed==0?30:fixed;
+        synced=0;accuracy=0;interval=fixed==0?30:fixed;
         notifications=getSystemService(NotificationManager.class);
         gps=getSystemService(LocationManager.class);
         try{
             notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"Location sharing",NotificationManager.IMPORTANCE_LOW));
             message="Looking for your X-E5";
-            if(testing)startForeground(ID,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-            else startForeground(ID,notification());
+            startForeground(ID,notification());
             Main.geoChanged();
             if(!Geo.valid(fixed)||address.isEmpty()){end("Pair the camera first.");return START_NOT_STICKY;}
             beginWait();search();
@@ -107,9 +94,9 @@ public final class LocationShare extends Service implements LocationListener {
         PendingIntent open=PendingIntent.getActivity(this,ID,new Intent(this,Main.class),flags);
         PendingIntent stop=PendingIntent.getService(this,ID,new Intent(this,LocationShare.class).setAction(STOP),flags);
         String detail=message;
-        if(ready&&synced>0)detail+=testing?" · "+interval+" s":" · ±"+accuracy+" m · "+interval+" s";
+        if(ready&&synced>0)detail+=" · ±"+accuracy+" m · "+interval+" s";
         Notification.Builder b=new Notification.Builder(this,CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle(testing?"Frameport · Test locations":"Frameport · Location sharing")
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("Frameport · Location sharing")
             .setContentText(detail).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Stop",stop).build());
@@ -124,7 +111,7 @@ public final class LocationShare extends Service implements LocationListener {
     }
     private void end(String why){
         if(!live)return;
-        live=false;active=false;testing=false;landmark="";running=null;
+        live=false;active=false;running=null;
         h.removeCallbacksAndMessages(null);
         release();
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -140,7 +127,6 @@ public final class LocationShare extends Service implements LocationListener {
     private void release(){
         h.removeCallbacks(timeout);
         stopScan();
-        h.removeCallbacks(automaticSample);
         ready=false;requested=0;previous=next=null;lastSent=-1;
         try{gps.removeUpdates(this);}catch(RuntimeException ignored){}
         BluetoothGatt old=link;link=null;chars.clear();
@@ -228,14 +214,8 @@ public final class LocationShare extends Service implements LocationListener {
         if(!ready){
             h.removeCallbacks(timeout);stage="idle";ready=true;
             disconnected=0;h.removeCallbacks(expiry);
-            if(testing){
-                status("X-E5 connected · sending test location");
-                sendSample();return;
-            }
             status("X-E5 connected · waiting for location");
             listen(interval);
-        }else if(testing){
-            write(FIX,Geo.testPacket(sample,System.currentTimeMillis()),"test location");
         }else if(next!=null){
             if(elapsedRealtime()-fixAt>15000){next=null;stage="idle";h.removeCallbacks(timeout);return;}
             write(FIX,Geo.packet(next.getLatitude(),next.getLongitude(),next.getAltitude(),next.getSpeed(),next.getTime()),"location");
@@ -294,14 +274,6 @@ public final class LocationShare extends Service implements LocationListener {
                     else checkSetting();
                     break;
                 case "app info":checkSetting();break;
-                case "test location":
-                    h.removeCallbacks(timeout);stage="idle";failures=0;
-                    synced=System.currentTimeMillis();
-                    landmark=sample==0?"Paris":"London";
-                    sample=1-sample;
-                    status("Test · "+landmark+(ack?" acknowledged":" sent"));
-                    h.postDelayed(automaticSample,interval*1000L);
-                    break;
                 case "location":
                     h.removeCallbacks(timeout);stage="idle";failures=0;
                     lastSent=fixAt;synced=System.currentTimeMillis();
@@ -328,7 +300,7 @@ public final class LocationShare extends Service implements LocationListener {
         }catch(RuntimeException e){end("Allow precise location and start again.");}
     }
     @Override public void onLocationChanged(Location loc){
-        if(!live||!ready||testing)return;
+        if(!live||!ready)return;
         if(!Double.isFinite(loc.getLatitude())||!Double.isFinite(loc.getLongitude())||
                 Math.abs(loc.getLatitude())>90||Math.abs(loc.getLongitude())>180)return;
         if(!loc.hasAccuracy()||loc.getAccuracy()>100){

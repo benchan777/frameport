@@ -50,6 +50,7 @@ public final class Main extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         current=this;
+        tileIntent(getIntent());
         prefs=getSharedPreferences("Frameport",MODE_PRIVATE);
         ble=new Ble(this);
         wifi=new Wifi(this);
@@ -106,8 +107,28 @@ public final class Main extends Activity {
     void fastConnect(long session){
         if(current==this&&ble.session==session)wifi.prepare(session);
     }
+    private boolean pageReady,tileStart,tileSettings;
+    private void tileIntent(Intent i){
+        tileStart=LocationTile.consume(i);
+        tileSettings=android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES.equals(i.getAction());
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        tileIntent(intent);
+    }
+    private void handleTile(){
+        if(!pageReady||!visible)return;
+        if(tileSettings){
+            tileSettings=false;
+            web.evaluateJavascript("window.openGeo()",null);
+        }
+        if(tileStart){
+            tileStart=false;
+            web.evaluateJavascript("window.startGeo()",null);
+        }
+    }
     @Override protected void onPause(){wifi.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();wifi.onResume();
+    @Override protected void onResume(){super.onResume();wifi.onResume();handleTile();
         if(geoReady)beginGeo(false);else renderGeo();}
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;}
@@ -117,12 +138,12 @@ public final class Main extends Activity {
         super.onStop();
     }
     static void geoChanged(){
+        LocationTile.refresh();
         if(current!=null)current.renderGeo();
     }
     private void renderGeo(){
         if(current!=this||web==null)return;
         JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
-            "testing",LocationShare.testing,"landmark",LocationShare.landmark,
             "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
             "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
             "fixed",prefs.getInt("geoInterval",0),"background",prefs.getBoolean("geoBackground",true));
@@ -130,7 +151,7 @@ public final class Main extends Activity {
     }
     private void geoError(String error){
         geoReady=false;geoPermission=false;
-        LocationShare.testing=false;LocationShare.message=error;renderGeo();
+        LocationShare.message=error;renderGeo();
     }
     private void beginGeo(boolean ask){
         if(current!=this||LocationShare.active||geoPermission)return;
@@ -143,7 +164,7 @@ public final class Main extends Activity {
             if(checkSelfPermission(BLUETOOTH_SCAN)!=0)needed.add(BLUETOOTH_SCAN);
             if(checkSelfPermission(BLUETOOTH_CONNECT)!=0)needed.add(BLUETOOTH_CONNECT);
         }
-        if((!LocationShare.testing||api<31)&&checkSelfPermission(ACCESS_FINE_LOCATION)!=0){
+        if(checkSelfPermission(ACCESS_FINE_LOCATION)!=0){
             needed.add(ACCESS_COARSE_LOCATION);needed.add(ACCESS_FINE_LOCATION);
         }
         if(!needed.isEmpty()){
@@ -166,10 +187,23 @@ public final class Main extends Activity {
         }catch(RuntimeException e){LocationShare.active=false;geoError("Could not start. Check app permissions.");}
     }
     private final class Bridge {
-        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics,boolean testing){
+        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics){
             ui.post(()->{
                 if(current!=Main.this)return;
-                if("next".equals(action)){LocationShare.nextSample();return;}
+                if("status".equals(action)){
+                    pageReady=true;renderGeo();handleTile();return;
+                }
+                if("busy".equals(action)){
+                    android.widget.Toast.makeText(Main.this,"Finish the current camera task first.",android.widget.Toast.LENGTH_SHORT).show();
+                    renderGeo();return;
+                }
+                if("gallery".equals(action)){
+                    if(LocationShare.active){
+                        LocationShare.stop(Main.this,"Sharing stopped for gallery");
+                        android.widget.Toast.makeText(Main.this,"Location sharing stopped for the gallery",android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
                 if("copy".equals(action)){
                     String log=LocationShare.report();
                     if(!log.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Location diagnostics",log));
@@ -183,7 +217,6 @@ public final class Main extends Activity {
                 if(!LocationShare.active&&!geoPermission&&Geo.valid(fixed)&&("save".equals(action)||"start".equals(action))){
                     prefs.edit().putInt("geoInterval",fixed).putBoolean("geoBackground",background).apply();
                     if("start".equals(action)){
-                        LocationShare.testing=testing;
                         LocationShare.logging(diagnostics);
                         beginGeo(true);return;
                     }

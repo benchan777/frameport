@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.1 · Android
+
+- Start or stop location sharing from the home screen or the Frameport GPS Quick Settings tile. Long-press the tile to configure sharing.
+- View camera status, last send time and accuracy. Starting a gallery connection stops sharing and displays a notice.
+- Keep optional diagnostics and saved preferences. Remove temporary test coordinates after successful X-E5 geotagging and background tests.
+
 ## 0.42.0 · Android prerelease
 
 - Share the phone’s location with a paired X-E5 over Bluetooth. Choose adaptive timing or a fixed interval from 5 seconds to 5 minutes.
