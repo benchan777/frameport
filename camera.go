@@ -45,7 +45,14 @@ type batteryMonitor interface {
 	events([]byte)
 	beforeViewer(*camera) error
 	phase(string)
-	label() string
+	reading() *batteryReading
+	report() string
+}
+
+type batteryReading struct {
+	Bars         int
+	Time, Source string
+	Sequence     int
 }
 
 var newMonitor func(bool) batteryMonitor
@@ -53,16 +60,17 @@ var newMonitor func(bool) batteryMonitor
 type camera struct {
 	net.Conn
 	scanState
-	launch       uint32
-	raw          rawTransfer
-	tx           uint32
-	name         string
-	ids          []uint32
-	meter        *importMeter
-	job          *photoJob
-	lastTransfer string
-	battery      batteryMonitor
-	liveSession  bool
+	launch          uint32
+	raw             rawTransfer
+	tx              uint32
+	name            string
+	ids             []uint32
+	meter           *importMeter
+	job             *photoJob
+	lastTransfer    string
+	battery         batteryMonitor
+	timing          *galleryTiming
+	batteryDeadline time.Time
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -133,8 +141,8 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		}
 	}()
 	limit := 25 * time.Second
-	if testBattery != nil && code == 0x902b {
-		limit = 7 * time.Second
+	if !c.batteryDeadline.IsZero() {
+		limit = time.Until(c.batteryDeadline)
 	}
 	if code == 0x1003 {
 		limit = 2 * time.Second
@@ -266,13 +274,18 @@ func (c *camera) setup() error {
 	}
 	if c.battery != nil {
 		if err := c.battery.beforeViewer(c); err != nil {
-			return fmt.Errorf("battery check before gallery failed · reconnect normally without the optional check · %w", err)
+			return fmt.Errorf("battery check interrupted · %w", err)
 		}
 		c.battery.phase("Opening gallery")
 	}
+	start := time.Now()
 	err := c.viewer()
 	if err == nil && c.battery != nil {
 		c.battery.phase("Browsing")
+		if c.timing != nil {
+			c.timing.viewer = time.Since(start)
+			c.timing.ready = time.Now()
+		}
 	}
 	return err
 }

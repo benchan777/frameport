@@ -1,6 +1,14 @@
-<section id="batteryBox" style="margin:12px 0;padding:14px;border-radius:10px;border:1px solid var(--line);color:var(--ink)">
- <b>Gallery battery events</b>
- <p style="margin:4px 0 10px">Browse a few photos, then pause for 10 seconds. Check battery shows the status messages already received in this connection. Check again to refresh the log.</p>
- <div class="row"><button id="checkBattery" type="button">Check battery</button><button id="copyBattery" type="button" hidden>Copy battery log</button><span role="status" id="batteryMessage"></span></div>
- <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:245px;overflow:auto" id="batteryText" hidden></pre>
-</section>
+<span id="batteryGallery" hidden role="img" tabindex="0">
+ <svg aria-hidden="true" width="36" height="18" viewBox="0 0 36 18">
+  <rect x="1" y="1.5" width="31" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <path fill="currentColor" d="M34 6q2 0 2 2v2q0 2-2 2z"/>
+  <g fill="currentColor">
+   <rect x="4" y="4.5" width="4" height="9" rx=".8"/>
+   <rect x="9.25" y="4.5" width="4" height="9" rx=".8"/>
+   <rect x="14.5" y="4.5" width="4" height="9" rx=".8"/>
+   <rect x="19.75" y="4.5" width="4" height="9" rx=".8"/>
+   <rect x="25" y="4.5" width="4" height="9" rx=".8"/>
+  </g>
+ </svg>
+ <span id="batteryHint" aria-hidden="true"></span>
+</span>

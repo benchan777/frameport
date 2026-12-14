@@ -1,37 +1,18 @@
 {
- const run=$('checkBattery'),copy=$('copyBattery'),message=$('batteryMessage'),text=$('batteryText')
- let owner=null,testing=false
- function syncBattery(){
-  if(owner!==gallery){
-   owner=gallery
-   text.textContent=message.textContent=''
-   copy.hidden=text.hidden=true
+ const icon=$('batteryGallery'),hint=$('batteryHint'),cells=icon.querySelectorAll('g rect')
+ let sequence=0
+ showBattery=r=>{
+  if(!r){
+   sequence=0;icon.hidden=true;hint.textContent=''
+   icon.removeAttribute('aria-label')
+   return
   }
-  run.disabled=testing||busy||!gallery||gallery.offline||!total||scanning||openingGallery
- }
- new MutationObserver(syncBattery).observe($('gallery'),{attributes:true,attributeFilter:['hidden']})
- new MutationObserver(syncBattery).observe($('rescan'),{attributes:true,attributeFilter:['disabled']})
- syncBattery()
- run.onclick=async()=>{
-  syncBattery()
-  if(run.disabled)return
-  const session=gallery
-  testing=true;run.disabled=true;copy.hidden=text.hidden=true
-  message.textContent='Checking the X-E5…'
-  try{
-   const result=await api('batteryTest')
-   if(gallery!==session)return
-   text.textContent=result.log
-   copy.hidden=text.hidden=false
-   message.textContent=result.offline?'Session ended. Copy the log before reconnecting.':result.result
-   logs().catch(()=>{})
-  }catch(e){if(session===gallery)message.textContent=e.message}
-  finally{testing=false;syncBattery()}
- }
- copy.onclick=()=>{
-  const selection=getSelection()
-  selection.selectAllChildren(text)
-  if(document.execCommand('copy')){selection.removeAllRanges();message.textContent='Battery log copied'}
-  else message.textContent='Press ⌘C to copy the selected log.'
+  if(!Number.isInteger(r.Bars)||r.Bars<1||r.Bars>5||r.Sequence<=sequence)return
+  sequence=r.Sequence
+  cells.forEach((cell,i)=>cell.setAttribute('opacity',i<r.Bars?'1':'.15'))
+  const source=r.Source==='Before gallery'||r.Source==='Session open'?'Connected':'Updated'
+  hint.textContent='X-E5 battery · '+r.Bars+'/5 bars · '+source+' '+r.Time
+  icon.setAttribute('aria-label',hint.textContent)
+  icon.hidden=false
  }
 }

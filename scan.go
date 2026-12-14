@@ -114,9 +114,13 @@ func (c *camera) summary() map[string]any {
 	if c.lost {
 		lines = append(lines, "Connection lost")
 	}
-	var battery string
+	var battery *batteryReading
 	if c.battery != nil {
-		battery = c.battery.label()
+		battery = c.battery.reading()
+		if c.timing != nil {
+			lines = append(lines, "", c.timing.report())
+		}
+		lines = append(lines, strings.TrimSpace(c.battery.report()))
 	}
 	return map[string]any{"battery": battery, "raw": c.raw, "launch": c.launch, "opening": c.opening, "stalled": c.stalled, "stage": c.stage, "waiting": c.pending, "direct": c.direct != 0 && !c.pending, "cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": strings.Join(lines, "\n") + "\n\nCamera requests · first 70 and latest 180\n" + c.history()}
 }

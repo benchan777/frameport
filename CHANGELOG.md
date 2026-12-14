@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.5 · Mac camera battery and connection timing (prerelease)
+
+- Frameport checks the battery automatically on a fresh X-E5 gallery connection after RAW access is confirmed. Hover over the five-segment battery icon in the header to see the last reading time. Browsing can update it through existing camera status replies. Disconnecting clears the reading.
+- Gallery startup continues if the camera is busy or sends no reading. If the battery exchange interrupts the session, Frameport tries once more without it. The experimental battery controls have been removed.
+- Gallery diagnostics now include the elapsed time of the battery check and each request, gallery setup, and milestones from Bluetooth scan through the first grid thumbnail. Android remains on 0.39.
+
 ## 0.39.4 · Mac gallery battery investigation (prerelease)
 
 - Separate battery events at Wi-Fi connection, gallery startup, browsing and idle time. The gallery shows the timestamp and source of a possible reading. The live-view test recognizes battery events even when the property list omits them.

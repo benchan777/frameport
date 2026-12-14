@@ -26,30 +26,21 @@ var step string
 var link string
 var wifi wifiState
 var rawBLE rawTransfer
-var liveBLE bool
-var remoteStart liveStartup
 var list []string
 var subscribed int
 var startup wifiStartup
 var firstRead bool
 
-func publishRadio(r radio) {
-	if liveBLE {
-		r.LiveLog = remoteStart.log
-	}
-	update(r)
-}
-func report(s string) { publishRadio(radio{RAW: rawBLE, Message: s, Link: link}) }
+func report(s string) { update(radio{RAW: rawBLE, Message: s, Link: link}) }
 
 var wait pairingWait
 var phase string
 var named, identified bool
 
 // Timer callbacks are dispatched through the same main-thread selector as UI actions.
-func schedule(kind string, seconds int) { scheduleAfter(kind, time.Duration(seconds)*time.Second) }
-func scheduleAfter(kind string, delay time.Duration) {
+func schedule(kind string, seconds int) {
 	token := fmt.Sprintf("%s:%d", kind, wait.advance())
-	time.AfterFunc(delay, func() { bluetooth(token) })
+	time.AfterFunc(time.Duration(seconds)*time.Second, func() { bluetooth(token) })
 }
 func begin(label string) {
 	phase = label
@@ -66,9 +57,6 @@ func retryIdentity() {
 	schedule("retry", 1)
 }
 func failPair(reason string) {
-	if liveBLE {
-		remoteStart.note("Stopped during %s", phase)
-	}
 	if nativeSettings != nil {
 		wait.advance()
 		step = "failed"
@@ -87,8 +75,6 @@ func resetRadio() {
 	link = ""
 	wifi = wifiState{}
 	rawBLE = rawTransfer{}
-	liveBLE = false
-	remoteStart = liveStartup{}
 	list = nil
 	subscribed = 0
 	startup = wifiStartup{}
@@ -121,7 +107,7 @@ func resetRadio() {
 
 // All launch writes and polls run on CoreBluetooth's main queue. A
 // matching timer token is required even for the first poll of a retry.
-func startCameraWiFi() {
+func startCameraWiFi(request byte) {
 	if wifi.ready() {
 		showNetwork()
 		return
@@ -130,28 +116,14 @@ func startCameraWiFi() {
 		return
 	}
 	startup.sent()
-	if liveBLE {
-		remoteStart.sent(startup, wifi)
-	}
-	write(launch, []byte{startup.request, 0})
+	write(launch, []byte{request, 0})
 }
 func waitingForWiFi() {
-	if liveBLE {
-		report(remoteStart.status(startup, wifi))
-		return
-	}
 	if startup.automatic {
 		report(startup.label() + " · " + wifi.label())
 	} else {
 		report(wifi.label() + " · waiting for the gallery…")
 	}
-}
-func remoteStopped(message string) {
-	wait.advance()
-	step = "offer"
-	phase = "Waiting for remote Wi-Fi"
-	remoteStart.note("%s", message)
-	publishRadio(radio{Link: link, CanStart: true, Message: message})
 }
 func pollCameraWiFi(action string) {
 	if action != fmt.Sprintf("poll:%d", wait.serial) || step != "waiting" || device == 0 || link != "Bluetooth connected" {
@@ -162,11 +134,7 @@ func pollCameraWiFi(action string) {
 		return
 	}
 	startup.ticks++
-	retry := startup.retryDue(wifi)
-	if liveBLE {
-		retry = remoteStart.retry(startup, wifi)
-	}
-	if retry {
+	if startup.retryDue(wifi) {
 		startup.record(wifi)
 		if setupBLE.quickPhoto && !setupBLE.extended && startup.attempt == 1 {
 			setupBLE.note("Adding full notification set")
@@ -175,11 +143,7 @@ func pollCameraWiFi(action string) {
 			subscribeNext()
 			return
 		}
-		startCameraWiFi()
-		return
-	}
-	if liveBLE && (startup.ticks >= wifiStatusLimit || (startup.attempt >= maxWiFiStarts && remoteStart.freshOff && startup.ticks >= 6)) {
-		remoteStopped("Remote Wi-Fi did not start. Check the camera screen, then retry or copy the test log.")
+		startCameraWiFi(3)
 		return
 	}
 	if startup.ticks >= wifiStatusLimit {
@@ -215,12 +179,12 @@ func command(self ID, _ SEL, arg ID) {
 	}
 	if action == "autowifi" || action == "startwifi" || action == "alternate" {
 		if step == "offer" {
-			startup = macStartup(action, liveBLE)
-			if liveBLE {
-				remoteStart.asked = false
-				remoteStart.pending = 0
+			startup = wifiStartup{automatic: action == "autowifi"}
+			request := byte(3)
+			if action == "alternate" {
+				request = 4
 			}
-			startCameraWiFi()
+			startCameraWiFi(request)
 		}
 		return
 	}
@@ -267,12 +231,8 @@ func command(self ID, _ SEL, arg ID) {
 			begin("Connecting to X-E5")
 			msg(manager, "connectPeripheral:options:", device, ID(0))
 		}
-	case "scan", "quickscan", "livescan":
+	case "scan", "quickscan":
 		resetRadio()
-		liveBLE = action == "livescan"
-		if liveBLE {
-			remoteStart.begin()
-		}
 		if action == "quickscan" {
 			startLookup(true)
 		}
@@ -573,7 +533,7 @@ func subscribeNext() {
 			schedule("poll", 1)
 			return
 		}
-		startCameraWiFi()
+		startCameraWiFi(3)
 		return
 	}
 	setupBLE.note(fmt.Sprintf("%d subscriptions ready", subscribed))
@@ -620,7 +580,7 @@ func offerLaunch(prefix string) {
 	if rawBLE.Pending {
 		return
 	}
-	if !liveBLE && rawBLE.Diagnostic == "" {
+	if rawBLE.Diagnostic == "" {
 		var service string
 		var props uint64
 		if ch := found[rafSetting]; ch != 0 {
@@ -640,11 +600,6 @@ func offerLaunch(prefix string) {
 	launchMode.Store(0)
 	step = "offer"
 	phase = "Waiting for camera pairing"
-	if liveBLE {
-		remoteStart.note("Bluetooth ready · %d subscriptions · %s", subscribed, wifi.label())
-		publishRadio(radio{Link: link, CanStart: true, Message: "Bluetooth connected. Preparing remote Wi-Fi…"})
-		return
-	}
 	update(radio{RAW: rawBLE, Link: link, CanStart: true, Message: fmt.Sprintf("%s%s · %d subscriptions. Once pairing finishes, start camera Wi-Fi.", prefix, wifi.label(), subscribed)})
 }
 func showNetwork() {
@@ -660,13 +615,10 @@ func showNetwork() {
 		startup.record(wifi)
 	}
 	step = "ready"
-	publishRadio(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, BluetoothHistory: setupBLE.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
+	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, BluetoothHistory: setupBLE.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
 	wifi.parse(b)
-	if liveBLE && remoteStart.observe(wifi, startup, step == "waiting", readable(launchReason)) {
-		msg(device, "readValueForCharacteristic:", found[launchReason])
-	}
 	switch step {
 	case "offer":
 		if wifi.ready() {
@@ -696,28 +648,6 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	k := uuid(c)
-	if k == launchReason && liveBLE {
-		if step != "waiting" {
-			return
-		}
-		var b []byte
-		if e == 0 {
-			d := msg(c, "value")
-			if msg(d, "length") == 2 {
-				b = make([]byte, 2)
-				msg(d, "getBytes:length:", unsafe.Pointer(&b[0]), 2)
-			}
-		}
-		if cause := remoteStart.detail(startup, wifi, b); cause != "" {
-			remoteStopped(cause)
-			return
-		}
-		if remoteStart.busy && startup.attempt == 1 {
-			scheduleAfter("poll", 200*time.Millisecond)
-		}
-		waitingForWiFi()
-		return
-	}
 	if k == transfer && step == "read"+transfer {
 		initialAP()
 		return
@@ -808,9 +738,6 @@ func wrote(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	k := uuid(c)
-	if liveBLE && k == launch && e != 0 {
-		remoteStart.note("Launch write error %d", int(msg(e, "code")))
-	}
 	if e != 0 && k == client && !identified && !named && text(msg(e, "domain")) == "CBATTErrorDomain" && msg(e, "code") == 3 {
 		read(identity)
 		return
@@ -852,13 +779,6 @@ func writeDone(k string) {
 		rawBLE.finish(msg(found[k], "properties")&8 != 0, "")
 		offerLaunch("")
 	case launch:
-		if liveBLE {
-			if msg(found[k], "properties")&8 != 0 {
-				remoteStart.note("Launch write acknowledged")
-			} else {
-				remoteStart.note("Launch sent without response")
-			}
-		}
 		if wifi.ready() {
 			showNetwork()
 			return

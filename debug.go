@@ -108,5 +108,62 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 	if e == nil && (op == 0x100a || op == 0x9055) {
 		s += fmt.Sprintf(" · JPEG %t", len(out) > 2 && out[0] == 255 && out[1] == 216)
 	}
-	c.traceLine(fmt.Sprintf("#%d %s → %s · %d ms", c.tx, tag, s, time.Since(t).Milliseconds()))
+	elapsed := time.Since(t)
+	if !c.batteryDeadline.IsZero() && c.timing != nil {
+		c.timing.requests = append(c.timing.requests, fmt.Sprintf("  %s → %s · %s", tag, s, preciseMS(elapsed)))
+	}
+	c.traceLine(fmt.Sprintf("#%d %s → %s · %d ms", c.tx, tag, s, elapsed.Milliseconds()))
+}
+
+// Durations use Go's monotonic clock. Milestones include any manual
+// approval time and are kept outside the rotating camera request log.
+type galleryTiming struct {
+	scan, start, ready, list, preview time.Time
+	viewer, battery                   time.Duration
+	checked                           bool
+	recovery                          string
+	requests                          []string
+}
+
+func preciseMS(d time.Duration) string {
+	return fmt.Sprintf("%.3f ms", float64(d)/float64(time.Millisecond))
+}
+func (g *galleryTiming) report() string {
+	var b strings.Builder
+	fmt.Fprintln(&b, "Connection timing")
+	origin := g.start
+	if !g.scan.IsZero() {
+		origin = g.scan
+		fmt.Fprintf(&b, "Bluetooth scan to gallery request · %s\n", preciseMS(g.start.Sub(origin)))
+	}
+	if g.checked {
+		fmt.Fprintf(&b, "Battery check · %s · %d requests\n", preciseMS(g.battery), len(g.requests))
+		for _, s := range g.requests {
+			fmt.Fprintln(&b, s)
+		}
+	} else {
+		fmt.Fprintln(&b, "Battery check skipped · 0 requests")
+	}
+	if g.recovery != "" {
+		fmt.Fprintln(&b, g.recovery)
+	}
+	if !g.ready.IsZero() {
+		fmt.Fprintf(&b, "Viewer setup · %s\n", preciseMS(g.viewer))
+		if !g.scan.IsZero() {
+			fmt.Fprintf(&b, "Gallery request to ready · %s\n", preciseMS(g.ready.Sub(g.start)))
+		}
+	}
+	for _, p := range []struct {
+		label string
+		t     time.Time
+	}{{"gallery ready", g.ready}, {"first photo IDs", g.list}, {"first grid thumbnail received", g.preview}} {
+		if !p.t.IsZero() {
+			from := "Gallery request"
+			if !g.scan.IsZero() {
+				from = "Bluetooth scan"
+			}
+			fmt.Fprintf(&b, "%s to %s · %s\n", from, p.label, preciseMS(p.t.Sub(origin)))
+		}
+	}
+	return strings.TrimSpace(b.String())
 }

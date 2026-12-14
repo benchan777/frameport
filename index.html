@@ -288,7 +288,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="row"><button class="primary" id="connect">Open gallery</button>
 <details id="advanced"><summary>Advanced</summary><label for="ip">Camera IP address <input id="ip" value="192.168.0.1" spellcheck="false" placeholder="192.168.0.1"></label></details></div></div></div>
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
-<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div><div id="batteryGallery" style="font-size:13px;margin-top:4px" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
+<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
 <section hidden id="importPanel" aria-label="Import progress">
 <div class="row spread"><span id="importTitle" role="status"></span><button id="stopNow" type="button">Stop now</button><button hidden id="dismissImport">Dismiss</button></div>
 <div id="stopHint" class="muted" role="status"></div>
@@ -318,7 +318,7 @@ async function api(action,index=0,extra={}){
  const x=await response.json()
  if(g&&g===gallery){
   if(['preview','photoType','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
-  if(typeof x?.battery==='string'&&x.battery)showBattery(x.battery)
+  if(x?.battery&&!g.offline)showBattery(x.battery)
   if(x?.offline)markOffline()
  }
  if(x?.error)throw Error(x.error);return x
@@ -684,7 +684,7 @@ on('useManual',async()=>{
  await api('manualWiFi')
  await readRadio()
 })
-let liveProbe=null
+let showBattery=()=>{}
 let openError=''
 let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
 let handling=false,ending=false,lastProbe=0,manualProbe=false
@@ -704,7 +704,6 @@ function connectionView(){
  $('quickStart').disabled=ending
  $('stepMode').disabled=ending
  if(!running)phase(-1)
- liveProbe?.render(running)
 }
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
@@ -749,7 +748,7 @@ async function beginConnection(one,fast=false){
  connectionView();phase(0)
  $('note').textContent='Looking for your X-E5…'
  try{
-  await api('scan',0,{enabled:one,option:liveProbe?.active?'liveBattery':fast?'fast':''})
+  await api('scan',0,{enabled:one,option:fast?'fast':''})
   if(run!==session)return
   poll=setInterval(()=>readRadio().catch(fail),650)
   await readRadio()
@@ -769,11 +768,6 @@ async function readRadio(){
   $('note').textContent=r.Message
   $('pair').hidden=!r.CanPair
   $('alternate').hidden=$('startwifi').hidden=!r.CanStart||(quickRun&&!launchSent)
-  if(liveProbe?.active){
-   liveProbe.status(r)
-   $('startwifi').hidden=true
-   if(r.Network&&r.Launch!==4)return await liveProbe.stale()
-  }
   if(quickRun&&r.CanPair&&!pairSent){
    pairSent=true
    $('pair').hidden=true
@@ -786,7 +780,7 @@ async function readRadio(){
    phase(1)
    $('alternate').hidden=$('startwifi').hidden=true
    $('note').textContent='Starting camera Wi-Fi…'
-   await api(liveProbe?.active?'alternate':'autowifi')
+   await api('autowifi')
    return
   }
   if(!r.Network){hideKey();available(false);return}
@@ -805,7 +799,6 @@ async function readRadio(){
    if(!r.Join.Stage&&$('autoJoin').checked)return await requestJoin()
   }
   renderJoin(r.Join)
-  if(liveProbe?.active&&r.Join.Stage==='joined'&&!openingTried&&!r.Join.Busy&&!$('preferences').open)return await openGallery()
   if(r.Join.Busy||openingTried||!$('autoGallery').checked||$('autoGallery').disabled||$('preferences').open)return
   if(r.Join.Stage==='joined')return await openGallery()
   if(performance.now()-lastProbe<2400||manualProbe)return
@@ -832,7 +825,6 @@ async function stop(){
   $('alternate').hidden=$('startwifi').hidden=$('stop').hidden=$('pair').hidden=true
   $('state').textContent='Gallery offline';$('note').textContent=''
   $('setup').inert=false;ending=false;quickRun=true
-  liveProbe?.reset()
   hideKey();available(false);connectionView()
  }
 }
@@ -983,7 +975,7 @@ async function fetchTiles(g){
 }
 function markOffline(){
  if(!gallery||gallery.offline)return
- gallery.offline=true;clearInterval(heartbeat);endScan()
+ showBattery(null);gallery.offline=true;clearInterval(heartbeat);endScan()
  if($('diag').open)logs().catch(fail)
  $('state').textContent='Connection lost'
  $('scanning').textContent=gallery.cache.size?'Showing cached previews · Reconnect to import or load more photos.':'Session ended'
@@ -993,12 +985,9 @@ function markOffline(){
  if(!total){$('emptytitle').textContent='Camera disconnected';$('emptytext').textContent='Disconnect and open the gallery again.'}
  pageInfo()
 }
-function showBattery(reading){
- $('batteryGallery').textContent=reading||''
- $('batteryGallery').hidden=!reading
-}
 function startGallery(x){
- showBattery(x.battery)
+ showBattery(null)
+ if(x.battery)showBattery(x.battery)
  clearInterval(heartbeat)
  const g=gallery={anchor:null,base:null,checking:new Set(),types:new Map(),cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
@@ -1068,17 +1057,13 @@ function enter(x){
 }
 async function openGallery(){
  if(openingGallery||ending||gallery||$('connect').disabled)return
- if(liveProbe?.active)return await liveProbe.read()
  openingTried=true;openingGallery=true;++radioSequence;updateBackupView()
  $('stop').disabled=$('connect').disabled=true
  $('setup').inert=true
  $('msg').textContent=''
  $('progress').textContent='Opening gallery… Check the camera for an approval prompt.'
  if(!$('wifi').hidden){phase(2);$('joinMessage').textContent=$('progress').textContent}
- const probe=$('beforeGallery')
- const opts=probe?.checked?{option:'batteryBeforeGallery',token:readyEpoch}:{}
- if(probe)probe.checked=false
- try{enter(await api('connect',0,opts))}
+ try{enter(await api('connect',0,{token:readyEpoch}))}
  catch(e){
   available(true)
   openError='Couldn’t open the gallery. Check the camera, then try Open gallery again.'
@@ -1091,7 +1076,7 @@ async function openGallery(){
 }
 on('connect',openGallery)
 on('leave',async()=>{
- dismissImport();endScan();clearInterval(heartbeat);gallery=null
+ dismissImport();endScan();clearInterval(heartbeat);gallery=null;showBattery(null)
  $('state').textContent='Disconnecting…';$('leave').disabled=true;$('gallery').inert=true
  try{await api('disconnect')}
  finally{

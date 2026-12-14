@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -18,15 +17,17 @@ var batteryPanel string
 //go:embed battery_mac.js
 var batteryJS string
 
+//go:embed battery_mac.css
+var batteryCSS string
+
 func init() {
-	appVersion = "0.39.4"
-	testLive = macLiveTest
-	page = strings.Replace(page, `<p style="margin-top:18px"><b>RAW photos</b>`, livePanel+`<p style="margin-top:18px"><b>RAW photos</b>`, 1)
-	testBattery = macBatteryTest
-	newMonitor = func(opt bool) batteryMonitor { return &macMonitor{opt: opt, current: "Session open"} }
-	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n"+liveJS+"\n</script>", 1)
+	appVersion = "0.39.5"
+	page = strings.Replace(page, "@media(max-width:965px)", "@media(max-width:1080px)", 1)
+	page = strings.Replace(page, "</style>", batteryCSS+"</style>", 1)
+	newMonitor = func(fresh bool) batteryMonitor { return &macMonitor{fresh: fresh, current: "Session open"} }
+	page = strings.Replace(page, `<button id="leave"`, batteryPanel+`<button id="leave"`, 1)
+	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n</script>", 1)
 	page = strings.Replace(page, "0.39</small>", appVersion+"</small>", 1)
-	page = strings.Replace(page, "<summary>Gallery diagnostics</summary>", "<summary>Gallery diagnostics</summary>"+batteryPanel, 1)
 }
 
 // Only recognized Bluetooth SIG battery characteristics on service 180F.
@@ -122,36 +123,6 @@ func batteryFields(r *cameraReport) string {
 	return "Vital report · " + strings.Join(lines, " · ")
 }
 
-// In XApp's live view, 5001 and D242 select battery artwork. The SDK
-// also uses D242 for movie sensitivity. Never infer percent from either.
-// CheckBatteryInfo splits D36A into four bytes and D36B into decimal
-// ratios. Check gallery mode independently and suppress arbitrary strings.
-var batteryRatios = regexp.MustCompile(`^-?[0-9]{1,3}(,-?[0-9]{1,3}){0,3}$`)
-
-func batteryValue(prop uint32, b []byte) string {
-	if prop == 0xd36b {
-		if len(b) >= 3 && len(b) <= 49 && len(b) == 1+2*int(b[0]) && u16(b[len(b)-2:]) == 0 {
-			s := wide(b[1:])
-			if 2*len(s)+3 == len(b) && batteryRatios.MatchString(s) {
-				return "ratio fields (raw) " + s
-			}
-		}
-		return "unexpected ratio format · contents omitted"
-	}
-	if prop == 0xd36a && len(b) == 4 {
-		return fmt.Sprintf("status bytes (raw) %d, %d, %d, %d", b[0], b[1], b[2], b[3])
-	}
-	switch len(b) {
-	case 1:
-		return fmt.Sprintf("raw %d", b[0])
-	case 2:
-		return fmt.Sprintf("raw %d", u16(b))
-	case 4:
-		return fmt.Sprintf("raw %d", u32(b))
-	}
-	return "unexpected length · contents omitted"
-}
-
 // D212 is a change list, so an empty reply does not refresh a previous
 // reading. Keep the source and original time even after entering playback.
 type eventCounts struct {
@@ -160,15 +131,15 @@ type eventCounts struct {
 }
 
 type macMonitor struct {
-	opt                 bool
-	current, last, note string
-	counts              []eventCounts
-	recent              []string
-	checks              int
+	fresh         bool
+	current, note string
+	last          *batteryReading
+	counts        []eventCounts
+	recent        []string
 }
 
-func (m *macMonitor) phase(name string) { m.current = name }
-func (m *macMonitor) label() string     { return m.last }
+func (m *macMonitor) phase(name string)        { m.current = name }
+func (m *macMonitor) reading() *batteryReading { return m.last }
 func (m *macMonitor) stats() *eventCounts {
 	for i := range m.counts {
 		if m.counts[i].name == m.current {
@@ -206,19 +177,17 @@ func (m *macMonitor) events(b []byte) {
 		if k != 0xd36b {
 			line += fmt.Sprintf(" = 0x%08X", v)
 		}
-		if level := iconLevel(k, v); level != "" {
+		// The X-E5 five-bar artwork uses D242 values 6/7 through 11.
+		// Do not convert other scales or the unsupported zero to percentages.
+		if k == 0xd242 && v >= 6 && v <= 11 {
+			bars := max(1, int(v)-6)
 			s.levels++
-			line += " · XApp icon " + level
-			// D242 has multiple meanings across camera profiles. A match
-			// outside the remote session is a candidate until tested on hardware.
-			source := "Possible battery level"
-			if m.current == "Before gallery" {
-				source = "Battery before gallery"
+			seq := 1
+			if m.last != nil {
+				seq = m.last.Sequence + 1
 			}
-			if strings.HasPrefix(m.current, "Remote") {
-				source = "Battery"
-			}
-			m.last = fmt.Sprintf("%s · %s · %s", source, level, at)
+			m.last = &batteryReading{Bars: bars, Time: at, Source: m.current, Sequence: seq}
+			line += fmt.Sprintf(" · %d/5 bars", bars)
 		}
 		if len(m.recent) >= 24 {
 			m.recent = m.recent[1:]
@@ -238,79 +207,4 @@ func (m *macMonitor) report() string {
 		fmt.Fprintln(&b, line)
 	}
 	return b.String()
-}
-
-// Opt-in experiment only, after opening the session and before viewer
-// setup. Never run on a refresh, active gallery or reused Wi-Fi connection.
-// XApp's remote-to-viewer transition restores DF00 to 6 before DF01=20.
-func (m *macMonitor) beforeViewer(c *camera) error {
-	if !m.opt {
-		return nil
-	}
-	m.opt = false
-	if !c.xe5() || c.launch != 3 || c.raw.AlreadyOn || !c.raw.Confirmed || c.details[0xdf00] != "6" || m.last != "" {
-		m.note = "Optional remote check skipped · requires fresh gallery launch 3, RAW acknowledgement, DF00=6 and no existing level"
-		return nil
-	}
-	m.phase("Before gallery")
-	var log strings.Builder
-	defer func() { m.note = strings.TrimSpace(log.String()); c.traceLine(m.note) }()
-	step := ""
-	err := remoteMode(c, &log, &step)
-	if err != nil {
-		if c.lost {
-			return err
-		}
-		fmt.Fprintf(&log, "Before gallery · %s failed · %v\n", step, err)
-		if step == "Set DF01=22" {
-			return nil
-		}
-	} else {
-		for i := 0; i < 3 && m.last == ""; i++ {
-			if i > 0 {
-				time.Sleep(180 * time.Millisecond)
-			}
-			if _, err = c.get(0xd212); err != nil {
-				if c.lost {
-					return err
-				}
-				fmt.Fprintln(&log, "Before gallery · status unavailable")
-				break
-			}
-		}
-	}
-	if err = c.set(0xdf00, 6); err != nil {
-		return err
-	}
-	fmt.Fprintln(&log, "Returned to DF00=6 · continuing to gallery")
-	return nil
-}
-
-// This button takes a local snapshot. No Wi-Fi request, profile switch,
-// gallery refresh or remote-only 902B command is sent while browsing.
-func macBatteryTest(c *camera) any {
-	config.Lock()
-	prev := config.lastReport
-	config.Unlock()
-	m, ok := c.battery.(*macMonitor)
-	if !ok {
-		return map[string]any{"log": "No monitor in this session."}
-	}
-	var log strings.Builder
-	m.checks++
-	fmt.Fprintf(&log, "Frameport %s · X-E5 · battery check %d\n", appVersion, m.checks)
-	if prev != nil && prev.batteryLog != "" {
-		fmt.Fprintln(&log, "Last Bluetooth snapshot in this app session")
-		fmt.Fprintln(&log, prev.batteryLog)
-	}
-	fmt.Fprintf(&log, "Wi-Fi gallery · %s · launch %d · last DF00 %s · %d items\n", time.Now().Format("15:04:05"), c.launch, c.details[0xdf00], len(c.ids))
-	log.WriteString(m.report())
-	result := "No battery level received during browsing."
-	for _, s := range m.counts {
-		if (s.name == "Browsing" || s.name == "Idle heartbeat") && s.levels > 0 {
-			result = "Possible battery level received during browsing."
-		}
-	}
-	fmt.Fprintln(&log, result)
-	return map[string]any{"log": strings.TrimSpace(log.String()), "battery": m.label(), "result": result}
 }

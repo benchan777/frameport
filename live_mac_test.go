@@ -4,144 +4,176 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"net"
 	"strings"
 	"testing"
 	"time"
 )
 
-func liveRecord(key, kind uint16, fields ...byte) []byte {
-	return append(words(uint32(len(fields)+8), uint32(kind)<<16|uint32(key)), fields...)
-}
-
-func TestLiveBatteryList(t *testing.T) {
-	list := words(3)
-	list = append(list, liveRecord(0xd801, 0xffff, []byte("PRIVATE")...)...)
-	list = append(list, liveRecord(0x5001, 4, 0, 1, 0, 3, 0, 0)...)
-	list = append(list, liveRecord(0xd242, 2, 0, 1, 10, 0)...)
-	for _, remote := range []bool{true, false} {
-		found, s := batteryList(list, remote)
-		if !found || strings.Contains(s, "PRIVATE") || !strings.Contains(s, "raw 10") || strings.Contains(s, "4/5 bars") != remote || strings.Contains(s, "3/3 bars") != remote {
-			t.Fatal(s)
-		}
+func TestBatteryReadingLifecycle(t *testing.T) {
+	m := newMonitor(true).(*macMonitor)
+	for _, v := range []uint32{0, 1, 4, 5, 12, 255, 0xffffffff} {
+		m.events(words(0xd2420001, v))
 	}
-	for i := 0; i < len(list); i++ {
-		if ok, s := batteryList(list[:i], true); ok || strings.Contains(s, "bars") {
-			t.Fatal(i, s)
-		}
+	if m.last != nil {
+		t.Fatal("unsupported level displayed")
 	}
-	for _, b := range [][]byte{words(0), words(0xffffffff), words(1, 0xffffffff, 1, 1), words(1, 8, 0x25001), append(words(1), liveRecord(0xd242, 2, 0, 11, 0, 0)...), append(words(1), liveRecord(0xd36b, 0xffff, 0, 255, 0, 0)...)} {
-		if ok, s := batteryList(b, true); ok || strings.Contains(s, "bars") {
-			t.Fatal(s)
+	for i, bars := range []int{1, 1, 2, 3, 4, 5} {
+		m.events(words(0xd2420001, uint32(i+6)))
+		old := m.last
+		if old == nil || old.Bars != bars || old.Time == "" || old.Sequence != i+1 {
+			t.Fatal(old)
+		}
+		m.events([]byte{0, 0})
+		m.events(words(0xd2420001, 0))
+		if m.last != old {
+			t.Fatal("empty status changed the snapshot")
 		}
 	}
 }
 
-func TestLiveBatteryWire(t *testing.T) {
-	for _, scenario := range []string{"ok", "event only", "unknown version", "wrong camera", "no access", "unsupported", "drop"} {
+// Exercise the public connection path with a simulated X-E5. The retry
+// must open a different session without reissuing DF01=22 or reusing bars.
+func TestBatteryAutomaticConnection(t *testing.T) {
+	for _, scenario := range []string{"ok", "lost", "timeout", "reset refused", "wrong epoch", "status rejected", "unknown version", "already on", "busy", "already reported"} {
 		t.Run(scenario, func(t *testing.T) {
-			client, srv := net.Pipe()
-			defer client.Close()
-			defer srv.Close()
-			srv.SetDeadline(time.Now().Add(4 * time.Second))
-			c := &camera{Conn: client, launch: 4}
-			done := make(chan string, 1)
-			go func() {
-				defer client.Close()
-				result := macLiveTest(c).(map[string]any)
-				if scenario == "event only" && result["found"] != true {
-					t.Error("event not detected")
-				}
-				done <- result["log"].(string)
-			}()
-			if q, e := frame(srv); e != nil || len(q) != 82 {
-				t.Fatal(e)
+			old := dialCamera
+			defer func() { dialCamera = old }()
+			servers := make(chan net.Conn, 2)
+			dialCamera = func(string, string, time.Duration) (net.Conn, error) {
+				client, server := net.Pipe()
+				server.SetDeadline(time.Now().Add(3 * time.Second))
+				servers <- server
+				return client, nil
 			}
-			name := "X-E5"
-			if scenario == "wrong camera" {
-				name = "X-T5"
+			scan := time.Now().Add(-time.Second)
+			prev := galleryScan.Swap(&scan)
+			defer galleryScan.Store(prev)
+			token := 7
+			if scenario == "wrong epoch" {
+				token++
 			}
-			b := make([]byte, 82)
-			copy(b, words(82, 2))
-			copy(b[28:], ratioPacket(name)[1:])
-			srv.Write(b)
-			tx := uint32(0)
-			expect := func(code uint16, args, write, read []byte, reply uint16) {
-				t.Helper()
-				tx++
-				want := packet(1, code, tx, args)
-				q, e := frame(srv)
-				if e != nil || !bytes.Equal(q, want) {
-					t.Fatalf("command %d got %x · %v, expected %x", tx, q, e, want)
+			snap := radio{Epoch: 7, Network: "FUJIFILM-X-E5", RAW: rawTransfer{Confirmed: true, AlreadyOn: scenario == "already on"}}
+			done := make(chan struct{})
+			var c *camera
+			var err error
+			go func() { defer close(done); c, err = connectGallery("test", 3, snap, token) }()
+			for attempt := 0; attempt < 2; attempt++ {
+				var srv net.Conn
+				select {
+				case srv = <-servers:
+				case <-done:
+					t.Fatalf("stopped early %v", err)
+				case <-time.After(4 * time.Second):
+					t.Fatal("no connection")
 				}
-				if write != nil {
-					d, e := frame(srv)
-					if e != nil || !bytes.Equal(d, packet(2, code, tx, write)) {
-						t.Fatalf("unexpected mode write %x", d)
+				defer srv.Close()
+				if q, e := frame(srv); e != nil || len(q) != 82 {
+					t.Fatal(e)
+				}
+				b := make([]byte, 82)
+				copy(b, words(82, 2))
+				copy(b[28:], ratioPacket("X-E5")[1:])
+				srv.Write(b)
+				tx := uint32(0)
+				expect := func(op uint16, args, data, read []byte, reply uint16) {
+					t.Helper()
+					tx++
+					q, e := frame(srv)
+					if e != nil || !bytes.Equal(q, packet(1, op, tx, args)) {
+						t.Fatalf("request %d · expected %X %X got %x %v", tx, op, args, q, e)
 					}
-				}
-				if reply == 0 {
-					srv.Close()
-					return
-				}
-				if read != nil {
-					srv.Write(packet(2, code, tx, read))
-				}
-				srv.Write(packet(3, reply, tx, nil))
-			}
-			expect(0x1002, words(1), nil, nil, 0x2001)
-			mode := uint32(6)
-			if scenario == "no access" {
-				mode = 20
-			}
-			expect(0x1015, words(0xd212), nil, words(0xdf000001, mode), 0x2001)
-			if mode == 6 && name == "X-E5" {
-				expect(0x1016, words(0xdf01), []byte{22, 0}, nil, 0x2001)
-				ver := uint32(4)
-				if scenario == "unknown version" {
-					ver = 5
-				}
-				expect(0x1015, words(0xdf2a), nil, words(ver), 0x2001)
-				if ver == 4 {
-					expect(0x1016, words(0xdf2a), words(ver), nil, 0x2001)
-					data := append(words(1), liveRecord(0xd242, 2, 0, 0, 10, 0)...)
-					reply := uint16(0x2001)
-					level := uint32(10)
-					if scenario == "event only" {
-						data = words(11)
-						for i := 0; i < 11; i++ {
-							data = append(data, liveRecord(uint16(0xd800+i), 2, 0, 0, 1, 0)...)
+					if data != nil {
+						d, e := frame(srv)
+						if e != nil || !bytes.Equal(d, packet(2, op, tx, data)) {
+							t.Fatalf("wrong mode %x", d)
 						}
-						level = 11
 					}
-					if scenario == "unsupported" {
-						reply = 0x2005
-						data = nil
+					if reply == 0 {
+						srv.Close()
+						return
 					}
-					if scenario == "drop" {
-						reply = 0
+					if read != nil {
+						srv.Write(packet(2, op, tx, read))
 					}
-					expect(0x902b, nil, nil, data, reply)
-					if scenario != "drop" {
-						expect(0x1015, words(0xd212), nil, words(0xd2420001, level), 0x2001)
+					srv.Write(packet(3, reply, tx, nil))
+				}
+				set := func(p uint32, v byte, rc uint16) { t.Helper(); expect(0x1016, words(p), []byte{v, 0}, nil, rc) }
+				get := func(p uint32, b []byte) { t.Helper(); expect(0x1015, words(p), nil, b, 0x2001) }
+				expect(0x1002, words(1), nil, nil, 0x2001)
+				initial := words(0xdf000001, 6)
+				if scenario == "already reported" {
+					initial[0] = 2
+					initial = append(initial, 0x42, 0xd2, 10, 0, 0, 0)
+				}
+				get(0xd212, initial)
+				if attempt == 0 && scenario != "wrong epoch" && scenario != "already on" && scenario != "already reported" {
+					if scenario == "busy" {
+						set(0xdf01, 22, 0x2019)
+					} else {
+						set(0xdf01, 22, 0x2001)
+						if scenario == "unknown version" {
+							get(0xdf2a, words(50))
+						} else {
+							get(0xdf2a, words(3))
+							expect(0x1016, words(0xdf2a), words(3), nil, 0x2001)
+							if scenario == "timeout" {
+								if q, e := frame(srv); e != nil || !bytes.Equal(q, packet(1, 0x1015, tx+1, words(0xd212))) {
+									t.Fatal("expected battery event request", e)
+								}
+								continue
+							}
+							if scenario == "lost" {
+								expect(0x1015, words(0xd212), nil, nil, 0)
+								continue
+							}
+							if scenario == "status rejected" {
+								expect(0x1015, words(0xd212), nil, nil, 0x2005)
+							} else {
+								get(0xd212, words(0xd2420001, 11))
+							}
+						}
+						if scenario == "reset refused" {
+							set(0xdf00, 6, 0x2005)
+							expect(0x1003, nil, nil, nil, 0x2001)
+							continue
+						}
+						set(0xdf00, 6, 0x2001)
 					}
 				}
-			}
-			if scenario != "drop" {
-				expect(0x1003, nil, nil, nil, 0x2001)
+				set(0xdf01, 20, 0x2001)
+				get(0xdf28, words(3))
+				expect(0x1016, words(0xdf28), words(3), nil, 0x2001)
+				set(0xd226, 0, 0x2001)
+				set(0xd227, 0, 0x2001)
+				get(0xd244, []byte{0})
+				get(0xd212, words(0xdf000001, 20))
+				break
 			}
 			select {
-			case s := <-done:
-				want := map[string]string{"event only": "Remote after 902B · Event D242 = 0x0000000B · XApp icon 5/5 bars", "ok": "4/5 bars", "unknown version": "unsupported remote version", "no access": "did not grant", "wrong camera": "identity mismatch", "unsupported": "2005", "drop": "transport interrupted"}[scenario]
-				if !strings.Contains(s, want) || strings.Contains(s, "%") {
-					t.Fatal(s)
+			case <-done:
+			case <-time.After(4 * time.Second):
+				t.Fatal("did not reach viewer")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			report := c.summary()["details"].(string)
+			if !strings.Contains(report, "Bluetooth scan to gallery ready") || !strings.Contains(report, "Viewer setup") {
+				t.Fatal(report)
+			}
+			if (scenario == "lost" || scenario == "timeout" || scenario == "reset refused") != strings.Contains(report, "Gallery retried without battery check") {
+				t.Fatal(report)
+			}
+			if (c.battery.reading() != nil) != (scenario == "ok" || scenario == "already reported") {
+				t.Fatal(report)
+			}
+			if scenario == "ok" {
+				if !strings.Contains(report, "5 requests") || !strings.Contains(report, "set DF01=22") || !strings.Contains(report, "read D212") {
+					t.Fatal(report)
 				}
-				if scenario == "ok" && !strings.Contains(s, fmt.Sprintf("Event D242 = 0x%08X", 10)) {
-					t.Fatal(s)
-				}
-			case <-time.After(time.Second):
-				t.Fatal("unexpected additional command")
+				t.Log(report)
 			}
 		})
 	}

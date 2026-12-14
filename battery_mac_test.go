@@ -106,25 +106,17 @@ func ratioPacket(s string) []byte {
 	return append(b, 0, 0)
 }
 func TestBatteryMacGallery(t *testing.T) {
-	for _, s := range []string{"private", "3,4,secret", "1,2,3,4,5", "1,2,3,4\x00secret", "987654"} {
-		if !strings.Contains(batteryValue(0xd36b, ratioPacket(s)), "omitted") {
-			t.Fatal(s)
-		}
-	}
 	m := newMonitor(false).(*macMonitor)
 	c := &camera{name: "X-E5", launch: 3, ids: []uint32{17}, battery: m}
 	prior := cam
 	cam = c
 	defer func() { cam = prior }()
-	if _, err := action(request{Action: "batteryTest", Version: version + 1}); err == nil {
-		t.Fatal("stale session")
-	}
 	check := func() string {
-		x, err := action(request{Action: "batteryTest", Version: version})
+		x, err := action(request{Action: "diagnostics", Version: version})
 		if err != nil || c.tx != 0 {
 			t.Fatal("log must not send commands", err, c.tx)
 		}
-		return x.(map[string]any)["log"].(string)
+		return x.(string)
 	}
 	record := func(b []byte) { c.record(time.Now(), 0x1015, []uint32{0xd212}, nil, b, nil) }
 	record(words(0xdf000001, 6))
@@ -135,7 +127,7 @@ func TestBatteryMacGallery(t *testing.T) {
 	record([]byte{0, 0})
 	record([]byte{1, 0, 0x42, 0xd2, 11})
 	record(append(words(0xd2420001, 11), 0))
-	if s := check(); m.label() != "" || !strings.Contains(s, "short D22F 1 · invalid 2") || !strings.Contains(s, "No battery level received during browsing") {
+	if s := check(); m.reading() != nil || !strings.Contains(s, "short D22F 1 · invalid 2") {
 		t.Fatal(s)
 	}
 	list := make([]byte, 2+65*6)
@@ -143,13 +135,13 @@ func TestBatteryMacGallery(t *testing.T) {
 	copy(list[len(list)-6:], words(0xd242, 0))
 	list[len(list)-4] = 11
 	record(list)
-	if s := check(); !strings.Contains(s, "Browsing · Event D242 = 0x0000000B") || !strings.Contains(m.label(), "5/5 bars") || strings.Contains(s, "%") {
+	if s := check(); !strings.Contains(s, "Browsing · Event D242 = 0x0000000B") || m.last == nil || m.last.Bars != 5 || strings.Contains(s, "%") {
 		t.Fatal(s)
 	}
 	for i := 0; i < 30; i++ {
 		record(words(0xd2420001, 10))
 	}
-	if !strings.Contains(m.label(), "4/5 bars") || len(m.recent) > 24 || newMonitor(false).label() != "" {
+	if m.last == nil || m.last.Bars != 4 || len(m.recent) > 24 || newMonitor(false).reading() != nil {
 		t.Fatal("stale reading")
 	}
 }
@@ -160,7 +152,7 @@ func TestGalleryBatterySetup(t *testing.T) {
 			defer client.Close()
 			defer srv.Close()
 			srv.SetDeadline(time.Now().Add(4 * time.Second))
-			c := &camera{Conn: client, launch: 3, raw: rawTransfer{Confirmed: mode != "no RAW"}, battery: newMonitor(mode != "normal")}
+			c := &camera{Conn: client, launch: 3, raw: rawTransfer{Confirmed: mode != "no RAW"}, timing: &galleryTiming{start: time.Now()}, battery: newMonitor(mode != "normal")}
 			done := make(chan error, 1)
 			go func() { done <- c.setup() }()
 			if q, e := frame(srv); e != nil || len(q) != 82 {
@@ -204,7 +196,7 @@ func TestGalleryBatterySetup(t *testing.T) {
 				expect(0x1016, 0xdf2a, words(3), nil, 0x2001)
 				if mode == "lost" {
 					expect(0x1015, 0xd212, nil, nil, 0)
-					if e := <-done; e == nil || !strings.Contains(e.Error(), "reconnect normally") {
+					if e := <-done; e == nil || !strings.Contains(e.Error(), "battery check interrupted") {
 						t.Fatal(e)
 					}
 					return
@@ -229,8 +221,17 @@ func TestGalleryBatterySetup(t *testing.T) {
 			if e := <-done; e != nil {
 				t.Fatal(e)
 			}
-			if strings.Contains(c.battery.label(), "before gallery · 5/5 bars") != (mode == "snapshot") {
-				t.Fatal(c.battery.label())
+			if r := c.battery.reading(); (r != nil) != (mode == "snapshot") || r != nil && (r.Bars != 5 || r.Source != "Before gallery") {
+				t.Fatal(r)
+			}
+			if mode == "snapshot" && (!strings.Contains(c.timing.report(), "5 requests") || c.timing.battery <= 0 || c.timing.ready.IsZero()) {
+				t.Fatal(c.timing.report())
+			}
+			if mode == "no event" && (c.timing.battery < 360*time.Millisecond || len(c.timing.requests) != 7) {
+				t.Fatal(c.timing.report())
+			}
+			if !c.batteryDeadline.IsZero() {
+				t.Fatal("battery timeout still active")
 			}
 			m := c.battery.(*macMonitor)
 			if m.current != "Browsing" || c.details[0xdf00] != "20" {
@@ -242,15 +243,15 @@ func TestGalleryBatterySetup(t *testing.T) {
 			defer func() { cam = old }()
 			go func() { _, e := action(request{Action: "keepAlive", Version: version}); done <- e }()
 			expect(0x1015, 0xd212, nil, words(0xd2420001, 10), 0x2001)
-			if e := <-done; e != nil || !strings.Contains(m.report(), "Idle heartbeat · Event D242") || !strings.Contains(m.label(), "4/5 bars") {
+			if e := <-done; e != nil || !strings.Contains(m.report(), "Idle heartbeat · Event D242") || m.last == nil || m.last.Bars != 4 {
 				t.Fatal(e, m.report())
 			}
 		})
 	}
 }
 func TestBatteryMacPage(t *testing.T) {
-	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.4</small>") || strings.Count(page, "api('batteryTest')") != 1 {
-		t.Fatal("missing test panel")
+	if !strings.Contains(page, `id="batteryGallery"`) || !strings.Contains(page, "0.39.5</small>") || strings.Contains(page, "liveProbe") || strings.Contains(page, "checkBattery") || strings.Contains(page, "beforeGallery") {
+		t.Fatal("unexpected battery UI")
 	}
 	if dst := os.Getenv("MAC_BATTERY_TEST_HTML"); dst != "" {
 		if e := os.WriteFile(dst, []byte(settingsHTML(page)), 0600); e != nil {

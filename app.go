@@ -21,9 +21,8 @@ import (
 
 var appVersion = "0.39"
 
-// Only the Mac diagnostic build registers this read-only gallery action.
-var testBattery func(*camera) any
-var testLive func(*camera) any
+// Only macOS measures time from the start of a Bluetooth scan.
+var galleryScan atomic.Pointer[time.Time]
 
 //go:embed index.html
 var page string
@@ -47,7 +46,6 @@ type radio struct {
 	Message, Network, Key, Link    string
 	CanStart, CanPair              bool
 	StartHistory, BluetoothHistory string
-	LiveLog                        string `json:",omitempty"`
 	Launch                         uint32
 }
 
@@ -157,6 +155,43 @@ func disconnect() {
 		cam = nil
 	}
 }
+
+// A failed mode reset or an interrupted PTP transaction makes that
+// connection unsafe to reuse. Retry once without negotiating remote mode.
+func connectGallery(addr string, mode uint32, snap radio, token int) (*camera, error) {
+	var timing *galleryTiming
+	if newMonitor != nil {
+		timing = &galleryTiming{start: time.Now()}
+		if start := galleryScan.Load(); start != nil {
+			timing.scan = *start
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		conn, err := dialCamera("tcp", addr, 6*time.Second)
+		if err != nil {
+			if attempt > 0 {
+				return nil, errors.New("camera connection lost during battery check · reconnect to the X-E5")
+			}
+			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
+		}
+		c := &camera{Conn: conn, launch: mode, raw: snap.RAW, timing: timing}
+		if newMonitor != nil {
+			c.battery = newMonitor(attempt == 0 && token == snap.Epoch && snap.Network != "")
+		}
+		if err = c.setup(); err == nil {
+			return c, nil
+		}
+		if attempt == 0 && !c.lost && timing != nil && timing.checked {
+			c.call(0x1003, nil)
+		}
+		conn.Close()
+		if attempt != 0 || timing == nil || !timing.checked {
+			return nil, err
+		}
+		timing.recovery = "Gallery retried without battery check · " + err.Error()
+	}
+}
+
 func action(q request) (any, error) {
 	if q.Action == "stopImport" {
 		return stopPhoto(q), nil
@@ -175,7 +210,7 @@ func action(q request) (any, error) {
 	}
 	if configActive() {
 		switch q.Action {
-		case "scan", "stop", "pair", "connect", "liveBattery", "startwifi", "alternate", "autowifi", "joinWiFi":
+		case "scan", "stop", "pair", "connect", "startwifi", "alternate", "autowifi", "joinWiFi":
 			return nil, errors.New("finish the Bluetooth transfer first")
 		}
 	}
@@ -209,9 +244,16 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		if q.Action == "scan" && q.Option == "liveBattery" && testLive != nil {
-			bluetooth("livescan")
-		} else if q.Action == "scan" && q.Enabled && q.Option == "fast" {
+		if newMonitor != nil {
+			switch q.Action {
+			case "scan":
+				start := time.Now()
+				galleryScan.Store(&start)
+			case "stop":
+				galleryScan.Store(nil)
+			}
+		}
+		if q.Action == "scan" && q.Enabled && q.Option == "fast" {
 			bluetooth("fastscan")
 		} else if q.Action == "scan" && q.Enabled {
 			bluetooth("quickscan")
@@ -257,15 +299,11 @@ func action(q request) (any, error) {
 			disconnect()
 		}
 		return true, nil
-	case "connect", "liveBattery":
+	case "connect":
 		radioLock.Lock()
 		snap := status
 		radioLock.Unlock()
-		live := q.Action == "liveBattery"
 		mode := launchMode.Load()
-		if live && (testLive == nil || cam != nil || mode != 4 || snap.Network == "" || q.Token != snap.Epoch) {
-			return nil, errors.New("A fresh X-E5 remote connection is required. End any current Wi-Fi session on the camera and start the test again.")
-		}
 		if snap.Join.Busy {
 			return nil, errors.New("waiting for the Wi-Fi connection")
 		}
@@ -277,20 +315,8 @@ func action(q request) (any, error) {
 			return nil, errors.New("enter the camera’s private IPv4 address")
 		}
 		disconnect()
-		conn, e := dialCamera("tcp", ip.String()+":55740", 6*time.Second)
+		c, e := connectGallery(ip.String()+":55740", mode, snap, q.Token)
 		if e != nil {
-			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
-		}
-		c := &camera{Conn: conn, launch: mode, raw: snap.RAW}
-		if live {
-			defer conn.Close()
-			return testLive(c), nil
-		}
-		if newMonitor != nil {
-			c.battery = newMonitor(q.Option == "batteryBeforeGallery" && q.Token == snap.Epoch && snap.Network != "")
-		}
-		if e = c.setup(); e != nil {
-			conn.Close()
 			return nil, e
 		}
 		if snap.BluetoothHistory != "" {
@@ -318,13 +344,6 @@ func action(q request) (any, error) {
 			cam.traceLine(fmt.Sprintf("Import batch · %s · %d of %d saved", state, q.Done, q.Count))
 		}
 		return true, nil
-	case "batteryTest":
-		if testBattery == nil || cam == nil || version != q.Version || !cam.xe5() || cam.lost || cam.job != nil || len(cam.ids) == 0 {
-			return nil, errors.New("Open the X-E5 gallery and wait for photos to load first.")
-		}
-		activeScan.Store(&scanningConn{cam.Conn, version})
-		defer activeScan.Store(nil)
-		return testBattery(cam), nil
 	case "keepAlive":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
@@ -341,7 +360,7 @@ func action(q request) (any, error) {
 		if cam.battery != nil {
 			cam.battery.phase("Browsing")
 			if err == nil {
-				return map[string]any{"battery": cam.battery.label()}, nil
+				return map[string]any{"battery": cam.battery.reading()}, nil
 			}
 		}
 		var rejectedCode rejected
@@ -381,6 +400,9 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, e
 		}
+		if cam.timing != nil && len(cam.ids) > 0 && cam.timing.list.IsZero() {
+			cam.timing.list = time.Now()
+		}
 		return cam.summary(), nil
 	}
 	if cam == nil || version != q.Version || q.Index < 0 || q.Index >= len(cam.ids) {
@@ -402,6 +424,9 @@ func action(q request) (any, error) {
 		var reject rejected
 		if e != nil && !errors.As(e, &reject) {
 			return nil, e
+		}
+		if cam.timing != nil && cam.timing.preview.IsZero() && len(b) > 2 && b[0] == 0xff && b[1] == 0xd8 {
+			cam.timing.preview = time.Now()
 		}
 		return map[string]any{"name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
