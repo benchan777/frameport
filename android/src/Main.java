@@ -111,6 +111,7 @@ public final class Main extends Activity {
     @Override protected void onPause(){wifi.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
+    private boolean geoDetect;
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;}
     @Override protected void onStop(){
@@ -123,10 +124,10 @@ public final class Main extends Activity {
     }
     private void renderGeo(){
         if(current!=this||web==null)return;
-        JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
+        JSONObject state=fields("active",LocationShare.active,"detect",LocationShare.active&&LocationShare.detect,"pending",geoPermission||geoReady,
             "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
             "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
-            "fixed",prefs.getInt("geoInterval",0),"background",prefs.getBoolean("geoBackground",true));
+            "fixed",prefs.getInt("geoInterval",0),"background",LocationShare.active&&LocationShare.detect||prefs.getBoolean("geoBackground",true));
         web.evaluateJavascript("window.showGeo&&window.showGeo("+state+")",null);
     }
     private void geoError(String error){
@@ -160,7 +161,8 @@ public final class Main extends Activity {
         geoReady=false;
         ble.close();
         LocationShare.active=true;
-        LocationShare.background=prefs.getBoolean("geoBackground",true);
+        LocationShare.detect=geoDetect;
+        LocationShare.background=geoDetect||prefs.getBoolean("geoBackground",true);
         LocationShare.message="Starting location sharing…";
         try{
             startForegroundService(new Intent(this,LocationShare.class));renderGeo();
@@ -201,9 +203,11 @@ public final class Main extends Activity {
                     geoReady=false;
                     LocationShare.stop(Main.this,"Sharing stopped");return;
                 }
-                if(!LocationShare.active&&!geoPermission&&Geo.valid(fixed)&&("save".equals(action)||"start".equals(action))){
+                boolean detect="detect".equals(action);
+                if(!LocationShare.active&&!geoPermission&&!geoReady&&Geo.valid(fixed)&&(detect||"save".equals(action)||"start".equals(action))){
                     prefs.edit().putInt("geoInterval",fixed).putBoolean("geoBackground",background).apply();
-                    if("start".equals(action)){
+                    if(detect||"start".equals(action)){
+                        geoDetect=detect;
                         LocationShare.logging(diagnostics);
                         beginGeo(true);return;
                     }

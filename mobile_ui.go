@@ -39,7 +39,7 @@ func mobileHTML() string {
 	return androidLabel(strings.NewReplacer(
 		`<section id="connectionPrefs"`, mobileSettings+locationHTML+`<section id="connectionPrefs"`,
 		`<main>`, `<main><section id="geoBanner">
-<label for="geoSwitch"><span>Location sharing</span><input id="geoSwitch" type="checkbox" role="switch" class="toggle" disabled></label>
+<div class="geoHeading"><span id="geoSwitchTitle">Location sharing</span><input id="geoSwitch" aria-labelledby="geoSwitchTitle" type="checkbox" role="switch" class="toggle" disabled></div>
 <button id="geoGear" aria-label="Location sharing settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
 <div id="geoBrief" role="status"></div><div id="geoLive" hidden></div>
 </section>`,

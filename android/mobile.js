@@ -123,18 +123,19 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  function tick(){
   clearInterval(timer)
-  if(state.active&&!document.hidden){age();timer=setInterval(age,1000)}
+  if(state.active&&!document.hidden){age();if(state.last)timer=setInterval(age,1000)}
  }
- const toggle=$('geoSwitch')
- const startGeo=()=>{
+ const toggle=$('geoSwitch'),detect=$('geoDetect')
+ const startGeo=(op='start')=>{
   if(state.active||state.pending)return
   if(photoSessionActive()||$('stats').open||$('backups').open){
    Native.geo('busy',0,false,false)
    return
   }
-  send('start')
+  send(op)
  }
  window.releaseGeoForGallery=()=>send('gallery')
+ detect.onchange=()=>detect.checked?startGeo('detect'):send('stop')
  toggle.onchange=()=>toggle.checked?startGeo():send('stop')
  window.showGeo=s=>{
   state=s
@@ -142,13 +143,16 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('geoLog').textContent=s.report||''
   choice(!s.fixed)
   if(s.fixed)seconds.value=String(s.fixed)
+  detect.checked=!!s.detect
+  detect.disabled=s.pending||s.active&&!s.detect
+  $('geoDetectHelp').textContent=s.detect?'Listening between camera sessions. Turning this off stops sharing and detection.':s.active?'Stop sharing first to enable automatic detection.':'Starts background listening now, even with the screen locked. GPS runs only while connected to your paired X-E5. Stop ends detection.'
   bg.checked=s.background
   $('geoBgHelp').textContent=bg.checked?'Keep sharing when the screen locks or you switch apps. Stop from the notification or Frameport.':'Sharing stops when you leave Frameport or lock the screen.'
   bg.disabled=s.pending||s.active&&!s.background
   if(s.active&&s.background)$('geoBgHelp').textContent='Turning this off ends the current session immediately.'
   for(const control of [mode,fixed,seconds])control.disabled=s.active||s.pending
   action.disabled=s.pending
-  action.textContent=s.pending?'Waiting for permission…':s.active?'Stop sharing':'Start sharing'
+  action.textContent=s.pending?'Waiting for permission…':s.detect?'Stop auto-detection':s.active?'Stop sharing':'Start sharing'
   toggle.checked=s.active
   toggle.disabled=s.pending
   const label=s.fixed?seconds.selectedOptions[0].textContent:'Adaptive'
@@ -156,7 +160,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('locationSummary').textContent=s.active?s.message:summary
   $('geoState').textContent=s.message
   $('geoDetail').hidden=$('geoLive').hidden=!s.active
-  $('geoBrief').textContent=s.pending?'Waiting for permission…':s.active?s.message+' · '+label:
+  $('geoBrief').textContent=s.pending?'Waiting for permission…':s.active?s.message+' · '+(s.detect?'Auto-detect · ':'')+label:
    (['Off','Sharing stopped','Sharing stopped for gallery'].includes(s.message)?summary:s.message)
   document.body.classList.toggle('sharing-location',s.active)
   tick()

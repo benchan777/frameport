@@ -33,8 +33,12 @@ Use **Appearance** for light or dark mode. **Wallpaper colors** uses Android’s
 
 1. Pair the X-E5 once in Frameport, disconnect the gallery and close XApp. Turn on the camera and enable **Smartphone Location Sync** in its Bluetooth/smartphone settings.
 2. On your phone, turn on location. Tap the sliders beside **Location sharing** on the home screen. Choose **Adaptive** or **Fixed interval**. Leave **Continue in background** on to keep sharing with the screen locked.
-3. Turn on **Location sharing** on the home screen or tap **Start sharing** in Settings. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut. Android does not require an always-on location grant for this user-started session.
+3. For a standard session, tap the **Location sharing** switch on the home screen or **Start sharing** in Settings. For automatic sharing, turn on **Auto-detect X-E5** in the location settings instead. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut. Android does not require an always-on location grant for this user-started session.
 4. Wait for the first location, take a photo and check its GPS metadata. A Bluetooth acknowledgement alone cannot confirm the camera geotagged a photo.
+
+**Auto-detect X-E5** is off by default. Turning it on starts a background session immediately, even if your camera is off. You can lock the phone. Frameport listens for the paired camera using low-power Bluetooth and requests location only after the camera connects and confirms location sync. GPS pauses on disconnect and listening resumes for the next power-on. There is no 15-minute limit in this mode. Bluetooth scanning still uses some battery and Android can delay detection.
+
+Stop ends auto-detection. To listen again, enable it in location settings. The home switch starts a standard session. Tapping the card title or status leaves sharing unchanged.
 
 Adaptive timing and background sharing are on by default. Sharing starts only when you request it.
 
@@ -42,7 +46,7 @@ Adaptive uses estimated speed. It requests updates every 2 minutes when stationa
 
 Switching off the home control, tapping **Stop sharing** in Settings or choosing **Stop** in the notification ends GPS requests, Bluetooth, reconnection and the foreground service. Disabling background sharing during a session also stops it immediately. With that option off, leaving the app ends sharing. Removing the app from Recents ends the session. Your preferences persist but sharing always starts manually.
 
-Sharing uses the paired camera's Bluetooth connection exclusively. It does not start camera Wi-Fi or request a remote wake. GPS pauses on disconnect. Frameport looks for the camera for up to 15 minutes and can stop earlier after repeated errors. Starting a gallery connection stops sharing automatically. Restart it manually after disconnecting. Stop sharing before checking stats or using Backup & Restore.
+Sharing uses the paired camera's Bluetooth connection exclusively. It does not start camera Wi-Fi or request a remote wake. GPS pauses on disconnect. In a standard session, Frameport looks for the camera for up to 15 minutes and can stop earlier after repeated errors. Starting a gallery connection stops sharing automatically. Restart it manually after disconnecting. Stop sharing before checking stats or using Backup & Restore.
 
 The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Record diagnostics** in **Settings → Advanced → Diagnostics** before starting. Open **Location diagnostics** on that page to copy the in-memory log.
 

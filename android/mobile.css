@@ -88,7 +88,7 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
 .geoCard,#geoBanner{font-size:14px;border-radius:12px;background:var(--soft);padding:14px;margin:8px 0 16px}
 #geoAction{width:100%;margin-top:10px}
 #geoBanner{display:grid;grid-template-columns:1fr 44px;gap:0 10px;background:var(--panel);border:1px solid var(--line);padding:10px 10px 12px 16px;margin:0 0 16px;border-radius:16px}
-#geoBanner label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;min-height:44px}
+#geoBanner .geoHeading{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;min-height:44px}
 #geoGear{padding:0;display:grid;place-items:center;width:44px;height:44px;background:var(--soft);border:none}
 #geoSwitch{background:#838388}
 #geoSwitch:checked{background:var(--accent)}

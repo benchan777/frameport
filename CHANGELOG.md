@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.3 · Android
+
+- Enable **Auto-detect X-E5** in location settings to listen for the paired camera between uses, including with the screen locked. Stop from the app or notification to end listening and sharing.
+- Only the home switch toggles sharing. The sliders open settings.
+
 ## 0.42.2 · Android
 
 - Organize full-screen Settings into grouped cards with separate Location sharing and Diagnostics pages. Choose an optional wallpaper accent on Android 12 and later.

@@ -33,7 +33,10 @@ func TestMobilePage(t *testing.T) {
 
 func TestAndroidSettings(t *testing.T) {
 	html := mobileHTML()
-	for _, id := range []string{"settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
+	if strings.Contains(html, `for="geoSwitch"`) || !strings.Contains(html, `id="geoSwitch" aria-labelledby="geoSwitchTitle"`) {
+		t.Fatal("Home location switch must have a non-clickable accessible name")
+	}
+	for _, id := range []string{"geoSwitchTitle", "geoDetect", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
 		if strings.Count(html, `id="`+id+`"`) != 1 {
 			t.Errorf("missing or duplicate settings control %s", id)
 		}

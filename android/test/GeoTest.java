@@ -3,6 +3,9 @@ package app.frameport;
 public final class GeoTest {
     private static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args){
+        check(Geo.retryDelay(false,3)==7000&&Geo.retryDelay(false,4)==-1);
+        check(Geo.retryDelay(true,1)==7000&&Geo.retryDelay(true,2)==14000);
+        check(Geo.retryDelay(true,4)==56000&&Geo.retryDelay(true,10000)==60000);
         for(int fixed:new int[]{5,10,15,30,60,120,300}){
             check(Geo.interval(fixed,0)==fixed&&Geo.interval(fixed,35)==fixed);
             check(Geo.due(-1,1,fixed)&&!Geo.due(1000,999+fixed*1000,fixed)&&Geo.due(1000,1000+fixed*1000,fixed));

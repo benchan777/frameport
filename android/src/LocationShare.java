@@ -27,7 +27,7 @@ public final class LocationShare extends Service implements LocationListener {
     static String message="Off";
     static long synced;
     static int accuracy,interval;
-    static boolean background,diagnostics;
+    static boolean background,diagnostics,detect;
     private static final ArrayDeque<String> history=new ArrayDeque<>();
     private static long started;
     static String report(){return String.join("\n",history);}
@@ -59,7 +59,19 @@ public final class LocationShare extends Service implements LocationListener {
     private String address,stage="";
     private long disconnected,lastSent=-1,fixAt;
     private int fixed,requested,failures;
-    private boolean live,ready,ack;
+    private boolean live,ready,ack,watchingRadio;
+    private final Runnable resumeScan=this::search;
+    private final BroadcastReceiver radio=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){
+            if(!live||!BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction()))return;
+            int state=i.getIntExtra(BluetoothAdapter.EXTRA_STATE,-1);
+            if(state==BluetoothAdapter.STATE_TURNING_OFF||state==BluetoothAdapter.STATE_OFF){
+                release();beginWait();status("Waiting for Bluetooth");
+            }else if(state==BluetoothAdapter.STATE_ON&&link==null&&scan==null){
+                h.removeCallbacks(resumeScan);search();
+            }
+        }
+    };
     private Location previous,next;
     private final Runnable expiry=()->end("Stopped after 15 minutes without the camera.");
     private final Runnable timeout=()->retry("Timed out during "+stage);
@@ -75,7 +87,7 @@ public final class LocationShare extends Service implements LocationListener {
         SharedPreferences prefs=getSharedPreferences("Frameport",MODE_PRIVATE);
         address=prefs.getString("paired","");
         fixed=prefs.getInt("geoInterval",0);
-        background=prefs.getBoolean("geoBackground",true);
+        background=detect||prefs.getBoolean("geoBackground",true);
         synced=0;accuracy=0;interval=fixed==0?30:fixed;
         notifications=getSystemService(NotificationManager.class);
         gps=getSystemService(LocationManager.class);
@@ -85,6 +97,14 @@ public final class LocationShare extends Service implements LocationListener {
             startForeground(ID,notification());
             Main.geoChanged();
             if(!Geo.valid(fixed)||address.isEmpty()){end("Pair the camera first.");return START_NOT_STICKY;}
+            if(detect){
+                note("Auto-detection enabled");
+                // Protected Bluetooth system broadcast. The Bluetooth stack runs under a separate UID.
+                IntentFilter filter=new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+                if(Build.VERSION.SDK_INT>=33)registerReceiver(radio,filter,Context.RECEIVER_EXPORTED);
+                else registerReceiver(radio,filter);
+                watchingRadio=true;
+            }
             beginWait();search();
         }catch(RuntimeException e){end("Unable to start. Check location and nearby device permissions.");}
         return START_NOT_STICKY;
@@ -112,6 +132,7 @@ public final class LocationShare extends Service implements LocationListener {
     private void end(String why){
         if(!live)return;
         live=false;active=false;running=null;
+        if(watchingRadio){unregisterReceiver(radio);watchingRadio=false;}
         h.removeCallbacksAndMessages(null);
         release();
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -126,7 +147,9 @@ public final class LocationShare extends Service implements LocationListener {
     }
     private void release(){
         h.removeCallbacks(timeout);
+        h.removeCallbacks(resumeScan);
         stopScan();
+        synced=0;accuracy=0;interval=fixed==0?30:fixed;
         ready=false;requested=0;previous=next=null;lastSent=-1;
         try{gps.removeUpdates(this);}catch(RuntimeException ignored){}
         BluetoothGatt old=link;link=null;chars.clear();
@@ -138,20 +161,22 @@ public final class LocationShare extends Service implements LocationListener {
     private void beginWait(){
         if(disconnected!=0)return;
         disconnected=elapsedRealtime();
-        h.postDelayed(expiry,LIMIT);
+        if(!detect)h.postDelayed(expiry,LIMIT);
     }
     private void retry(String reason){
         if(!live)return;
         release();beginWait();
-        if(++failures>=4){end(reason+". Check camera settings and start again.");return;}
+        long delay=Geo.retryDelay(detect,++failures);
+        if(delay<0){end(reason+". Check camera settings and start again.");return;}
         status(reason+" · retrying");
-        h.postDelayed(this::search,7000);
+        h.postDelayed(resumeScan,delay);
     }
     private void search(){
         if(!live)return;
-        if(elapsedRealtime()-disconnected>=LIMIT){expiry.run();return;}
+        if(!detect&&elapsedRealtime()-disconnected>=LIMIT){expiry.run();return;}
         try{
             BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
+            if(detect&&a!=null&&!a.isEnabled()){status("Waiting for Bluetooth");return;}
             if(a==null||!a.isEnabled()){end("Turn on Bluetooth and start again.");return;}
             if(a.getRemoteDevice(address).getBondState()!=BluetoothDevice.BOND_BONDED){
                 end("Pair your X-E5 in Frameport first.");return;
@@ -163,7 +188,7 @@ public final class LocationShare extends Service implements LocationListener {
                 @Override public void onScanFailed(int error){if(scan==this)retry("Bluetooth scan error "+error);}
                 @Override public void onScanResult(int type,ScanResult r){
                     if(scan!=this||!live)return;
-                    if(elapsedRealtime()-disconnected>=LIMIT){expiry.run();return;}
+                    if(!detect&&elapsedRealtime()-disconnected>=LIMIT){expiry.run();return;}
                     try{
                         if(!Ble.inspect(r.getScanRecord()).normalAfter(address,r.getDevice().getAddress(),since,r.getTimestampNanos()))return;
                         if(r.getDevice().getBondState()!=BluetoothDevice.BOND_BONDED){end("Pair the camera again.");return;}
@@ -173,9 +198,9 @@ public final class LocationShare extends Service implements LocationListener {
                     }catch(RuntimeException e){end("Check nearby device access.");}
                 }
             };
-            status("Waiting for X-E5 · turn camera on");
+            status(detect?"Listening for X-E5 · GPS paused":"Waiting for X-E5 · turn camera on");
             scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setDeviceAddress(address).build()),
-                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(),scan);
+                new ScanSettings.Builder().setScanMode(detect?ScanSettings.SCAN_MODE_LOW_POWER:ScanSettings.SCAN_MODE_BALANCED).build(),scan);
         }catch(RuntimeException e){end("Check Bluetooth permissions and pairing.");}
     }
     private void waitFor(String op){
