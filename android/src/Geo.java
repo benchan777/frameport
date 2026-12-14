@@ -8,9 +8,8 @@ import java.util.Locale;
 
 // Pure helpers shared by the Android service and host tests.
 final class Geo {
-    static long retryDelay(boolean detect,int failures){
-        if(!detect&&failures>=4)return -1;
-        return detect&&failures>1?Math.min(60000L,7000L<<Math.min(4,failures-1)):7000L;
+    static long retryDelay(int failures){
+        return failures>1?Math.min(60000L,7000L<<Math.min(4,failures-1)):7000L;
     }
     static boolean valid(int seconds){
         switch(seconds){

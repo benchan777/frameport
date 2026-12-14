@@ -1,17 +1,13 @@
 <section id="locationPrefs">
 <h3 tabindex="-1" id="geoTitle">Location sharing</h3>
-<p>Send this phone’s location to your paired X-E5 over Bluetooth. Photos can include precise coordinates.</p>
+<p>Frameport listens for your paired X-E5 even after you swipe the app away. It shares precise location while connected and pauses GPS between connections. Turn off sharing here or tap Stop in the notification.</p>
 <div class="geoChoice" role="group" aria-label="Location update mode">
 <button id="geoAuto" aria-pressed="true">Adaptive</button><button id="geoFixed" aria-pressed="false">Fixed interval</button>
 </div>
 <p id="geoExplain">Every 2 min when still, 30 s walking, 15 s running or cycling and 5 s driving. Estimates use speed.</p>
 <label id="geoPicker" hidden>Update every
 <select id="geoSeconds"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
-<label>Continue in background<input type="checkbox" role="switch" class="toggle" id="geoBg" checked></label>
-<p id="geoBgHelp"></p>
-<label>Auto-detect X-E5<input type="checkbox" role="switch" class="toggle" id="geoDetect" aria-describedby="geoDetectHelp"></label>
-<p id="geoDetectHelp">Keep listening even after swiping Frameport away. GPS starts when your paired camera connects and pauses between uses. Stop ends detection.</p>
-<details><summary>Camera setup</summary><p>Pair once in Frameport, then disconnect the gallery. Turn on Smartphone Location Sync on your X-E5 and close XApp. With auto-detection you can turn the camera on later. Connecting to the gallery stops sharing. Stop manually before reading camera stats or using backups.</p><p>GPS pauses when the camera disconnects. Standard sharing waits up to 15 minutes. Auto-detection keeps listening until stopped. The camera may retain the last location after you stop.</p></details>
+<details><summary>Camera setup</summary><p>Pair once in Frameport, disconnect the gallery and close XApp. Enable Smartphone Location Sync on your X-E5. Photos can include precise coordinates, and the camera may keep the last location after you stop.</p><p>Opening the gallery ends sharing. Stop sharing before checking camera stats or using backups.</p></details>
 <div class="geoCard"><strong id="geoState" role="status">Off</strong><div id="geoDetail" hidden></div><button id="geoAction" class="primary">Start sharing</button></div>
 <details id="geoLogs" hidden><summary>Location diagnostics</summary><button id="geoCopy">Copy diagnostics</button><pre id="geoLog"></pre></details>
 </section>

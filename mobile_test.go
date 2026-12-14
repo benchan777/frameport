@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{appVersion + "</small>", "id=\"wifiMeter\"", "id=\"locationPrefs\"", "id=\"geoSwitch\"", "id=\"geoGear\"", "window.releaseGeoForGallery?.()", "Native.geo(", "disableBackground", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Prioritize transfer speed", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{appVersion + "</small>", "id=\"wifiMeter\"", "id=\"locationPrefs\"", "id=\"geoSwitch\"", "id=\"geoGear\"", "window.releaseGeoForGallery?.()", "Native.geo(", "geoAction", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Prioritize transfer speed", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -36,7 +36,12 @@ func TestAndroidSettings(t *testing.T) {
 	if strings.Contains(html, `for="geoSwitch"`) || !strings.Contains(html, `id="geoSwitch" aria-labelledby="geoSwitchTitle"`) {
 		t.Fatal("Home location switch must have a non-clickable accessible name")
 	}
-	for _, id := range []string{"geoSwitchTitle", "geoDetect", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
+	for _, obsolete := range []string{"geoDetect", "geoBg", "disableBackground", "Continue in background", "Auto-detect X-E5"} {
+		if strings.Contains(html, obsolete) {
+			t.Errorf("obsolete location option %s", obsolete)
+		}
+	}
+	for _, id := range []string{"geoSwitchTitle", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
 		if strings.Count(html, `id="`+id+`"`) != 1 {
 			t.Errorf("missing or duplicate settings control %s", id)
 		}

@@ -111,12 +111,10 @@ public final class Main extends Activity {
     @Override protected void onPause(){wifi.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
-    private boolean geoDetect;
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;}
     @Override protected void onStop(){
         visible=false;
-        if(LocationShare.active&&!LocationShare.background)LocationShare.stop(this,"Stopped when Frameport left the screen.");
         super.onStop();
     }
     static void geoChanged(){
@@ -124,10 +122,10 @@ public final class Main extends Activity {
     }
     private void renderGeo(){
         if(current!=this||web==null)return;
-        JSONObject state=fields("active",LocationShare.active,"detect",LocationShare.active&&LocationShare.detect,"pending",geoPermission||geoReady,
+        JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
             "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
             "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
-            "fixed",prefs.getInt("geoInterval",0),"background",LocationShare.active&&LocationShare.detect||prefs.getBoolean("geoBackground",true));
+            "fixed",prefs.getInt("geoInterval",0));
         web.evaluateJavascript("window.showGeo&&window.showGeo("+state+")",null);
     }
     private void geoError(String error){
@@ -161,8 +159,6 @@ public final class Main extends Activity {
         geoReady=false;
         ble.close();
         LocationShare.active=true;
-        LocationShare.detect=geoDetect;
-        LocationShare.background=geoDetect||prefs.getBoolean("geoBackground",true);
         LocationShare.message="Starting location sharing…";
         try{
             startForegroundService(new Intent(this,LocationShare.class));renderGeo();
@@ -179,7 +175,7 @@ public final class Main extends Activity {
         @JavascriptInterface public void wallpaperAccent(boolean enabled){
             prefs.edit().putBoolean("wallpaperAccent",enabled).apply();
         }
-        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics){
+        @JavascriptInterface public void geo(String action,int fixed,boolean diagnostics){
             ui.post(()->{
                 if(current!=Main.this)return;
                 if("busy".equals(action)){
@@ -198,16 +194,13 @@ public final class Main extends Activity {
                     if(!log.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Location diagnostics",log));
                     return;
                 }
-                if("stop".equals(action)||"disableBackground".equals(action)){
-                    if("disableBackground".equals(action))prefs.edit().putBoolean("geoBackground",false).apply();
+                if("stop".equals(action)){
                     geoReady=false;
                     LocationShare.stop(Main.this,"Sharing stopped");return;
                 }
-                boolean detect="detect".equals(action);
-                if(!LocationShare.active&&!geoPermission&&!geoReady&&Geo.valid(fixed)&&(detect||"save".equals(action)||"start".equals(action))){
-                    prefs.edit().putInt("geoInterval",fixed).putBoolean("geoBackground",background).apply();
-                    if(detect||"start".equals(action)){
-                        geoDetect=detect;
+                if(!LocationShare.active&&!geoPermission&&!geoReady&&Geo.valid(fixed)&&("save".equals(action)||"start".equals(action))){
+                    prefs.edit().putInt("geoInterval",fixed).apply();
+                    if("start".equals(action)){
                         LocationShare.logging(diagnostics);
                         beginGeo(true);return;
                     }

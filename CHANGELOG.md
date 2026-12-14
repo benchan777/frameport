@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.5 · Android
+
+- One location sharing switch now covers background operation and automatic camera detection. Sharing stays off until you start it.
+- Frameport pauses GPS between connections and keeps listening without a 15-minute cutoff. Stop in the app or notification ends the session and cancels recovery.
+
 ## 0.42.4 · Android
 
 - Auto-detection keeps running after a swipe from Recents. Android can restart it for the same paired camera after reclaiming the process.
