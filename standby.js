@@ -33,6 +33,10 @@ async function refreshIntervals(action='intervalStatus'){
  $('intervalStart').hidden=v.Running
  $('intervalStart').disabled=photoSessionActive()
  $('intervalStop').hidden=!v.Running
+ if(!$('diagnosticLogging').checked){
+  clearInterval(diagnosticTimer)
+  if(v.Running&&$('wakeDetails').open)diagnosticTimer=setInterval(refreshDiagnostics,1200)
+ }
  $('intervalCopy').hidden=v.Running||!v.Count
  $('intervalResult').textContent=v.Result+(v.Running?' · '+v.Count+' reports':'')
 }
@@ -43,10 +47,17 @@ on('intervalCopy',async()=>{
  $('intervalCopy').textContent='Copied'
  setTimeout(()=>$('intervalCopy').textContent='Copy interval log',1800)
 })
-function refreshDiagnostics(){
+function refreshDiagnostics(event){
  if(!$('wakeDetails').open||$('setup').hidden||document.hidden)return
  refreshWake().catch(fail)
- refreshIntervals().catch(fail)
+ if(event||!$('intervalStop').hidden)refreshIntervals().catch(fail)
 }
-$('wakeDetails').ontoggle=refreshDiagnostics
-setInterval(refreshDiagnostics,1200)
+let diagnosticTimer
+function pollDiagnostics(){
+ clearInterval(diagnosticTimer)
+ if(!$('wakeDetails').open)return
+ refreshDiagnostics(true)
+ if($('diagnosticLogging').checked||!$('intervalStop').hidden)diagnosticTimer=setInterval(refreshDiagnostics,1200)
+}
+$('diagnosticLogging').addEventListener('change',pollDiagnostics)
+$('wakeDetails').ontoggle=pollDiagnostics

@@ -36,6 +36,10 @@ type scanState struct {
 
 func (c *camera) xe5() bool { return strings.Contains(strings.ToUpper(c.name), "X-E5") }
 func (c *camera) note(k uint32, s string) {
+	// Viewer setup uses DF00 even without a diagnostic log.
+	if diagnosticsOff.Load() && k != 0xdf00 {
+		return
+	}
 	if c.details == nil {
 		c.details = make(map[uint32]string)
 	}
@@ -95,29 +99,33 @@ func (c *camera) observe(k uint32, b []byte, err error) {
 }
 
 func (c *camera) summary() map[string]any {
-	lines := []string{fmt.Sprintf("Frameport "+appVersion+" · %s · check %d", c.name, c.checks), fmt.Sprintf("Wi-Fi launch %d · %d gallery items", c.launch, len(c.ids))}
-	if c.savedCount+c.failedCount > 0 {
-		lines = append(lines, fmt.Sprintf("Imports · %d saved · %d B · %d failed", c.savedCount, c.savedBytes, c.failedCount))
-	}
-	for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd400, 0xd401, 0xd52f, 0xd220, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x9803, 0x1008, 0x1007} {
-		if s, ok := c.details[k]; ok {
-			lines = append(lines, fmt.Sprintf("%04X  %s", k, s))
-		}
-	}
-	if c.lastTransfer != "" {
-		lines = append(lines, "", c.lastTransfer)
-	}
+	var details string
 	var cover []byte
 	if len(c.ids) == 0 && len(c.cover) < 2<<20 {
 		cover = c.cover
 	}
-	if c.lost {
-		lines = append(lines, "Connection lost")
+	if !diagnosticsOff.Load() {
+		lines := []string{fmt.Sprintf("Frameport "+appVersion+" · %s · check %d", c.name, c.checks), fmt.Sprintf("Wi-Fi launch %d · %d gallery items", c.launch, len(c.ids))}
+		if c.savedCount+c.failedCount > 0 {
+			lines = append(lines, fmt.Sprintf("Imports · %d saved · %d B · %d failed", c.savedCount, c.savedBytes, c.failedCount))
+		}
+		for _, k := range []uint32{0xdf00, 0xdf28, 0xd244, 0xd235, 0xd400, 0xd401, 0xd52f, 0xd220, 0xd222, 0x9054, 0x9055, 0x9050, 0xd22b, 0x9053, 0xd620, 0xd621, 0x9052, 0x9051, 0x9803, 0x1008, 0x1007} {
+			if s, ok := c.details[k]; ok {
+				lines = append(lines, fmt.Sprintf("%04X  %s", k, s))
+			}
+		}
+		if c.lastTransfer != "" {
+			lines = append(lines, "", c.lastTransfer)
+		}
+		if c.lost {
+			lines = append(lines, "Connection lost")
+		}
+		if c.timing != nil {
+			lines = append(lines, "", c.timing.report())
+		}
+		details = strings.Join(lines, "\n") + "\n\nCamera requests · first 70 and latest 180\n" + c.history()
 	}
-	if c.timing != nil {
-		lines = append(lines, "", c.timing.report())
-	}
-	return map[string]any{"dates": c.dateIndex(), "raw": c.raw, "launch": c.launch, "opening": c.opening, "stalled": c.stalled, "stage": c.stage, "waiting": c.pending, "direct": c.direct != 0 && !c.pending, "cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": strings.Join(lines, "\n") + "\n\nCamera requests · first 70 and latest 180\n" + c.history()}
+	return map[string]any{"dates": c.dateIndex(), "raw": c.raw, "launch": c.launch, "opening": c.opening, "stalled": c.stalled, "stage": c.stage, "waiting": c.pending, "direct": c.direct != 0 && !c.pending, "cover": cover, "name": c.name, "count": len(c.ids), "version": version, "expected": max(c.expected, c.dated), "details": details}
 }
 
 // Keep existing indices stable when the camera prepends newer files.

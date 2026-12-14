@@ -33,6 +33,9 @@ func (s *macStartup) retryAt(now time.Time, w wifiState) bool {
 }
 
 func (s *macStartup) recordAt(now time.Time, w wifiState) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	if s.attempt == 0 {
 		return
 	}

@@ -8,15 +8,26 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-type connectionSettings struct{ Gallery, Restore, SmallRequests bool }
+// Only Mac has the opt-in setting. Other platforms keep their existing behavior.
+var diagnosticsOff atomic.Bool
+
+type connectionSettings struct{ Gallery, Restore, SmallRequests, Diagnostics bool }
+
+func applyConnections(v connectionSettings) {
+	options.connectionSettings = v
+	if galleryWakeLog != nil {
+		diagnosticsOff.Store(!v.Diagnostics)
+	}
+}
 
 var options = struct {
 	sync.Mutex
 	connectionSettings
-}{connectionSettings: connectionSettings{true, true, true}}
+}{connectionSettings: connectionSettings{true, true, true, false}}
 
 func preferences() connectionSettings {
 	options.Lock()
@@ -27,20 +38,22 @@ func settingsFile() string { return filepath.Join(filepath.Dir(preference), "con
 func loadConnections() {
 	options.Lock()
 	defer options.Unlock()
-	v := connectionSettings{true, true, true}
+	v := connectionSettings{true, true, true, false}
 	if data, e := os.ReadFile(settingsFile()); e == nil {
 		candidate := v
 		if json.Unmarshal(data, &candidate) == nil {
 			v = candidate
 		}
 	}
-	options.connectionSettings = v
+	applyConnections(v)
 }
 func setOption(name string, on bool) error {
 	options.Lock()
 	defer options.Unlock()
 	v := options.connectionSettings
 	switch name {
+	case "diagnosticLogging":
+		v.Diagnostics = on
 	case "autoGallery":
 		v.Gallery = on
 	case "smallRequests":
@@ -57,12 +70,12 @@ func setOption(name string, on bool) error {
 	if err = writePreference(settingsFile(), string(data)); err != nil {
 		return err
 	}
-	options.connectionSettings = v
+	applyConnections(v)
 	return nil
 }
 func settingsHTML(body string) string {
 	v := preferences()
-	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "smallRequests": v.SmallRequests} {
+	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "smallRequests": v.SmallRequests, "diagnosticLogging": v.Diagnostics} {
 		if !on {
 			needle := "id=\"" + id + "\""
 			body = strings.Replace(body, needle+" checked", needle, 1)

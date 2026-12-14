@@ -15,6 +15,9 @@ type timeline struct {
 }
 
 func (c *camera) traceLine(s string) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	if c.start.IsZero() {
 		c.start = time.Now()
 	}
@@ -36,6 +39,9 @@ func (c *camera) history() string {
 	return s
 }
 func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []byte, e error) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	tag := fmt.Sprintf("%04X", op)
 	if len(args) > 0 && (op == 0x1015 || op == 0x1016) {
 		tag = fmt.Sprintf("read %04X", args[0])

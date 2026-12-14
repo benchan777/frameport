@@ -78,7 +78,9 @@ func startJoin(q request) (any, error) {
 	if !nativeJoin.TryLock() {
 		previous := status.Join.Log
 		status.Join = manual("macOS is still finishing the previous Wi-Fi request. Try again shortly.")
-		status.Join.Log = previous + "\nWi-Fi auto-join deferred · native request still active"
+		if !diagnosticsOff.Load() {
+			status.Join.Log = previous + "\nWi-Fi auto-join deferred · native request still active"
+		}
 		return status.Join, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
@@ -93,17 +95,22 @@ func startJoin(q request) (any, error) {
 			cancelJoin = nil
 			partial := status.Join.Log
 			status.Join = manual("Wi-Fi setup timed out.")
-			status.Join.Log = partial + " · timeout after 65 s"
+			if !diagnosticsOff.Load() {
+				status.Join.Log = partial + " · timeout after 65 s"
+			}
 		}
 	})
 	start := time.Now()
-	header := "Wi-Fi auto-join"
-	// update() keeps this history only within the same camera setup.
-	if previous := status.Join.Log; previous != "" {
-		header = previous + "\n\n" + header + " · manual retry"
-	}
-	if scan := galleryScan.Load(); scan != nil {
-		header += " · since Bluetooth scan " + preciseMS(start.Sub(*scan))
+	header := ""
+	if !diagnosticsOff.Load() {
+		header = "Wi-Fi auto-join"
+		// update() keeps this history only within the same camera setup.
+		if previous := status.Join.Log; previous != "" {
+			header = previous + "\n\n" + header + " · manual retry"
+		}
+		if scan := galleryScan.Load(); scan != nil {
+			header += " · since Bluetooth scan " + preciseMS(start.Sub(*scan))
+		}
 	}
 	status.Join = joinState{Stage: "starting", Message: "Checking Mac Wi-Fi…", Busy: true, Log: header}
 	target := joinTarget{status.Network, status.Key, q.IP}
@@ -116,6 +123,12 @@ func startJoin(q request) (any, error) {
 			radioLock.Lock()
 			defer radioLock.Unlock()
 			if q.Token == generation && ctx.Err() == nil {
+				if diagnosticsOff.Load() {
+					if message != "" {
+						status.Join = joinState{Stage: stage, Message: message, Busy: true}
+					}
+					return
+				}
 				// A diagnostic has no user-facing status and cannot change join state.
 				if message == "" {
 					log += "\n  " + stage
@@ -135,9 +148,11 @@ func startJoin(q request) (any, error) {
 		if ctx.Err() != nil {
 			result = manual("Wi-Fi setup timed out.")
 		}
-		result.Log = fmt.Sprintf("%s%s\nWi-Fi total · %s · %s", header, log, result.Stage, preciseMS(time.Since(start)))
-		if result.Stage == "manual" {
-			result.Log += " · " + result.Message
+		if !diagnosticsOff.Load() {
+			result.Log = fmt.Sprintf("%s%s\nWi-Fi total · %s · %s", header, log, result.Stage, preciseMS(time.Since(start)))
+			if result.Stage == "manual" {
+				result.Log += " · " + result.Message
+			}
 		}
 		status.Join = result
 		cancelJoin = nil
@@ -192,6 +207,9 @@ type quickWiFi interface {
 }
 
 func (p joinProgress) measured(name string, start time.Time, ok bool) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	p(fmt.Sprintf("%s · %s · success %t", name, preciseMS(time.Since(start)), ok), "")
 }
 
@@ -233,10 +251,12 @@ func (j joinAttempt) verify(path string, polls int) bool {
 			route = j.a.routed(j.target.host)
 			routeTime = time.Since(routeStart)
 		}
-		j.progress(fmt.Sprintf("%s · address poll %d at %s · secure %t (%s) · local subnet %t (%s)", path, i+1, preciseMS(time.Since(start)), active, preciseMS(checkTime), route, preciseMS(routeTime)), "")
+		if !diagnosticsOff.Load() {
+			j.progress(fmt.Sprintf("%s · address poll %d at %s · secure %t (%s) · local subnet %t (%s)", path, i+1, preciseMS(time.Since(start)), active, preciseMS(checkTime), route, preciseMS(routeTime)), "")
+		}
 		if route && j.ctx.Err() == nil {
 			j.progress.measured(path+" · address verified", start, true)
-			if info, ok := j.a.(interface{ linkRadio() string }); ok {
+			if info, ok := j.a.(interface{ linkRadio() string }); ok && !diagnosticsOff.Load() {
 				j.progress(path+" · connected · "+info.linkRadio(), "")
 			}
 			return j.ctx.Err() == nil

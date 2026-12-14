@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.5 · Mac prerelease
+
+- Add **Settings → Diagnostics**, off by default. Enable it before reproducing a problem to see detailed logs.
+- Skip transfer monitoring, the final Bluetooth power read and background standby verification when diagnostics are off. Keep live signal meters, progress, error messages and wake detection.
+- Keep the 60-second Bluetooth interval test and its copyable log available independently on the start page.
+
 ## 0.41.4 · Mac prerelease
 
 - Keep Camera stats and Backup & Restore on the start page and hide them while browsing photos.

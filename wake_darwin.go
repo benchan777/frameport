@@ -36,6 +36,13 @@ func startWakeScan(m ID) {
 	schedule("wakeCheck", 2)
 }
 func wakeCommand(self ID, action string) bool {
+	if action == "disableDiagnostics" {
+		if step == "standbyDelay" || step == "verifyStandby" {
+			step = ""
+			resetRadio()
+		}
+		return true
+	}
 	if measurementCommand(self, action) {
 		return true
 	}
@@ -62,7 +69,7 @@ func wakeCommand(self ID, action string) bool {
 			return true
 		}
 		wakeNote("End session · direct attempted %t · startup requested %t · handoff confirmed %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.lost, identified)
-		if quitting.Load() || wake.pending || !powerReadable() {
+		if diagnosticsOff.Load() || quitting.Load() || wake.pending || !powerReadable() {
 			finishWake("Skipping final power sample · quitting, prior read pending or link unavailable")
 		} else {
 			readAtDisconnect()
@@ -112,7 +119,7 @@ func readAtDisconnect() {
 func finishWake(reason string) {
 	wakeNote("%s · releasing Bluetooth without a power command", reason)
 	target := wake.observedID
-	check := wake.watchAfterRelease(quitting.Load())
+	check := !diagnosticsOff.Load() && wake.watchAfterRelease(quitting.Load())
 	resetRadio()
 	if check {
 		wake.target = target

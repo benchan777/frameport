@@ -41,6 +41,9 @@ var config struct {
 func configActive() bool           { config.Lock(); defer config.Unlock(); return config.job != nil }
 func configStatus() settingsStatus { config.Lock(); defer config.Unlock(); return config.status }
 func (j *settingsJob) log(s string) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	config.Lock()
 	defer config.Unlock()
 	if config.job == j && len(config.status.Log) < 8192 {

@@ -133,7 +133,9 @@ func (a *macWiFi) choose(hits ID) bool {
 		for _, security := range []int{4, 11, 13} {
 			if objc.Send[bool](n, sel("supportsSecurity:"), security) {
 				a.network = n
-				a.progress("Secure camera match · "+radioDetails(n), "")
+				if !diagnosticsOff.Load() {
+					a.progress("Secure camera match · "+radioDetails(n), "")
+				}
 				return true
 			}
 		}

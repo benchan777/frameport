@@ -47,6 +47,9 @@ type bluetoothSetup struct {
 }
 
 func (s *bluetoothSetup) note(label string) {
+	if diagnosticsOff.Load() {
+		return
+	}
 	if !s.started.IsZero() {
 		s.history += "\n  +" + preciseMS(time.Since(s.started)) + " · " + label
 	}

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var appVersion = "0.41.4"
+var appVersion = "0.41.5"
 var macBLEAction func(string) (any, error)
 var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
@@ -162,6 +162,12 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
+	if diagnosticsOff.Load() {
+		switch q.Action {
+		case "wakeReport", "copyWake", "transferLog", "copyTransfer", "copyDiagnostics", "diagnostics":
+			return "", nil
+		}
+	}
 	if macBLEAction != nil {
 		switch q.Action {
 		case "wakeSignal", "wakeMeasure", "wakeCancel", "intervalReport", "intervalStatus":
@@ -169,9 +175,11 @@ func action(q request) (any, error) {
 		}
 	}
 	if (q.Action == "wakeReport" || q.Action == "copyWake" || q.Action == "copyInterval") && galleryWakeLog != nil {
-		s := galleryWakeLog()
+		var s string
 		if q.Action == "copyInterval" {
 			s = intervalLog()
+		} else {
+			s = galleryWakeLog()
 		}
 		if q.Action == "wakeReport" {
 			return s, nil
@@ -206,7 +214,11 @@ func action(q request) (any, error) {
 	}
 	switch q.Action {
 	case "option":
-		return true, setOption(q.Option, q.Enabled)
+		err := setOption(q.Option, q.Enabled)
+		if err == nil && q.Option == "diagnosticLogging" && !q.Enabled && macBLEAction != nil {
+			bluetooth("disableDiagnostics")
+		}
+		return true, err
 	case "manualReady":
 		radioLock.Lock()
 		snap := status
@@ -556,6 +568,10 @@ func importOriginal(q request, id uint32) (result any, err error) {
 			cam.failedCount++
 			state = "failed during " + state
 		}
+		if (meter != nil && meter.trace == nil) || diagnosticsOff.Load() {
+			cam.lastTransfer = ""
+			return
+		}
 		cam.lastTransfer = d.report(state, bytes, size)
 		cam.traceLine(fmt.Sprintf("Import %s · received %d of %d B · %d ms", state, bytes, size, time.Since(start).Milliseconds()))
 	}()
@@ -573,13 +589,23 @@ func importOriginal(q request, id uint32) (result any, err error) {
 	}
 	state = "opening destination"
 	d.setup = time.Since(start)
-	meter = &importMeter{trace: d, version: version, index: q.Index, token: q.Token, name: name, total: size}
+	meter = &importMeter{version: version, index: q.Index, token: q.Token, name: name, total: size}
+	if !diagnosticsOff.Load() {
+		meter.trace = d
+	}
 	cam.meter = meter
 	activeImport.Store(meter)
 	defer func() { activeImport.Store(nil); cam.meter = nil }()
 	saved, err := saveTracked(folder, name, size, func(w io.Writer) error {
 		state = "download"
+		started := time.Now()
+		if meter.trace == nil {
+			meter.loopStart.Store(&started)
+		}
 		e := cam.download(w, id, size)
+		if meter.trace == nil {
+			d.download = time.Since(started)
+		}
 		if e == nil {
 			state = "file verification or save"
 		}
