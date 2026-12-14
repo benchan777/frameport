@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.37
+
+- Android Save is now the default on Android 11 and later. **Use original automatic connection** in Settings restores the previous app-requested Wi-Fi method. Android 10 retains that method.
+- Mac imports request up to 4 MB at a time by default. Turn off **Use 4 MB photo requests** in Settings to compare with the previous limit.
+- Mac transfer logs identify the request mode and report approximately one-second throughput, file position and TCP recovery indicators, including during pauses.
+
 ## 0.36
 
 - **Stop now** interrupts a single photo or batch on either platform. Frameport discards partial files, keeps completed photos and indicates when a reconnect is needed.

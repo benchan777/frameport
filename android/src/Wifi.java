@@ -26,7 +26,12 @@ final class Wifi {
     private long heldSince;
     private volatile String beforeJoin="unknown";
     static final int SAVE=74;
-    private boolean saveOnJoin, savedRoute;
+    private boolean savedRoute;
+    // 0.36 had two independent opt-ins. Use one new preference so both
+    // upgrades and fresh installs default to Android Save on Android 11+.
+    boolean useSave(){
+        return Build.VERSION.SDK_INT>=30 && !app.prefs.getBoolean("originalWifi",false);
+    }
     private JSONObject saving;
     private final HashSet<Network> previous=new HashSet<>();
     private long prepared;
@@ -74,12 +79,11 @@ final class Wifi {
         if(session==0||prepared==session)return;
         prepared=session;
         setup="no other Wi-Fi";
-        if(otherConnections()<=0)return;
-        if(Build.VERSION.SDK_INT>=30 && app.prefs.getBoolean("saveWifi",false)){
-            saveOnJoin=true;
+        if(useSave()){
             setup="Android Save dialog selected";
             return;
         }
+        if(otherConnections()<=0)return;
         try{
             app.startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
             inSettings=true;
@@ -110,7 +114,6 @@ final class Wifi {
         if(pendingReturn!=null)fail(pendingReturn,"Fast connect was stopped.");
         pendingReturn=null;
         inSettings=paused=false;
-        saveOnJoin=false;
         prepared=0;
     }
     // Start the request before the first thumbnail. The import takes
@@ -250,10 +253,9 @@ final class Wifi {
         }else ui.postDelayed(()->checkSaved(q,host,remaining-1),250);
     }
     void join(JSONObject q){
-        boolean useSave=saveOnJoin;
         release();
         beforeJoin=count(others(null));
-        if(useSave&&Build.VERSION.SDK_INT>=30){
+        if(useSave()){
             saveNetwork(q);
             return;
         }

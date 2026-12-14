@@ -14,12 +14,12 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{"Fast connect", "Prefer fast connect", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{"Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
 	}
-	for _, needle := range []string{"await fetch(", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
+	for _, needle := range []string{"await fetch(", "Prefer fast connect", "macTransfer", "Use 4 MB photo requests", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
 		if strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}

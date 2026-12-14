@@ -110,10 +110,10 @@ public final class Main extends Activity {
     @Override protected void onResume(){super.onResume();wifi.onResume();}
     private final class Bridge {
         @JavascriptInterface public boolean canSaveWifi(){return Build.VERSION.SDK_INT>=30;}
-        @JavascriptInterface public boolean useSaveWifi(){return prefs.getBoolean("saveWifi",false);}
-        @JavascriptInterface public void saveWifiChoice(boolean enabled){prefs.edit().putBoolean("saveWifi",enabled).apply();}
-        @JavascriptInterface public boolean preferFast(){return prefs.getBoolean("preferFast",false);}
-        @JavascriptInterface public void saveFast(boolean value){prefs.edit().putBoolean("preferFast",value).apply();}
+        @JavascriptInterface public boolean useOriginalWifi(){return !wifi.useSave();}
+        @JavascriptInterface public void chooseOriginalWifi(boolean enabled){
+            prefs.edit().putBoolean("originalWifi",enabled).apply();
+        }
         @JavascriptInterface public void checkWifi(){
             workers.execute(()->{
                 int count=wifi.otherConnections();

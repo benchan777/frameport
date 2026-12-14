@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -309,7 +310,24 @@ func metadata(b []byte, e error) (string, uint32, error) {
 	}
 	return name, u32(b[8:]), nil
 }
+
+// Read the setting once per original. Previews and Android retain their
+// existing limits. Never exceed the maximum returned by the camera.
+func photoLimit(advertised uint32, small bool) uint32 {
+	if advertised == 0 {
+		return 1 << 20
+	}
+	if small {
+		return min(advertised, 4_000_000)
+	}
+	return min(advertised, 0xbfffe0)
+}
+
 func (c *camera) download(w io.Writer, id, size uint32) error {
+	return c.downloadOriginal(w, id, size, runtime.GOOS == "darwin" && preferences().SmallRequests)
+}
+
+func (c *camera) downloadOriginal(w io.Writer, id, size uint32, small bool) error {
 	var d *transferTrace
 	if c.meter != nil {
 		d = c.meter.trace
@@ -320,11 +338,19 @@ func (c *camera) download(w io.Writer, id, size uint32) error {
 		if e != nil && !unavailable(e) {
 			return e
 		}
-		if len(b) == 4 && u32(b) > 0 {
-			if d != nil {
-				d.advertised = u32(b)
+		var advertised uint32
+		if len(b) == 4 {
+			advertised = u32(b)
+		}
+		chunk = photoLimit(advertised, small)
+		if d != nil {
+			d.advertised = advertised
+			if runtime.GOOS == "darwin" {
+				d.mode = "Camera limit (0.36)"
+				if small {
+					d.mode = "4 MB cap"
+				}
 			}
-			chunk = min(u32(b), 0xbfffe0)
 		}
 	}
 	if d != nil {

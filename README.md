@@ -8,9 +8,9 @@ The Android app uses the same Go camera code, gallery, progress indicators, diag
 
 Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
 
-**Connect to X-E5** keeps the usual automatic flow. When another Wi-Fi connection is active, **Fast connect** starts Bluetooth first and opens Android Wi-Fi settings while camera setup continues. New pairings finish their confirmation first. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Android controls whether it keeps both Wi-Fi connections.
+On Android 11 or later, **Connect to X-E5** uses Android Save by default, including after an upgrade. Frameport prepares the camera over Bluetooth, then asks Android to save the X-E5 Wi-Fi credentials. Approve **Save** and stay connected without internet if prompted. Android keeps the saved network until you forget it in Settings. Frameport waits up to 12 seconds after approval for a new local camera route with no other visible Wi-Fi connection. If Android stays on a previous network, select the X-E5 in Wi-Fi settings and return. Android manages disconnecting from saved networks.
 
-On Android 11 or later, **Settings → Use Android’s Save dialog** is an optional Fast connect alternative. When another network is active, Frameport prepares the camera over Bluetooth, then asks Android to save the X-E5 Wi-Fi credentials. Approve **Save** and choose to stay connected without internet if prompted. Android keeps the saved network until you forget it in Settings. Frameport waits up to 12 seconds after approval for a new local camera route with no other visible Wi-Fi connection. If Android stays on a previous network, choose the X-E5 in Wi-Fi settings and return. A previously saved network may still require manual selection. Android manages disconnecting from a saved network. The Release camera Wi-Fi option can release an app-requested connection only.
+Enable **Settings → Use original automatic connection** to request a separate camera connection. This is the available method on Android 10. Android may keep another network active, which can slow transfers. In this mode **Fast connect** opens Wi-Fi settings during Bluetooth setup if another network is active. Disconnect the other network, leave Wi-Fi on and return. **Release camera Wi-Fi** applies to the original method.
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
@@ -24,6 +24,10 @@ bash android/build.sh
 ```
 
 ## Mac camera connection
+
+**Settings → Use 4 MB photo requests** is on by default. Turn it off for the 0.36 limit of up to 12,582,880 bytes. Both modes respect any smaller maximum from the camera. Changes apply from the next original photo. Thumbnails use the same requests in both modes.
+
+For a comparison, import the same RAF once in each mode without moving the camera or Mac. Choose **Copy transfer log** after each import. Each log shows the mode, actual request limit, roughly one-second payload rates, file position and the final partial interval. Compare the same region of the file in both runs. The Mac reports local TCP recovery and reordering flags, retransmission timeout (RTO), outgoing retransmitted bytes and incoming out-of-order bytes when available. These readings cannot establish the camera’s retransmission count or prove a cause for pauses.
 
 For the camera socket only, Frameport requests a receive buffer of up to 2 MiB and more frequent TCP acknowledgments. If macOS declines the options, imports can continue. Use **Copy transfer log** after an import to check the actual receive buffer and available TCP window, RTT and out-of-order counters.
 

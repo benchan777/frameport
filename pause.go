@@ -11,6 +11,8 @@ import (
 // Optional, passive Darwin counters. Never inspect packet contents, addresses
 // or other processes. The independent clock also reveals sampler delays.
 type pauseSample struct {
+	flags, rto             uint32
+	retrans                uint64
 	at                     time.Time
 	queue                  int
 	tcp, peer              bool
@@ -21,29 +23,36 @@ type pauseSample struct {
 var platformProbe func(net.Conn) func() pauseSample
 
 type pauseProbe struct {
-	mu   sync.Mutex
-	ring [200]pauseSample
-	next int
+	mu    sync.Mutex
+	ring  [200]pauseSample
+	rates rateHistory
+	next  int
 	// The rest is owned by the import goroutine.
 	previous time.Time
 	lines    []string
 	read     time.Duration
 }
 
-func (p *pauseProbe) collect(ctx context.Context, sample func() pauseSample) {
+func (p *pauseProbe) collect(ctx context.Context, sample func() pauseSample, m *importMeter) {
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
-	for {
+	for ctx.Err() == nil {
+		s := sample()
+		s.at = time.Now()
+		count := m.received.Load()
+		p.mu.Lock()
+		if ctx.Err() != nil {
+			p.mu.Unlock()
+			return
+		}
+		p.ring[p.next] = s
+		p.next = (p.next + 1) % len(p.ring)
+		p.rates.add(s, count)
+		p.mu.Unlock()
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s := sample()
-			s.at = time.Now()
-			p.mu.Lock()
-			p.ring[p.next] = s
-			p.next = (p.next + 1) % len(p.ring)
-			p.mu.Unlock()
 		}
 	}
 }
@@ -58,6 +67,7 @@ func (p *pauseProbe) gap(origin, start, end time.Time, chunk int, offset uint32,
 	prev := start
 	var longest time.Duration
 	var first, last, peerStart, peerEnd pauseSample
+	var recovery recoveryWindow
 	count, peak := 0, -1
 	var window, rtt uint32
 	p.mu.Lock()
@@ -71,6 +81,7 @@ func (p *pauseProbe) gap(origin, start, end time.Time, chunk int, offset uint32,
 		prev = s.at
 		peak = max(peak, s.queue)
 		if s.tcp {
+			recovery.add(s)
 			if first.at.IsZero() {
 				first = s
 				window = s.window
@@ -95,7 +106,8 @@ func (p *pauseProbe) gap(origin, start, end time.Time, chunk int, offset uint32,
 		line += " · queue unavailable"
 	}
 	if last.at.After(first.at) && last.rx >= first.rx && last.packets >= first.packets && last.disorder >= first.disorder {
-		line += fmt.Sprintf(" · TCP over %d ms · RX %d B / %d packets · out of order %d B · min window %d B · max smoothed RTT %d ms", last.at.Sub(first.at).Milliseconds(), last.rx-first.rx, last.packets-first.packets, last.disorder-first.disorder, window, rtt)
+		line += fmt.Sprintf(" · TCP over %d ms · RX %d B / %d packets · min window %d B · max smoothed RTT %d ms", last.at.Sub(first.at).Milliseconds(), last.rx-first.rx, last.packets-first.packets, window, rtt)
+		line += " · " + recovery.summary()
 	} else {
 		line += " · TCP delta unavailable"
 	}

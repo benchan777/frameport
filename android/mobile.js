@@ -55,20 +55,18 @@ document.addEventListener('DOMContentLoaded',()=>{
  update()
 })
 
-// Android owns the saved network. Never forget it, turn off Wi-Fi, or
-// change the default route for other apps. Only the opt-in path opens Settings.
+// The native join checks the same preference on every request, including
+// retries. The manual settings shortcut stays available with the old method.
 let otherWifi=0
+function androidSave(){
+ return !$('originalWifiRow').hidden&&!$('originalWifi').checked
+}
 function showWifiChoice(){
- const idle=!photoSessionActive()
- const fast=$('preferFast').checked
- $('speedChoice').hidden=!idle||otherWifi<1
- $('fastConnect').hidden=fast
- if($('saveWifi').checked){
-  $('speedHint').textContent=(fast?'':'Tap Fast connect. ')+'Approve the X-E5 in Android’s Save dialog. If asked, stay connected without internet.'
-  return
- }
- $('speedHint').textContent=fast
-  ? 'Bluetooth will connect while Wi-Fi settings are open. Disconnect the current network, leave Wi-Fi on and return.'
+ const save=androidSave()
+ $('speedChoice').hidden=photoSessionActive()||(!save&&otherWifi<1)
+ $('fastConnect').hidden=save
+ $('speedHint').textContent=save
+  ? 'Android Save will ask to save the X-E5 network and password. If prompted, stay connected without internet.'
   : 'For faster imports, tap Fast connect, disconnect your current network and return. Leave Wi-Fi on.'
 }
 function wifiChecked(count){
@@ -82,16 +80,13 @@ function prepareCamera(fast){
  beginConnection(true,fast).catch(fail)
 }
 document.addEventListener('DOMContentLoaded',()=>{
- const save=$('saveWifi')
+ const toggle=$('originalWifi')
  if(Native.canSaveWifi?.()){
-  $('saveWifiRow').hidden=false
-  save.checked=Native.useSaveWifi()
-  save.onchange=()=>{Native.saveWifiChoice(save.checked);showWifiChoice()}
+  $('originalWifiRow').hidden=false
+  toggle.checked=Native.useOriginalWifi()
+  toggle.onchange=()=>{Native.chooseOriginalWifi(toggle.checked);showWifiChoice()}
  }
- const toggle=$('preferFast')
- toggle.checked=Native.preferFast?.()===true
- toggle.onchange=()=>{Native.saveFast(toggle.checked);showWifiChoice()}
- $('quickStart').onclick=()=>prepareCamera(toggle.checked)
+ $('quickStart').onclick=()=>prepareCamera(androidSave())
  $('fastConnect').onclick=()=>prepareCamera(true)
  const refresh=()=>{
   showWifiChoice()

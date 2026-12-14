@@ -16,6 +16,8 @@ import (
 // All durations use Go's monotonic clock. Only the original-file request
 // path is timed. Preview traffic and retries never inflate the goodput.
 type transferTrace struct {
+	intervals                                string
+	mode                                     string
 	probe                                    *pauseProbe
 	job                                      *photoJob
 	started, dataStart                       time.Time
@@ -146,8 +148,8 @@ func (d *transferTrace) monitor(link net.Conn, m *importMeter) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	if platformProbe != nil {
 		if read := platformProbe(link); read != nil {
-			d.probe = &pauseProbe{}
-			go d.probe.collect(ctx, read)
+			d.probe = &pauseProbe{rates: rateHistory{origin: d.dataStart, prev: d.dataStart, total: m.total}}
+			go d.probe.collect(ctx, read, m)
 		}
 	}
 	sample := radioSample
@@ -179,8 +181,12 @@ func (d *transferTrace) monitor(link net.Conn, m *importMeter) func() {
 		}
 	}()
 	return func() {
-		d.download = time.Since(d.dataStart)
+		end := time.Now()
+		d.download = end.Sub(d.dataStart)
 		cancel()
+		if d.probe != nil {
+			d.intervals = d.probe.finish(end, m.received.Load())
+		}
 		d.tcpEnd = socketSample(link)
 	}
 }
@@ -193,10 +199,13 @@ func (d *transferTrace) report(state string, received, total uint32) string {
 		platform = runtime.GOOS
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Frameport 0.36 · X-E5 · %s/%s · last photo · %s\n", platform, runtime.GOARCH, state)
+	fmt.Fprintf(&b, "Frameport 0.37 · X-E5 · %s/%s · last photo · %s\n", platform, runtime.GOARCH, state)
 	fmt.Fprintf(&b, "%d/%d B · %.2f s total · %.2f MB/s end to end\n", received, total, elapsed.Seconds(), mbps(received, elapsed))
 	fmt.Fprintf(&b, "Download loop %.2f s · %.2f MB/s (%.2f Mbps) · includes temp writes and retries\n", d.download.Seconds(), rate, 8*rate)
 	fmt.Fprintf(&b, "Setup through metadata %d ms · temp writes %d ms · verify/sync %d ms · publish %d ms (%s)\n", d.setup.Milliseconds(), d.writes.Milliseconds(), d.verify.Milliseconds(), d.publish.Milliseconds(), d.destination)
+	if d.mode != "" {
+		fmt.Fprintf(&b, "Mac request mode · %s\n", d.mode)
+	}
 	fmt.Fprintf(&b, "D235 %d B · request limit %d B · %d requests · %d busy · %d short\n", d.advertised, d.window, d.chunks, d.busy, d.short)
 	fmt.Fprintf(&b, "101B totals · wait for first payload %d ms · receiving %d ms · final reply %d ms\n", d.first.Milliseconds(), d.body.Milliseconds(), d.tail.Milliseconds())
 	fmt.Fprintf(&b, "%d payload reads · %d gaps ≥200 ms (%d ms combined) · longest %d ms\n", d.reads, d.stalls, d.stalled.Milliseconds(), d.longest.Milliseconds())
@@ -210,6 +219,9 @@ func (d *transferTrace) report(state string, received, total uint32) string {
 		b.WriteString("Link sample unavailable\n")
 	}
 	d.mu.Unlock()
+	if d.intervals != "" {
+		fmt.Fprintf(&b, "Payload rates · ~1 s intervals and final fraction · cumulative file position · recovery and retransmits observed on Mac only\n%s\n", d.intervals)
+	}
 	if d.probe != nil && len(d.probe.lines) > 0 {
 		fmt.Fprintf(&b, "Payload pauses ≥200 ms · start time and file offset · sampled every 50 ms inside each pause · AWDL totals system-wide\n%s\n", strings.Join(d.probe.lines, "\n"))
 	}

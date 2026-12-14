@@ -60,9 +60,7 @@ func init() {
 				var buf [256]byte
 				size := uint32(len(buf))
 				if info != nil && info(int32(fd), syscall.IPPROTO_TCP, 0x106, &buf, &size) == 0 && size >= 104 {
-					s.tcp = true
-					s.window, s.rtt = u32(buf[36:]), u32(buf[44:])
-					s.packets, s.rx, s.disorder = le.Uint64(buf[80:]), le.Uint64(buf[88:]), le.Uint64(buf[96:])
+					s.decodeTCP(buf[:104])
 				}
 			})
 			// Aggregate interface counters only. AWDL can be idle during radio
@@ -91,7 +89,9 @@ func init() {
 		var buf [256]byte
 		size := uint32(len(buf))
 		if info != nil && info(int32(fd), syscall.IPPROTO_TCP, tcpConnectionInfo, &buf, &size) == 0 && size >= 104 {
-			s += fmt.Sprintf(" · receive window %d B · smoothed RTT %d ms · RX out of order %d B", u32(buf[36:]), u32(buf[44:]), le.Uint64(buf[96:]))
+			var snap pauseSample
+			snap.decodeTCP(buf[:104])
+			s += " · " + snap.counters()
 		}
 		return s
 	}
