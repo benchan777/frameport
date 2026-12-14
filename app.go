@@ -19,8 +19,9 @@ import (
 	"time"
 )
 
-var appVersion = "0.41.3"
-var galleryWakeLog func() string
+var appVersion = "0.41.4"
+var macBLEAction func(string) (any, error)
+var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
 
 // Shared monotonic baseline for all attempts in a connection session.
@@ -161,8 +162,17 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
-	if (q.Action == "wakeReport" || q.Action == "copyWake") && galleryWakeLog != nil {
+	if macBLEAction != nil {
+		switch q.Action {
+		case "wakeSignal", "wakeMeasure", "wakeCancel", "intervalReport", "intervalStatus":
+			return macBLEAction(q.Action)
+		}
+	}
+	if (q.Action == "wakeReport" || q.Action == "copyWake" || q.Action == "copyInterval") && galleryWakeLog != nil {
 		s := galleryWakeLog()
+		if q.Action == "copyInterval" {
+			s = intervalLog()
+		}
 		if q.Action == "wakeReport" {
 			return s, nil
 		}

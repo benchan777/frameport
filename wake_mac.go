@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"strings"
 	"sync"
@@ -38,6 +39,9 @@ func startupMatch(service string, data []byte, target, seen string) (bool, strin
 }
 
 type wakeSession struct {
+	lastRSSI, lastAd                                             time.Time
+	recovered, initialZero                                       bool
+	origin                                                       string
 	requestedAt, releasedAt                                      time.Time
 	scanStarted                                                  bool
 	seen                                                         int
@@ -55,7 +59,7 @@ func (s wakeSession) watchAfterRelease(quitting bool) bool {
 	return !quitting && s.observedID != ""
 }
 func (s wakeSession) fallback() wakeSession {
-	return wakeSession{target: s.target, direct: s.direct, requested: s.requested, requestedAt: s.requestedAt}
+	return wakeSession{target: s.target, direct: s.direct, requested: s.requested, requestedAt: s.requestedAt, recovered: s.direct && !s.requested}
 }
 func (s wakeSession) standbyResult() string {
 	if !s.scanStarted {
@@ -123,20 +127,42 @@ func wakeReport() string {
 	return strings.Join(wakeLog.lines, "\n")
 }
 
+//go:embed standby.js
+var standbyJS string
+
 func init() {
+	page = strings.NewReplacer(
+		"</style>", `#leave:not([hidden])~#statsLaunch,#leave:not([hidden])~#backupLaunch,#setup[hidden]+#wakeDetails{display:none!important}
+    @media(max-width:780px){#radioMeters{flex-direction:column;align-items:flex-end;gap:0!important}}@media(max-width:1160px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}</style>`,
+		`<div id="wifiMeter"`, `<div id="startupOrigin" hidden style="font-size:12px;color:var(--muted)"></div>
+  <div id="radioMeters" style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums">
+   <div id="btMeter" hidden style="white-space:nowrap;line-height:16px"><svg aria-hidden="true" width="16" height="12" viewBox="0 0 16 12" fill="currentColor" style="vertical-align:-1px"><rect y="9" width="3" height="3" rx="1"/><rect x="4" y="6" width="3" height="6" rx="1"/><rect x="8" y="3" width="3" height="9" rx="1"/><rect x="12" width="3" height="12" rx="1"/></svg> <span id="btDBM"></span></div>
+   <div id="wifiMeter"`,
+		`<span id="wifiDBM"></span></div></div>`, `Wi-Fi <span id="wifiDBM"></span></div></div></div>`,
+		`const run=++session`, `clearBLE();const run=++session`,
+		`ending=true;++session`, `clearBLE();ending=true;++session`,
+		`gallery.offline=true;stopMeter()`, `gallery.offline=true;stopMeter();clearBLE()`,
+		`startMeter(gallery);`, `startMeter(gallery);updateBLE().catch(()=>{});`,
+		`</script></html>`, standbyJS+"\n</script></html>",
+	).Replace(page)
 	galleryWakeLog = wakeReport
-	page = strings.Replace(page, `<section hidden id="gallery">`, `<details id="wakeDetails" hidden style="margin-bottom:18px"><summary>Bluetooth wake diagnostics</summary>
- <button id="copyWake">Copy diagnostics</button><pre id="wakeText" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre></details>
+	page = strings.Replace(page, `<section hidden id="gallery">`, `<details id="wakeDetails" style="margin-bottom:18px"><summary>Bluetooth wake diagnostics</summary>
+ <div id="intervalPanel" style="margin:12px 0 18px">
+ <strong>Standby broadcast interval</strong>
+ <p>Leave the paired X-E5 switched off with Connect While Power Off enabled. This 60-second test listens without waking the camera.</p>
+ <button id="intervalStart">Measure interval</button> <button id="intervalStop" hidden>Cancel test</button> <button id="intervalCopy" hidden>Copy interval log</button>
+ <div id="intervalResult" role="status" style="white-space:pre-line;margin-top:8px"></div></div>
+ <button id="copyWake" hidden>Copy diagnostics</button><pre id="wakeText" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre></details>
  <section hidden id="gallery">`, 1)
 	page = strings.Replace(page, "</script></html>", `
 async function refreshWake(){
  const s=await api('wakeReport')
- $('wakeDetails').hidden=!s
+ $('copyWake').hidden=!s
  $('wakeText').textContent=s||''
 }
-$('wakeDetails').ontoggle=()=>{if($('wakeDetails').open)refreshWake().catch(fail)}
+
 on('copyWake',async()=>{await api('copyWake');$('copyWake').textContent='Copied';setTimeout(()=>$('copyWake').textContent='Copy diagnostics',1800)})
-setInterval(()=>{if($('wakeDetails').open&&!document.hidden)refreshWake().catch(fail)},1200)
+
 </script></html>`, 1)
 	page = strings.Replace(page, "poll=setInterval(()=>readRadio()", "refreshWake().catch(fail);poll=setInterval(()=>readRadio()", 1)
 	page = strings.Replace(page, "const result=await api('stop')", "const result=await api('stop');refreshWake().catch(fail)", 1)

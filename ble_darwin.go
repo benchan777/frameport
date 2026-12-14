@@ -71,6 +71,12 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
+	if measurement != nil {
+		intervalDone(measurement, "Measurement interrupted")
+		measurement = nil
+	}
+	setBLESignal(0)
+	showOrigin("")
 	if step == "standbyDelay" || step == "verifyStandby" {
 		wakeNote("Standby check interrupted · Bluetooth session reset after %.3f s", time.Since(wake.releasedAt).Seconds())
 	}
@@ -276,11 +282,20 @@ func changed(_ ID, _ SEL, m ID) {
 	if manager != m {
 		return
 	}
+	if measurement != nil {
+		startMeasurement(m)
+		return
+	}
 	if step == "verifyStandby" {
 		wakeNote("Standby observer · Bluetooth state %d", msg(m, "state"))
 		if msg(m, "state") == 5 {
 			wake.scanStarted = true
-			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
+			if repeatedScan(m) {
+				wakeNote("Standby scan · duplicate reporting enabled")
+			} else {
+				wakeNote("Duplicate reporting unavailable · ordinary scan")
+				msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
+			}
 		}
 		return
 	}
@@ -319,8 +334,12 @@ func changed(_ ID, _ SEL, m ID) {
 	}
 }
 func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
+	if m == manager && measurement != nil {
+		recordMeasurement(p, adv, rssi)
+		return
+	}
 	if m == manager && step == "verifyStandby" {
-		observeStandby(p, adv)
+		observeStandby(p, adv, rssi)
 		return
 	}
 	if m != manager || step != "scan" {
@@ -341,6 +360,9 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 		if !nativeSettings.matchCamera(id) {
 			return
 		}
+	}
+	if nativeSettings == nil {
+		setBLESignal(int(msg(rssi, "integerValue")))
 	}
 	msg(m, "stopScan")
 	device = msg(p, "retain")
@@ -381,6 +403,8 @@ func connected(self ID, _ SEL, m, p ID) {
 	if setupBLE.quickPhoto {
 		wake.checking = false
 		if wake.resumed {
+			showOrigin(wake.classify("handoff", 0))
+			wakeNote("Explicit wake · startup service matched")
 			wakeNote("Wake handoff confirmed · same X-E5 connected for gallery · %.3f s since wake request", time.Since(wake.requestedAt).Seconds())
 		}
 		wakeNote("Gallery BLE connected · same peripheral %t · after wake %t", peripheralID(p) == wake.target, wake.resumed)
@@ -423,6 +447,7 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		settingsDropped()
 		return
 	}
+	setBLESignal(0)
 	link = "Bluetooth disconnected"
 	rawBLE.finish(false, "Bluetooth disconnected")
 	if step == "ready" {
@@ -887,6 +912,7 @@ func makeDelegate() ID {
 		"centralManager:didConnectPeripheral:":                          connected,
 		"centralManager:didFailToConnectPeripheral:error:":              lost,
 		"centralManager:didDisconnectPeripheral:error:":                 lost,
+		"peripheral:didReadRSSI:error:":                                 readSignal,
 		"peripheral:didDiscoverServices:":                               services,
 		"peripheral:didDiscoverCharacteristicsForService:error:":        characteristics,
 		"peripheral:didUpdateValueForCharacteristic:error:":             value,

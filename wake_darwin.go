@@ -36,9 +36,12 @@ func startWakeScan(m ID) {
 	schedule("wakeCheck", 2)
 }
 func wakeCommand(self ID, action string) bool {
+	if measurementCommand(self, action) {
+		return true
+	}
 	if action == fmt.Sprintf("wakeListen:%d", wait.serial) && step == "standbyDelay" {
 		step = "verifyStandby"
-		schedule("wakeVerify", 10)
+		schedule("wakeVerify", standbyWindow)
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		return true
 	}
@@ -115,7 +118,7 @@ func finishWake(reason string) {
 		wake.target = target
 		step = "standbyDelay"
 		wake.releasedAt = time.Now()
-		wakeNote("Listening for standby for up to 10 s after release · no reconnection")
+		wakeNote("Listening for standby for up to 20 s after release · no reconnection")
 		schedule("wakeListen", 1)
 	}
 	endingWake = false
@@ -124,20 +127,26 @@ func finishWake(reason string) {
 
 // No connects or writes during this scan. A new session cancels it via
 // resetRadio, invalidating both its manager and its timer tokens.
-func observeStandby(p, adv ID) {
+func observeStandby(p, adv, rssi ID) {
 	if peripheralID(p) != wake.target {
 		return
 	}
 	wake.seen++
 	service := startupUUID(adv)
-	if service == "" {
-		wakeNote("Same peripheral seen without startup service · still checking")
-		return
-	}
 	d := wakeData(msg(adv, "objectForKey:", str("kCBAdvDataManufacturerData")))
+	now := time.Now()
+	gap := "first"
+	if !wake.lastAd.IsZero() {
+		gap = fmt.Sprintf("%.1f ms", float64(now.Sub(wake.lastAd))/1e6)
+	}
+	wake.lastAd = now
 	ok, why := startupMatch(service, d, wake.target, peripheralID(p))
+	if service == "" {
+		service = "none"
+		why = "no startup service"
+	}
+	wakeNote("Standby %.4s · manufacturer %d B · %s · gap %s · %s", service, len(d), rssiText(int(msg(rssi, "integerValue"))), gap, why)
 	if !ok {
-		wakeNote("Post-disconnect startup %.4s · %s", service, why)
 		return
 	}
 	wakeNote("Standby observed · matched startup %.4s · physical switch OFF · %.3f s since release", service, time.Since(wake.releasedAt).Seconds())
@@ -200,6 +209,7 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 	wake.checking = false
 	wake.requested = true
 	wake.requestedAt = time.Now()
+	setBLESignal(int(msg(rssi, "integerValue")))
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	step = "wakeLink"
@@ -230,7 +240,16 @@ func wakeRead(c, e ID) {
 	wake.pending = false
 	label := "unverified · " + bluetoothEndReason(e)
 	if e == 0 && msg(c, "isNotifying") == 0 {
-		_, label = remoteSwitch(wakeData(msg(c, "value")))
+		data := wakeData(msg(c, "value"))
+		_, label = remoteSwitch(data)
+		if len(data) == 2 && identified && step != "wakeEndRead" {
+			before := wake.origin
+			origin := wake.classify(step, u16(data))
+			if origin != before {
+				showOrigin(origin)
+				wakeNote("Gallery startup · %s · same remembered camera %t · direct fallback %t", origin, wake.target == wake.observedID, wake.recovered)
+			}
+		}
 	}
 	wakeNote("%s · %s", step, label)
 	switch step {

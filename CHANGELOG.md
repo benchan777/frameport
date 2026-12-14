@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.4 · Mac prerelease
+
+- Keep Camera stats and Backup & Restore on the start page and hide them while browsing photos.
+- Show how the X-E5 session started and display Bluetooth signal strength alongside Wi-Fi.
+- Recognize likely remote wake after a direct attempt and reconnection to the same camera. Distinguish inferred and explicit wakes in diagnostics.
+- Listen for repeated standby broadcasts for up to 20 seconds after release. Record timing, service type, manufacturer record size and signal strength.
+- Add an optional 60-second standby interval test for the paired X-E5.
+
 ## 0.41.3 · Mac prerelease
 
 - Leave power management to the X-E5. Listen for its standby signal in the background after releasing Bluetooth.

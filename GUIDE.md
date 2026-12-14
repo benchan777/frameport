@@ -82,9 +82,11 @@ Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE 
 
 While the camera starts, Frameport shows **Waking your X-E5…**. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
 
-Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, leave Frameport open for 12 seconds. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
+Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, leave Frameport open for 22 seconds. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
 
-**Bluetooth wake diagnostics** remains available below the connection panel until another attempt or app exit.
+The header shows **Camera was already on** for a normal ON reading or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
+
+**Bluetooth wake diagnostics** below the connection panel includes the wake log and a separate **Measure interval** test. Wait for the 20-second standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. macOS may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 
@@ -100,7 +102,7 @@ Choose **Expand all** for controls, power, viewfinder, sensor maintenance, tempe
 
 ## Backup & Restore
 
-Open **Backup & Restore** in the window header to view saved backups at any time, including during an import. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.
+On Mac, **Camera stats** and **Backup & Restore** are in the start page header. Disconnect from the gallery to return there. To start a settings transfer, finish any import and select **Disconnect** in the gallery or **Stop** during setup. Open **Backup & Restore** again. Turn on your X-E5 and disconnect other camera apps. Give the backup a name and select **Back up now**. Frameport uses Bluetooth for this operation and leaves Wi-Fi alone.
 
 If backup stalls, open **Transfer diagnostics**. The F14E write acknowledgement confirms delivery of the request. Frameport waits for state 1 on 1143 before starting the transfer. It checks the link and subscription after ten seconds of silence and requests the state directly if the camera supports reading it. The setup reads camera status over Bluetooth without starting Wi-Fi.
 
