@@ -74,3 +74,27 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
  #wakeDetails{margin:0 0 18px;overflow-wrap:anywhere}
  #wakeDetails button{margin:4px 0}
 }
+#locationPrefs{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+#locationPrefs h3{font-size:15px;margin:0}
+#locationPrefs p,#geoDetail,#geoBrief{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin:6px 0 12px}
+#locationPrefs label,#geoBanner{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+#locationPrefs label{padding:9px 0 3px;font-size:14px}
+#locationPrefs .toggle{background:#838388}
+#locationPrefs .toggle:checked{background:var(--accent)}
+#geoPicker select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+.geoChoice{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.geoChoice button{padding:6px;border-color:transparent;background:transparent;color:var(--muted);font-size:14px}
+.geoChoice button[aria-pressed=true]{color:var(--ink);background:var(--panel);border-color:var(--line)}
+.geoCard,#geoBanner{font-size:14px;border-radius:12px;background:var(--soft);padding:14px;margin:8px 0 16px}
+#geoAction{width:100%;margin-top:10px}
+#geoBrief{margin:3px 0 0;font-weight:400}
+#geoBanner{display:block;max-width:510px;margin:20px auto;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.geoHero{text-align:center;padding:12px 0}
+.geoHero svg{width:46px;height:46px;padding:10px;background:var(--soft);border-radius:50%;margin-bottom:10px}
+#geoBrief{margin:6px 0 10px}
+.geoInfo{background:var(--soft);border-radius:12px;padding:0 14px}
+.geoInfo div{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:400;padding:14px 0}
+.geoInfo div+div{border-top:1px solid var(--line)}
+#geoHelp{font-weight:400;color:var(--muted);font-size:13px;margin:16px 0}
+#geoStop{width:100%}
+#locationPrefs [hidden],#geoBanner[hidden],.sharing-location #setup,.sharing-location #wakeDetails,.sharing-location #statsLaunch,.sharing-location #backupLaunch,.sharing-location footer{display:none!important}

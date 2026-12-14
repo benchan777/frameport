@@ -26,7 +26,7 @@ final class Ble {
     private boolean diagnostics, registeringWake;
     private Wake.Counts counts;
     private long powerStart;
-    private static Wake.Record inspect(ScanRecord record){
+    static Wake.Record inspect(ScanRecord record){
         Wake.Record r=new Wake.Record();
         if(record==null)return r;
         if(record.getServiceUuids()!=null)
@@ -117,6 +117,7 @@ final class Ble {
         }catch(RuntimeException e){finishObservation("Bluetooth scan unavailable.");}
     }
     void cancelMeasurement(){if(measuring)finishObservation("Measurement canceled");}
+    boolean busyForLocation(){return session!=0||gatt!=null||pending!=null||measuring||releasing;}
     void ready(){ready=true;signal();}
     void signal(){
         long now=android.os.SystemClock.elapsedRealtime();

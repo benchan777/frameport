@@ -107,8 +107,85 @@ public final class Main extends Activity {
         if(current==this&&ble.session==session)wifi.prepare(session);
     }
     @Override protected void onPause(){wifi.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();wifi.onResume();}
+    @Override protected void onResume(){super.onResume();wifi.onResume();
+        if(geoReady)beginGeo(false);else renderGeo();}
+    private boolean geoPermission,visible,geoReady;
+    @Override protected void onStart(){super.onStart();visible=true;}
+    @Override protected void onStop(){
+        visible=false;
+        if(LocationShare.active&&!LocationShare.background)LocationShare.stop(this,"Stopped when Frameport left the screen.");
+        super.onStop();
+    }
+    static void geoChanged(){
+        if(current!=null)current.renderGeo();
+    }
+    private void renderGeo(){
+        if(current!=this||web==null)return;
+        JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
+            "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
+            "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
+            "fixed",prefs.getInt("geoInterval",0),"background",prefs.getBoolean("geoBackground",true));
+        web.evaluateJavascript("window.showGeo&&window.showGeo("+state+")",null);
+    }
+    private void geoError(String error){
+        geoReady=false;geoPermission=false;
+        LocationShare.message=error;renderGeo();
+    }
+    private void beginGeo(boolean ask){
+        if(current!=this||LocationShare.active||geoPermission)return;
+        if(!visible){geoError("Start sharing with Frameport open.");return;}
+        if(ble.busyForLocation()||permission!=null){geoError("Finish the current camera task first.");return;}
+        if(prefs.getString("paired","").isEmpty()){geoError("Connect to the X-E5 once, then disconnect before sharing.");return;}
+        int api=Build.VERSION.SDK_INT;
+        java.util.ArrayList<String> needed=new java.util.ArrayList<>();
+        if(api>=31){
+            if(checkSelfPermission(BLUETOOTH_SCAN)!=0)needed.add(BLUETOOTH_SCAN);
+            if(checkSelfPermission(BLUETOOTH_CONNECT)!=0)needed.add(BLUETOOTH_CONNECT);
+        }
+        if(checkSelfPermission(ACCESS_FINE_LOCATION)!=0){
+            needed.add(ACCESS_COARSE_LOCATION);needed.add(ACCESS_FINE_LOCATION);
+        }
+        if(!needed.isEmpty()){
+            if(!ask){geoError("Allow nearby devices and precise location while using Frameport.");return;}
+            geoPermission=true;renderGeo();
+            requestPermissions(needed.toArray(new String[0]),52);return;
+        }
+        if(api>=33&&checkSelfPermission(POST_NOTIFICATIONS)!=0&&!prefs.getBoolean("geoAsked",false)){
+            prefs.edit().putBoolean("geoAsked",true).apply();
+            geoPermission=true;renderGeo();
+            requestPermissions(new String[]{POST_NOTIFICATIONS},53);return;
+        }
+        geoReady=false;
+        ble.close();
+        LocationShare.active=true;
+        LocationShare.background=prefs.getBoolean("geoBackground",true);
+        LocationShare.message="Starting location sharing…";
+        try{
+            startForegroundService(new Intent(this,LocationShare.class));renderGeo();
+        }catch(RuntimeException e){LocationShare.active=false;geoError("Could not start. Check app permissions.");}
+    }
     private final class Bridge {
+        @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics){
+            ui.post(()->{
+                if(current!=Main.this)return;
+                if("start".equals(action))LocationShare.logging(diagnostics);
+                if("copy".equals(action)){
+                    String log=LocationShare.report();
+                    if(!log.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Location diagnostics",log));
+                    return;
+                }
+                if("stop".equals(action)||"disableBackground".equals(action)){
+                    if("disableBackground".equals(action))prefs.edit().putBoolean("geoBackground",false).apply();
+                    geoReady=false;
+                    LocationShare.stop(Main.this,"Sharing stopped");return;
+                }
+                if(!LocationShare.active&&!geoPermission&&Geo.valid(fixed)&&("save".equals(action)||"start".equals(action))){
+                    prefs.edit().putInt("geoInterval",fixed).putBoolean("geoBackground",background).apply();
+                    if("start".equals(action)){beginGeo(true);return;}
+                }
+                renderGeo();
+            });
+        }
         @JavascriptInterface public void openWifiSettings(){
             ui.post(()->{if(current==Main.this)wifi.showPanel();});
         }
@@ -163,6 +240,13 @@ public final class Main extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
+        if(code==52||code==53){
+            if(!geoPermission)return;
+            geoPermission=false;
+            if(!hasWindowFocus()){geoReady=true;renderGeo();}
+            else beginGeo(false);
+            return;
+        }
         JSONObject q=permission;
         permission=null;
         if(q==null)return;
@@ -170,6 +254,10 @@ public final class Main extends Activity {
         for(int r:results)ok&=r==0;
         if(ok)handle(q);
         else fail(q,"Allow nearby device access in Settings. Android 10–12 can also require precise location for discovery.");
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus&&geoReady&&visible)beginGeo(false);
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
@@ -202,13 +290,15 @@ public final class Main extends Activity {
                     if(permission!=null&&"join".equals(permission.optString("Op")))permission=null;
                     wifi.release();reply(q);break;
                 case "wakeMeasure":
+                    if(LocationShare.active){send(fields("Key","intervalEnd","Text","Stop location sharing first."));reply(q);break;}
                     if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION)){ble.observe(true);reply(q);}
                     break;
                 case "wakeCancel":ble.cancelMeasurement();reply(q);break;
-                case "disableDiagnostics":ble.disableDiagnostics();break;
+                case "disableDiagnostics":LocationShare.logging(false);renderGeo();ble.disableDiagnostics();break;
                 case "wakeSignal":if(ble.session==q.optLong("Session"))ble.signal();break;
                 case "galleryReady":if(ble.session==q.optLong("Session"))ble.ready();break;
                 case "find":case "findQuick":
+                    if(LocationShare.active||geoPermission||geoReady){fail(q,"Stop location sharing before starting another camera task.");break;}
                     if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))ble.find(q);
                     break;
                 case "close":

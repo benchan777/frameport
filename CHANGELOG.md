@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.0 · Android prerelease
+
+- Share the phone’s location with a paired X-E5 over Bluetooth. Choose adaptive timing or a fixed interval from 5 seconds to 5 minutes.
+- Start explicitly in Settings. Optionally continue with the screen locked. Stop from the home screen, Settings or the Android notification. No service runs between sessions.
+- View the current interval, last accuracy and last send time. GPS pauses while reconnecting. Camera geotagging and screen-off operation still need device verification.
+
 ## 0.41.12 · Android
 
 - Bluetooth wake is now a supported gallery feature on Android and Mac. Pair once with the camera on and enable **Connect while power off**.

@@ -102,3 +102,60 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.addEventListener('visibilitychange',refresh)
  refresh()
 })
+
+// Updates are pushed by the service. Only refresh the elapsed text while visible.
+document.addEventListener('DOMContentLoaded',()=>{
+ const mode=$('geoAuto'),fixed=$('geoFixed'),seconds=$('geoSeconds'),bg=$('geoBg'),action=$('geoAction')
+ let state={},timer
+ const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),bg.checked,!!$('diagnosticLogging')?.checked)
+ function choice(auto){
+  mode.setAttribute('aria-pressed',String(auto))
+  fixed.setAttribute('aria-pressed',String(!auto))
+  $('geoPicker').hidden=auto
+  $('geoExplain').hidden=!auto
+ }
+ function age(){
+  if(!state.active)return
+  const elapsed=Math.max(0,Math.floor((Date.now()-state.last)/1000))
+  const interval=state.interval>=60?(state.interval/60)+' min':state.interval+' s'
+  $('geoMode').textContent=(state.fixed?'Fixed':'Adaptive')+' · '+interval
+  $('geoAccuracy').textContent=state.last?'±'+state.accuracy+' m':'—'
+  $('geoTime').textContent=state.last?(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'Waiting for first fix'
+  $('geoDetail').textContent=state.last?'Every '+interval+' · ±'+state.accuracy+' m · Last sent '+(elapsed<60?elapsed+' s':Math.floor(elapsed/60)+' min')+' ago':'No location sent yet'
+ }
+ function tick(){
+  clearInterval(timer)
+  if(state.active&&!document.hidden){age();timer=setInterval(age,1000)}
+ }
+ window.showGeo=s=>{
+  state=s
+  $('geoLogs').hidden=!s.report
+  $('geoLog').textContent=s.report||''
+  choice(!s.fixed)
+  if(s.fixed)seconds.value=String(s.fixed)
+  bg.checked=s.background
+  $('geoBgHelp').textContent=bg.checked?'Keep sharing when the screen locks or you switch apps. Stop from the notification or Frameport.':'Sharing stops when you leave Frameport or lock the screen.'
+  bg.disabled=s.pending||s.active&&!s.background
+  if(s.active&&s.background)$('geoBgHelp').textContent='Turning this off ends the current session immediately.'
+  $('geoHelp').textContent=(s.background?'Sharing continues with the screen locked.':'Keep Frameport visible to share.')+' Stop sharing to import photos or use other camera features.'
+  for(const control of [mode,fixed,seconds])control.disabled=s.active||s.pending
+  action.disabled=s.pending
+  action.textContent=s.pending?'Waiting for permission…':s.active?'Stop sharing':'Start sharing'
+  $('geoState').textContent=s.message
+  $('geoDetail').hidden=!s.active
+  $('geoBanner').hidden=!s.active
+  $('geoBrief').textContent=s.message
+  document.body.classList.toggle('sharing-location',s.active)
+  tick()
+ }
+ $('geoCopy').onclick=()=>{send('copy');$('geoCopy').textContent='Copied';setTimeout(()=>$('geoCopy').textContent='Copy diagnostics',1800)}
+ mode.onclick=()=>{choice(true);send('save')}
+ fixed.onclick=()=>{choice(false);send('save')}
+ seconds.onchange=()=>send('save')
+ bg.onchange=()=>send(state.active?'disableBackground':'save')
+ action.onclick=()=>send(state.active?'stop':'start')
+ $('geoStop').onclick=()=>send('stop')
+ document.addEventListener('visibilitychange',tick)
+ new MutationObserver(tick).observe($('preferences'),{attributes:true,attributeFilter:['open']})
+ if(typeof Native.geo==='function')send('status')
+})

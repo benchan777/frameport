@@ -6,7 +6,7 @@ Browse your Fujifilm X-E5 wirelessly and import original photos, including RAF f
 
 ## Frameport or FUJIFILM XApp?
 
-Frameport lets you jump to a shooting date, select a range of photos and track each download alongside the whole batch. Choose XApp for live view, geotagging or firmware updates.
+Frameport lets you jump to a shooting date, select a range of photos and track each download alongside the whole batch. Choose XApp for live view or firmware updates. Android 0.42.0 adds [location sharing](GUIDE.md#location-sharing-on-android) for testing.
 
 | X-E5 feature | Frameport for Mac | Frameport for Android | [FUJIFILM XApp](https://www.fujifilm-x.com/en-us/products/software/xapp/) |
 | --- | --- | --- | --- |
@@ -16,7 +16,8 @@ Frameport lets you jump to a shooting date, select a range of photos and track e
 | Camera stats | Camera report | Camera report | Activity history |
 | Settings backup and restore | Yes¹ | Yes¹ | Yes |
 | Remote shooting and live view | No | No | Yes |
-| Location sharing and firmware updates | No | No | Yes |
+| Location sharing | No | 0.42.0 prerelease | Yes |
+| Firmware updates | No | No | Yes |
 
 ¹ Frameport uses its own backup format. Restore on a physical X-E5 remains unverified. Keep an independent XApp backup and only restore trusted files with matching firmware. Backups are unencrypted.
 

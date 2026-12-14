@@ -25,6 +25,21 @@ go test -race -tags mobiletest ./...
 bash android/build.sh
 ```
 
+### Location sharing on Android
+
+1. Pair the X-E5 once in Frameport, disconnect the gallery and close XApp. Turn on the camera and enable **Smartphone Location Sync** in its Bluetooth/smartphone settings.
+2. On your phone, turn on location. In **Settings → Location sharing**, choose **Adaptive** or **Fixed interval**. Leave **Continue in background** on to keep sharing with the screen locked.
+3. Tap **Start sharing**. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut. Android does not require an always-on location grant for this user-started session.
+4. Wait for the first location, take a photo and check its GPS metadata. A Bluetooth acknowledgement alone cannot confirm the camera geotagged a photo. Physical X-E5 verification is pending.
+
+Adaptive uses estimated speed. It requests updates every 2 minutes when stationary, 30 seconds when walking, 15 seconds when running or cycling and 5 seconds when driving. Speed changes take effect at the next fix. Fixed options are 5, 10, 15, 30, 60, 120 and 300 seconds. These are target intervals. Android power management and GPS reception can delay updates. Frameport skips fixes older than 15 seconds or less accurate than 100 metres.
+
+**Stop sharing** on the home screen or in Settings, or **Stop** in the notification, ends GPS requests, Bluetooth, reconnection and the foreground service. Disabling background sharing during a session also stops it immediately. With that option off, leaving the app ends sharing. Removing the app from Recents ends the session. Your preferences persist but sharing always starts manually.
+
+Sharing uses the paired camera's Bluetooth connection exclusively. It does not start camera Wi-Fi or request a remote wake. GPS pauses on disconnect. Frameport looks for the camera for up to 15 minutes and can stop earlier after repeated errors. Stop before importing photos, checking stats or using Backup & Restore.
+
+The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Settings → Diagnostics** before starting for an in-memory log under Location sharing.
+
 ## Mac camera connection
 
 Frameport requests up to 12,582,880 bytes at a time and respects smaller limits reported by the X-E5.
