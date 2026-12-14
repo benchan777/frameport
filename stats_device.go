@@ -51,6 +51,9 @@ func (j *settingsJob) readAdditionalStats(r *cameraReport) {
 			break
 		}
 		b, err := w.do("read", key, nil)
+		if j.batteryReading != nil {
+			j.batteryReading(r, key, b, err)
+		}
 		if err != nil {
 			w.trace("Skipped optional reading " + key[:4] + " · " + err.Error())
 			// A failed read callback has cleared the pending operation. On a timeout

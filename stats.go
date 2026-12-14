@@ -114,6 +114,7 @@ type cameraReport struct {
 	Logging        map[string]string
 	FieldCount     int
 	private        reportDetails
+	batteryLog     string // Sanitized Mac diagnostic snapshot, separate from the private report.
 }
 
 var vitalCounters = []string{
@@ -224,6 +225,9 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 		return "", err
 	}
 	report.ReadAt = time.Now()
+	if j.batteryReading != nil {
+		j.batteryReading(report, "vital", nil, nil)
+	}
 	w.trace(fmt.Sprintf("Report verified · %d counters", len(report.Counters)))
 	// Counters are now immutable. Publish just these while acknowledgements
 	// and optional reads are pending. Device and private maps still change.

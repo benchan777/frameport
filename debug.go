@@ -81,6 +81,19 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 				for i := 0; i < min(64, int(u16(out))); i++ {
 					p := out[2+6*i:]
 					s += fmt.Sprintf(" %04X", u16(p))
+					if testBattery != nil {
+						switch u16(p) {
+						case 0x5001, 0xd242, 0xd36a:
+							s += fmt.Sprintf("=0x%08X", u32(p[2:]))
+							if len(c.batteryEvents) < 512 {
+								c.batteryEvents += fmt.Sprintf("Event %04X = 0x%08X\n", u16(p), u32(p[2:]))
+							}
+						case 0xd36b:
+							if len(c.batteryEvents) < 512 {
+								c.batteryEvents += "Event D36B reported\n"
+							}
+						}
+					}
 					switch u16(p) {
 					case 0xdf00, 0xd222, 0xd244, 0xd620, 0xd220, 0xd400, 0xd401, 0xd52f:
 						s += fmt.Sprintf("=%d", u32(p[2:]))

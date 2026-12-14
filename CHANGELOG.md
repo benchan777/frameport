@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.1 · Mac battery test (prerelease)
+
+- Camera stats checks for standard Bluetooth battery readings and records battery fields from the X-E5 stats report.
+- In Gallery diagnostics, choose **Check battery** to try four read-only Wi-Fi properties while the gallery is idle. **Copy battery log** includes the last Bluetooth snapshot from this app session and Wi-Fi responses. Values from unconfirmed properties stay in raw form.
+- A camera timeout can end the gallery session. Copy the log before reconnecting. Android stays on 0.39.
+
 ## 0.39 · Mac and Android
 
 - **Stop now** is the only stop control for both single-photo and batch imports. It discards the unfinished download and skips the remaining queue. Completed photos stay saved. A photo already being written to its destination finishes saving.

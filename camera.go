@@ -42,14 +42,16 @@ func (r idleReader) Read(p []byte) (int, error) {
 type camera struct {
 	net.Conn
 	scanState
-	launch       uint32
-	raw          rawTransfer
-	tx           uint32
-	name         string
-	ids          []uint32
-	meter        *importMeter
-	job          *photoJob
-	lastTransfer string
+	launch        uint32
+	raw           rawTransfer
+	tx            uint32
+	name          string
+	ids           []uint32
+	meter         *importMeter
+	job           *photoJob
+	lastTransfer  string
+	batteryEvents string
+	batteryChecks int
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -120,6 +122,12 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		}
 	}()
 	limit := 25 * time.Second
+	if testBattery != nil && code == 0x1015 && len(args) == 1 {
+		switch args[0] {
+		case 0x5001, 0xd242, 0xd36a, 0xd36b:
+			limit = 5 * time.Second
+		}
+	}
 	if code == 0x1003 {
 		limit = 2 * time.Second
 	}

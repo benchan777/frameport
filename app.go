@@ -19,7 +19,10 @@ import (
 	"time"
 )
 
-const appVersion = "0.39"
+var appVersion = "0.39"
+
+// Only the Mac diagnostic build registers this read-only gallery action.
+var testBattery func(*camera) any
 
 //go:embed index.html
 var page string
@@ -299,6 +302,13 @@ func action(q request) (any, error) {
 			cam.traceLine(fmt.Sprintf("Import batch · %s · %d of %d saved", state, q.Done, q.Count))
 		}
 		return true, nil
+	case "batteryTest":
+		if testBattery == nil || cam == nil || version != q.Version || !cam.xe5() || cam.lost || cam.job != nil || len(cam.ids) == 0 {
+			return nil, errors.New("Open the X-E5 gallery and wait for photos to load first.")
+		}
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
+		return testBattery(cam), nil
 	case "keepAlive":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")

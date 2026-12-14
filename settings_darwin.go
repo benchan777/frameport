@@ -120,6 +120,22 @@ func settingsReady(fw string) {
 		keys = []string{fileState, vitalState, vitalRequest, lensProduct}
 		nativeSettings.canReadLens = props(lensProduct)&2 != 0
 		nativeSettings.extraReads = readableStats(props)
+		// CoreBluetooth can expose the same UUID in multiple services.
+		// Restrict new reads to known Battery Service values.
+		var batteryServices int
+		services := msg(device, "services")
+		for i := 0; i < int(msg(services, "count")); i++ {
+			if uuid(msg(services, "objectAtIndex:", i)) == "180F" {
+				batteryServices++
+			}
+		}
+		nativeSettings.planBattery(batteryServices, func(k string) uint {
+			ch := found[k]
+			if ch == 0 || uuid(msg(ch, "service")) != "180F" {
+				return 0
+			}
+			return props(k)
+		})
 		nativeSettings.wire.setupValues = make(map[string][]byte)
 	}
 	for _, k := range keys {
