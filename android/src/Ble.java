@@ -301,7 +301,9 @@ final class Ble {
     }
     // Remote boot uses its own GATT. Do not negotiate MTU, discover services
     // or register on this link. Wait for the camera to release it first.
+    private long wakeRequestedAt;
     private void boot(JSONObject q){
+        wakeRequestedAt=android.os.SystemClock.elapsedRealtime();
         pending=q;
         debug("Wake link requested · waiting for camera disconnect");
         try{
@@ -310,13 +312,26 @@ final class Ble {
             BluetoothGatt link=gatt;
             ui.postDelayed(()->{
                 if(pending==q&&gatt==link)scanAfterBoot(q,"wake link timeout");
-            },3500);
+            },Wake.LINK_MS);
         }catch(RuntimeException e){finishBoot(q,"wake link unavailable");}
     }
     private void finishBoot(JSONObject q,String result){
         if(pending!=q)return;
         stopScan();
         dropGatt();
+        // Include the link and scan in the minimum. Stop or a new session
+        // clears pending, invalidating the delayed callback.
+        pending=q;
+        long elapsed=android.os.SystemClock.elapsedRealtime()-wakeRequestedAt;
+        long wait=Wake.remainingMs(elapsed);
+        debug("Wake scan · "+result+" · elapsed "+elapsed+" ms · remaining "+wait+" ms");
+        if(wait>0)ui.postDelayed(()->completeBoot(q,result),wait);
+        else completeBoot(q,result);
+    }
+    private void completeBoot(JSONObject q,String result){
+        if(pending!=q)return;
+        pending=null;
+        debug("Wake to gallery connection · "+(android.os.SystemClock.elapsedRealtime()-wakeRequestedAt)+" ms");
         reply(q,"Text",result);
     }
     private void scanAfterBoot(JSONObject q,String reason){
@@ -343,8 +358,8 @@ final class Ble {
         try{
             scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),active);
             ui.postDelayed(()->{
-                if(scan==active)finishBoot(q,"no normal advertisement within 3.5 s");
-            },3500);
+                if(scan==active)finishBoot(q,"no normal advertisement within 8 s");
+            },Wake.SCAN_MS);
         }catch(RuntimeException e){finishBoot(q,"scan unavailable");}
     }
     void operation(JSONObject q){

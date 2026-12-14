@@ -2,6 +2,13 @@ package app.frameport;
 
 public final class WakeTest {
     public static void main(String[] args){
+        if(Wake.LINK_MS!=6500||Wake.SCAN_MS!=8000)throw new AssertionError("wake windows");
+        // Replay elapsed times from the three 0.41.10 sessions and 0.41.9.
+        long[][] samples={{0,7000},{5263,1737},{5139,1861},{5711,1289},{7191,0},
+                         {6999,1},{7000,0},{Wake.LINK_MS+Wake.SCAN_MS,0}};
+        for(long[] sample:samples){
+            if(Wake.remainingMs(sample[0])!=sample[1])throw new AssertionError("delay at "+sample[0]);
+        }
         Wake.Record ad=new Wake.Record();
         ad.data=new byte[6];
         if(!ad.normalAfter("aa","AA",100,101)||ad.normalAfter("aa","bb",100,101)

@@ -476,7 +476,7 @@ func TestWakeRecovery(t *testing.T) {
 						}
 						r.Text = "normal advertisement"
 						if tc == "recover" {
-							r.Text = "no normal advertisement within 3.5 s"
+							r.Text = "no normal advertisement within 8 s"
 						}
 					case "connect":
 						connects++

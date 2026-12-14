@@ -325,7 +325,8 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	}
 	// Only a confirmed switch-OFF advertisement from the bonded gallery
 	// camera reaches this path. Run the wake phase once per user action.
-	boot, err := l.call("wakeBoot", "", nil, 12*time.Second)
+	// Allow the entire 6.5 s link and 8 s scan plus Android callback latency.
+	boot, err := l.call("wakeBoot", "", nil, 18*time.Second)
 	if err != nil {
 		if l.ctx.Err() != nil {
 			return l.ctx.Err()

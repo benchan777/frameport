@@ -2,6 +2,10 @@ package app.frameport;
 
 // ScanRecord removes the two-byte Fujifilm company identifier.
 final class Wake {
+    static final long LINK_MS=6500, SCAN_MS=8000, MIN_WAKE_MS=7000;
+    static long remainingMs(long elapsedMs){
+        return Math.max(0L,MIN_WAKE_MS-elapsedMs);
+    }
     static boolean off(boolean red,byte[] payload){
         int flag=red?6:5;
         return payload!=null && payload.length>flag && payload[0]==(red?1:2) && (payload[flag]&1)==0;

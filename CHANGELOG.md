@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.11 · Android prerelease
+
+- Allow up to 6.5 seconds for the X-E5 wake link and 8 seconds for its normal broadcast. Start the gallery connection no earlier than 7 seconds after requesting wake. Diagnostics show elapsed time and any remaining wait.
+- Keep the conditional 300 ms registration delay, three registration attempts and optional 60-second standby observation.
+
 ## 0.41.10 · Android prerelease
 
 - Shorten the dedicated wake link timeout from 6.5 to 3.5 seconds. The following scan still has its own 3.5-second window.
