@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.30
+
+Camera stats and automatic photo setup can connect directly to the last successful X-E5 and fall back to scanning. Both start with fewer Bluetooth subscriptions and can restore the full setup on retry. Connection diagnostics include timing without the saved identifier. The report transfer still uses 120-byte blocks.
+
 ## 0.29
 
 Retry an unavailable stats request once over the existing Bluetooth connection before reconnecting to the same X-E5. Show verified shutter counts while optional device details load. Diagnostics separate camera discovery, connection and each stats request.

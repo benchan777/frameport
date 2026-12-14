@@ -52,6 +52,10 @@ func TestCameraReport(t *testing.T) {
 	preference = filepath.Join(t.TempDir(), "destination")
 	for _, mode := range []string{"ok", "checksum", "invalid"} {
 		j := newJob()
+		j.cameraID = "1843CB20-998A-4CE3-AE81-000000000001"
+		if mode != "ok" {
+			j.cameraID = "1843CB20-998A-4CE3-AE81-000000000002"
+		}
 		c := fileCamera{mode: mode, separateChecksum: true, data: []byte(`{"body_serial_number":"private","total_shot_count":5027,"rear_curtain_shutter_count":4052,"electronic_shutter_count":"975","flash_count":0,"error_log":["private"]}`)}
 		if mode == "invalid" {
 			c.data = []byte(`{"body_serial_number":"private"}`)
@@ -86,6 +90,9 @@ func TestCameraReport(t *testing.T) {
 		config.job = nil
 		config.status = settingsStatus{}
 		config.Unlock()
+		if rememberedCamera() != "1843CB20-998A-4CE3-AE81-000000000001" || strings.Contains(s.Log, j.cameraID) {
+			t.Fatal("invalid hint or identifier in diagnostics")
+		}
 		if requests != 1 {
 			t.Fatal("stats request missing")
 		}
@@ -207,7 +214,7 @@ func TestStatsReadiness(t *testing.T) {
 	}{
 		{"ready", 1, 1, true}, {"lateReady", 1, 1, true}, {"sameLink", 1, 2, true},
 		{"reconnect", 2, 3, true}, {"silent", 2, 3, true}, {"noAck", 2, 3, true},
-		{"lost", 2, 2, true}, {"stillUnavailable", 2, 3, false},
+		{"shortSilent", 2, 2, true}, {"lost", 2, 2, true}, {"stillUnavailable", 2, 3, false},
 		{"unknown", 1, 1, false}, {"badRetry", 1, 2, false}, {"checksum", 1, 1, false},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -243,7 +250,7 @@ func TestStatsReadiness(t *testing.T) {
 					t.Fatal("unexpected reconnection")
 				}
 				if connects == 2 {
-					if j == first || j.wire.events == first.wire.events || j.matchCamera("unrelated-camera") || j.matchCamera("") {
+					if !j.wire.reconnected || j == first || j.wire.events == first.wire.events || j.matchCamera("unrelated-camera") || j.matchCamera("") {
 						t.Fatal("unbound retry")
 					}
 					// A delayed response on the abandoned session cannot reach this job.
@@ -280,6 +287,10 @@ func TestStatsReadiness(t *testing.T) {
 						}
 					}
 					if e.key == vitalRequest && (tc.mode == "stillUnavailable" || connects == 1 && tc.mode != "ready" && tc.mode != "checksum" && !(tc.mode == "sameLink" && requests == 2)) {
+						if tc.mode == "shortSilent" {
+							j.wire.events <- e
+							return
+						}
 						if requests == 2 {
 							switch tc.mode {
 							case "noAck":
@@ -319,7 +330,7 @@ func TestStatsReadiness(t *testing.T) {
 			if tc.success && s.Report.Counters["total_shot_count"] != 523 {
 				t.Fatal("report lost")
 			}
-			if requests != tc.requests || strings.Count(s.Log, "Request 2674") != tc.requests || (requests > 1 && !strings.Contains(s.Log, "2F6C · state 0")) {
+			if requests != tc.requests || strings.Count(s.Log, "Request 2674") != tc.requests || (requests > 1 && tc.mode != "shortSilent" && !strings.Contains(s.Log, "2F6C · state 0")) {
 				t.Fatalf("expected %d requests, got %d, log %s", tc.requests, requests, s.Log)
 			}
 			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "both connections") {

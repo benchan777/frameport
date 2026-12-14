@@ -68,6 +68,7 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
+	setupBLE = bluetoothSetup{}
 	launchMode.Store(0)
 	wait.advance()
 	wait.attempt = 0
@@ -88,7 +89,7 @@ func resetRadio() {
 	if manager != 0 && msg(manager, "state") == 5 {
 		msg(manager, "stopScan")
 		if device != 0 {
-			msg(manager, "cancelPeripheralConnection:options:", device, ID(0))
+			msg(manager, "cancelPeripheralConnection:", device)
 		}
 	}
 	if device != 0 {
@@ -135,6 +136,13 @@ func pollCameraWiFi(action string) {
 	startup.ticks++
 	if startup.retryDue(wifi) {
 		startup.record(wifi)
+		if setupBLE.quickPhoto && !setupBLE.extended && startup.attempt == 1 {
+			setupBLE.note("Adding full notification set")
+			setupBLE.extending = true
+			list = subscriptions()[2:]
+			subscribeNext()
+			return
+		}
 		startCameraWiFi(3)
 		return
 	}
@@ -185,6 +193,10 @@ func command(self ID, _ SEL, arg ID) {
 			read(identity)
 		}
 		if action == fmt.Sprintf("timeout:%d", wait.serial) {
+			if step == "direct" {
+				fallbackScan(self, "Direct connection timed out")
+				return
+			}
 			if step == "write"+rafSetting {
 				rawBLE.finish(false, "timed out")
 				offerLaunch("")
@@ -224,8 +236,11 @@ func command(self ID, _ SEL, arg ID) {
 			begin("Connecting to X-E5")
 			msg(manager, "connectPeripheral:options:", device, ID(0))
 		}
-	case "scan":
+	case "scan", "quickscan":
 		resetRadio()
+		if action == "quickscan" {
+			startLookup(true)
+		}
 		step = "scan"
 		report("Looking for an X-E5 nearby…")
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
@@ -248,6 +263,14 @@ func changed(_ ID, _ SEL, m ID) {
 	switch msg(m, "state") {
 	case 5:
 		if step == "scan" {
+			if setupBLE.directID != "" {
+				if tryDirect(m) {
+					return
+				}
+				setupBLE.directID = ""
+				lookupLog("Remembered X-E5 unavailable")
+			}
+			lookupLog("Scanning for X-E5")
 			report("Looking for an X-E5 nearby…")
 			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 		}
@@ -267,22 +290,24 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if n == "" {
 		n = text(msg(p, "name"))
 	}
-	if !strings.Contains(strings.ToUpper(strings.ReplaceAll(n, "-", "")), "XE5") {
+	if !xe5Name(n) {
 		return
 	}
 	if nativeSettings != nil && nativeSettings.stats {
-		id := text(msg(msg(p, "identifier"), "UUIDString"))
+		id := peripheralID(p)
 		if !nativeSettings.matchCamera(id) {
 			return
 		}
 	}
 	msg(m, "stopScan")
 	device = msg(p, "retain")
-	if nativeSettings != nil {
+	if nativeSettings != nil || setupBLE.quickPhoto {
 		step = "connect"
 		begin("Connecting to X-E5")
-		nativeSettings.log("X-E5 discovered · opening Bluetooth link")
-		nativeSettings.stage("Connecting", "X-E5 found. Confirm only matching pairing codes.")
+		lookupLog("X-E5 discovered · opening Bluetooth link")
+		if nativeSettings != nil {
+			nativeSettings.stage("Connecting", "X-E5 found. Confirm only matching pairing codes.")
+		}
 		msg(manager, "connectPeripheral:options:", device, ID(0))
 		return
 	}
@@ -290,9 +315,18 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	update(radio{CanPair: true, Link: link, Message: "Found " + n + " · Choose Connect. Confirm only matching codes."})
 }
 func connected(self ID, _ SEL, m, p ID) {
-	if m != manager || p != device || step != "connect" {
+	if m != manager || p != device || (step != "connect" && step != "direct") {
 		return
 	}
+	if step == "direct" {
+		id := peripheralID(p)
+		if id != setupBLE.directID || (nativeSettings != nil && !nativeSettings.matchCamera(id)) {
+			fallbackScan(self, "Direct identifier mismatch")
+			return
+		}
+		lookupLog("Direct connection established")
+	}
+	setupBLE.note("Link established")
 	link = "Bluetooth connected"
 	if nativeSettings != nil {
 		nativeSettings.log("Bluetooth link established · discovering services")
@@ -303,8 +337,12 @@ func connected(self ID, _ SEL, m, p ID) {
 	msg(p, "setDelegate:", self)
 	msg(p, "discoverServices:", ID(0))
 }
-func lost(_ ID, _ SEL, m, p, e ID) {
+func lost(self ID, _ SEL, m, p, e ID) {
 	if m != manager || p != device {
+		return
+	}
+	if step == "direct" {
+		fallbackScan(self, "Direct connection failed")
 		return
 	}
 	if nativeSettings != nil {
@@ -467,6 +505,11 @@ func write(k string, b []byte) {
 func readable(k string) bool { return found[k] != 0 && msg(found[k], "properties")&2 != 0 }
 func askGallery() {
 	list = subscriptions()
+	if setupBLE.quickPhoto {
+		// AP and transfer status are the two gallery subscriptions.
+		list = list[:2]
+		setupBLE.note("Short gallery setup")
+	}
 	subscribeNext()
 }
 func subscribeNext() {
@@ -481,6 +524,24 @@ func subscribeNext() {
 		msg(device, "setNotifyValue:forCharacteristic:", true, found[k])
 		return
 	}
+	if setupBLE.extending {
+		setupBLE.extending = false
+		setupBLE.extended = true
+		// A ready or starting notification may have arrived while subscribing.
+		if wifi.ready() {
+			showNetwork()
+			return
+		}
+		if !wifi.valid || wifi.state != 0x8000 {
+			step = "waiting"
+			waitingForWiFi()
+			schedule("poll", 1)
+			return
+		}
+		startCameraWiFi(3)
+		return
+	}
+	setupBLE.note(fmt.Sprintf("%d subscriptions ready", subscribed))
 	if !readable(ap) && (found[ap] == 0 || msg(found[ap], "properties")&0x30 == 0) {
 		failPair("Wi-Fi status is unavailable.")
 		return
@@ -552,10 +613,14 @@ func showNetwork() {
 	}
 	wait.advance()
 	if step != "ready" {
+		setupBLE.note("Wi-Fi ready")
+		if identified && network != "" && device != 0 {
+			rememberCamera(peripheralID(device))
+		}
 		startup.record(wifi)
 	}
 	step = "ready"
-	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
+	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, BluetoothHistory: setupBLE.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
 	wifi.parse(b)

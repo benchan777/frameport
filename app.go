@@ -36,13 +36,13 @@ type scanningConn struct {
 var activeScan atomic.Pointer[scanningConn]
 
 type radio struct {
-	Epoch                       int
-	Join                        joinState
-	RAW                         rawTransfer
-	Message, Network, Key, Link string
-	CanStart, CanPair           bool
-	StartHistory                string
-	Launch                      uint32
+	Epoch                          int
+	Join                           joinState
+	RAW                            rawTransfer
+	Message, Network, Key, Link    string
+	CanStart, CanPair              bool
+	StartHistory, BluetoothHistory string
+	Launch                         uint32
 }
 
 var status radio
@@ -174,7 +174,11 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		bluetooth(q.Action)
+		if q.Action == "scan" && q.Enabled {
+			bluetooth("quickscan")
+		} else {
+			bluetooth(q.Action)
+		}
 		if q.Action == "stop" {
 			return finishWiFi(), nil
 		}
@@ -250,6 +254,9 @@ func action(q request) (any, error) {
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e
+		}
+		if snap.BluetoothHistory != "" {
+			c.traceLine("Bluetooth setup" + snap.BluetoothHistory)
 		}
 		if snap.StartHistory != "" {
 			c.traceLine("Camera Wi-Fi starts" + snap.StartHistory)

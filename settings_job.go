@@ -22,7 +22,7 @@ type settingsStatus struct {
 }
 type settingsJob struct {
 	stats, canReadLens bool
-	cameraID           string // CoreBluetooth peripheral identifier, never logged or persisted
+	cameraID           string // CoreBluetooth peripheral identifier, never logged
 	extraReads         []string
 	wire               settingsWire
 	ops                chan fileEvent
@@ -165,8 +165,8 @@ func settingsAction(q request) (any, error) {
 func (j *settingsJob) run(name string, target savedSettings) {
 	bluetooth("settingsConnect")
 	msg, err := j.transfer(name, target)
-	// Only an explicit unavailable response to a stats request can reach
-	// this branch. Never retry a started file, backup, or restore.
+	// Recover once if readiness is declined or missing after short setup.
+	// Never retry a started file, backup, or restore.
 	if j.stats && target.ID == "" && errors.Is(err, errStatsNotReady) && !j.wire.active && j.cameraID != "" {
 		bluetooth("settingsEnd")
 		// New channels isolate delayed CoreBluetooth callbacks from the old link.

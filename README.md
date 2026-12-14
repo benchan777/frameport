@@ -27,11 +27,19 @@ Frameport remembers the window size and position between launches.
 
 Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
 
+## Faster Bluetooth setup
+
+Camera stats and automatic photo setup share a single CoreBluetooth identifier. After a successful stats transfer or camera Wi-Fi startup, Frameport stores it in `~/Library/Application Support/Frameport/last-camera`. Removing that file while Frameport is closed resets the shortcut. It contains no camera report, photos or Wi-Fi credentials.
+
+The first connection scans for an X-E5. Subsequent attempts ask macOS to connect directly. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
+
+Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
+
 ## Camera stats
 
 Turn on the X-E5, disconnect the gallery and close other camera apps. In **Camera stats**, choose **Read from camera**. Frameport requests a report over Bluetooth without joining camera Wi-Fi. It displays the counters the camera supplies, including total shots, mechanical shutter (rear curtain), electronic shutter, lens attachments and operating time. Front and rear curtain counts can overlap. Frameport also reads the mounted lens name when available. Results stay in memory for this session. If the request fails, open **Camera stats diagnostics**.
 
-If the X-E5 responds to the stats request with state 0, Frameport listens for a late ready indication for 700 ms, then requests stats once more over the existing Bluetooth link. If the camera remains unavailable, Frameport reconnects once using the same Bluetooth peripheral identifier. **Stop** cancels the reconnection. A transfer already underway is never restarted. Verified shot counts appear while optional details load. **Camera stats diagnostics** shows each request and connection. Frameport keeps diagnostics in memory until replaced or the app quits. Clipboard copies and files you save separately can remain.
+The initial stats request reads the status fields and registers for report and file notifications. If the X-E5 responds to the stats request with state 0, Frameport listens for a late ready indication for 700 ms, then requests stats once more over the existing Bluetooth link. If stats remain unavailable or the initial acknowledged request gets no readiness notification within four seconds, Frameport reconnects once to the same X-E5 with the full set of subscriptions. **Stop** cancels the reconnection. A transfer already underway is never restarted. Verified shot counts appear while optional details load. **Camera stats diagnostics** shows each request and connection. Frameport keeps diagnostics in memory until replaced or the app quits. Clipboard copies and files you save separately can remain.
 
 Choose **Expand all** for controls, power, viewfinder, sensor maintenance, temperature warnings, connection settings and activity logging flags. Optional details such as lens firmware and current charge depend on readable Bluetooth characteristics. The battery wear scale runs from 0 to 100, with higher values indicating more wear. The camera's shutter reference count does not predict remaining shutter life.
 

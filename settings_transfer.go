@@ -122,7 +122,14 @@ func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
 	} else {
 		w.send(fileEvent{kind: kind, key: key, data: data})
 	}
-	timer := time.NewTimer(w.timeout)
+	timeout := w.timeout
+	// If the streamlined setup gives no initial readiness notification,
+	// reconnect with the original subscriptions before opening any file.
+	quickReadiness := kind == "state" && key == vitalState && !w.reconnected && !w.active
+	if quickReadiness {
+		timeout = min(timeout, 4*time.Second)
+	}
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	var probe <-chan time.Time
 	if kind == "state" && key == backupState && w.probeAfter > 0 {
@@ -138,6 +145,10 @@ func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
 			probe = nil
 			w.send(fileEvent{kind: "probe", key: backupState})
 		case <-timer.C:
+			if quickReadiness {
+				w.trace("No initial 2F6C response · falling back to full setup")
+				return nil, errStatsNotReady
+			}
 			if kind == "state" && key == backupState {
 				return nil, errors.New("F14E was acknowledged, but the camera did not report backup readiness on 1143. Keep the X-E5 awake, close camera menus and disconnect XApp before retrying")
 			}

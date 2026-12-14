@@ -29,7 +29,10 @@ func settingsCommand(self ID, action string) {
 			return
 		}
 		settingsLost, awaitingBackup = false, false
-		nativeSettings.log("Frameport 0.29 · Looking for X-E5 over Bluetooth")
+		if nativeSettings.stats && !nativeSettings.wire.reconnected {
+			startLookup(false)
+		}
+		nativeSettings.log("Frameport 0.30 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)
@@ -123,7 +126,15 @@ func settingsReady(fw string) {
 		nativeSettings.log(fmt.Sprintf("%s · properties 0x%02X", k[:4], props(k)))
 	}
 	w := &nativeSettings.wire
-	w.setup = settingsSetup(props)
+	if nativeSettings.stats && !w.reconnected {
+		nativeSettings.log("Short stats setup · status reads and report notifications")
+		w.setup = statsSetup(props)
+	} else {
+		if nativeSettings.stats {
+			nativeSettings.log("Full stats setup on recovery connection")
+		}
+		w.setup = settingsSetup(props)
+	}
 	w.probeAfter = 10 * time.Second // XApp waits up to ten seconds for 1143.
 	nativeSettings.ready <- fw
 }

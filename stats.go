@@ -256,6 +256,9 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 	default:
 		return "", fmt.Errorf("unexpected camera report completion state %d", state)
 	}
+	if rememberCamera(j.cameraID) {
+		w.trace("X-E5 remembered for automatic connections")
+	}
 	j.readAdditionalStats(report)
 	return "Camera stats updated.", nil
 }
