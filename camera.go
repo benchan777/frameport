@@ -280,8 +280,10 @@ func (c *camera) setup() error {
 	}
 	start := time.Now()
 	err := c.viewer()
-	if err == nil && c.battery != nil {
-		c.battery.phase("Browsing")
+	if err == nil {
+		if c.battery != nil {
+			c.battery.phase("Browsing")
+		}
 		if c.timing != nil {
 			c.timing.viewer = time.Since(start)
 			c.timing.ready = time.Now()

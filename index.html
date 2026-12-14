@@ -708,7 +708,7 @@ function connectionView(){
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
 }
-for(const id of ['autoGallery','restore','smallRequests']){
+for(const id of ['autoGallery','restore','smallRequests','cameraBattery']){
  if(!$(id))continue
  $(id).onchange=async()=>{
   const input=$(id),next=input.checked

@@ -193,7 +193,6 @@ func TestGalleryBatterySetup(t *testing.T) {
 			case "snapshot", "lost", "no event":
 				expect(0x1016, 0xdf01, []byte{22, 0}, nil, 0x2001)
 				expect(0x1015, 0xdf2a, nil, words(3), 0x2001)
-				expect(0x1015, 0xd212, nil, []byte{0, 0}, 0x2001)
 				expect(0x1016, 0xdf2a, words(3), nil, 0x2001)
 				if mode == "lost" {
 					expect(0x1015, 0xd212, nil, nil, 0)
@@ -225,10 +224,10 @@ func TestGalleryBatterySetup(t *testing.T) {
 			if r := c.battery.reading(); (r != nil) != (mode == "snapshot") || r != nil && (r.Bars != 5 || r.Source != "Before gallery") {
 				t.Fatal(r)
 			}
-			if mode == "snapshot" && (!strings.Contains(c.timing.report(), "6 requests") || c.timing.battery <= 0 || c.timing.ready.IsZero()) {
+			if mode == "snapshot" && (!strings.Contains(c.timing.report(), "5 requests") || c.timing.battery <= 0 || c.timing.ready.IsZero()) {
 				t.Fatal(c.timing.report())
 			}
-			if mode == "no event" && (c.timing.battery < 360*time.Millisecond || len(c.timing.requests) != 8) {
+			if mode == "no event" && (c.timing.battery < 360*time.Millisecond || len(c.timing.requests) != 7) {
 				t.Fatal(c.timing.report())
 			}
 			if !c.batteryDeadline.IsZero() {
@@ -251,7 +250,7 @@ func TestGalleryBatterySetup(t *testing.T) {
 	}
 }
 func TestBatteryMacPage(t *testing.T) {
-	if !strings.Contains(page, `id="batteryGallery"`) || !strings.Contains(page, "0.39.6</small>") || strings.Contains(page, "liveProbe") || strings.Contains(page, "checkBattery") || strings.Contains(page, "beforeGallery") {
+	if !strings.Contains(page, `id="batteryGallery"`) || !strings.Contains(page, "0.39.7</small>") || strings.Contains(page, "liveProbe") || strings.Contains(page, "checkBattery") || strings.Contains(page, "beforeGallery") {
 		t.Fatal("unexpected battery UI")
 	}
 	if dst := os.Getenv("MAC_BATTERY_TEST_HTML"); dst != "" {

@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.7 · Mac Wi-Fi auto-join and battery controls (prerelease)
+
+- Prepare CoreWLAN and check existing location authorization during Bluetooth setup. Wi-Fi discovery and joining wait for the X-E5 ready signal.
+- Try a secure cached match, then a matching saved macOS profile when available. Fall back to the existing scan automatically. Verify the secured connection and local network address before opening the gallery.
+- Wi-Fi diagnostics show the path, elapsed milestones, individual operation durations and total time. Gallery diagnostics retain connection and first-thumbnail timing.
+- **Settings → Show camera battery** defaults to on. Frameport uses the confirmed battery sequence without the unsuccessful early read. Turning it off skips the check on the next gallery connection. Android remains on 0.39.
+
 ## 0.39.6 · Mac early battery read (prerelease)
 
 - On a fresh X-E5 gallery connection using remote protocol version 3, check once for a battery event before confirming the remote version. A valid reading skips confirmation. If no reading is available, continue with the usual sequence.

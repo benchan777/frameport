@@ -161,7 +161,7 @@ func disconnect() {
 func connectGallery(addr string, mode uint32, snap radio, token int) (*camera, error) {
 	var timing *galleryTiming
 	if newMonitor != nil {
-		timing = &galleryTiming{start: time.Now()}
+		timing = &galleryTiming{start: time.Now(), disabled: !preferences().CameraBattery}
 		if start := galleryScan.Load(); start != nil {
 			timing.scan = *start
 		}
@@ -175,7 +175,7 @@ func connectGallery(addr string, mode uint32, snap radio, token int) (*camera, e
 			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
 		}
 		c := &camera{Conn: conn, launch: mode, raw: snap.RAW, timing: timing}
-		if newMonitor != nil {
+		if timing != nil && !timing.disabled {
 			c.battery = newMonitor(attempt == 0 && token == snap.Epoch && snap.Network != "")
 		}
 		if err = c.setup(); err == nil {
@@ -249,6 +249,9 @@ func action(q request) (any, error) {
 			case "scan":
 				start := time.Now()
 				galleryScan.Store(&start)
+				if prepareWiFi != nil {
+					prepareWiFi()
+				}
 			case "stop":
 				galleryScan.Store(nil)
 			}

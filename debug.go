@@ -121,7 +121,8 @@ type galleryTiming struct {
 	scan, start, ready, list, preview time.Time
 	viewer, battery                   time.Duration
 	checked                           bool
-	early, recovery                   string
+	disabled                          bool
+	recovery                          string
 	requests                          []string
 }
 
@@ -136,12 +137,11 @@ func (g *galleryTiming) report() string {
 	}
 	if g.checked {
 		fmt.Fprintf(&b, "Battery check · %s · %d requests\n", preciseMS(g.battery), len(g.requests))
-		if g.early != "" {
-			fmt.Fprintln(&b, "Early battery read · "+g.early)
-		}
 		for _, s := range g.requests {
 			fmt.Fprintln(&b, s)
 		}
+	} else if g.disabled {
+		fmt.Fprintln(&b, "Battery check disabled · 0 requests")
 	} else {
 		fmt.Fprintln(&b, "Battery check skipped · 0 requests")
 	}

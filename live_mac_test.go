@@ -35,8 +35,18 @@ func TestBatteryReadingLifecycle(t *testing.T) {
 // Exercise the public connection path with a simulated X-E5. The retry
 // must open a different session without reissuing DF01=22 or reusing bars.
 func TestBatteryAutomaticConnection(t *testing.T) {
-	for _, scenario := range []string{"early four", "early five", "early declined", "early zero", "early short", "early lost", "other version", "ok", "lost", "timeout", "reset refused", "wrong epoch", "status rejected", "unknown version", "already on", "busy", "already reported"} {
+	for _, scenario := range []string{"ok", "disabled", "lost", "timeout", "reset refused", "wrong epoch", "status rejected", "unknown version", "already on", "busy", "already reported"} {
 		t.Run(scenario, func(t *testing.T) {
+			preferencesInTemp(t)
+			if scenario == "disabled" {
+				if err := setOption("cameraBattery", false); err != nil {
+					t.Fatal(err)
+				}
+				loadConnections()
+				if strings.Contains(settingsHTML(page), `id="cameraBattery" checked`) {
+					t.Fatal("setting lost")
+				}
+			}
 			old := dialCamera
 			defer func() { dialCamera = old }()
 			servers := make(chan net.Conn, 2)
@@ -107,7 +117,7 @@ func TestBatteryAutomaticConnection(t *testing.T) {
 					initial = append(initial, 0x42, 0xd2, 10, 0, 0, 0)
 				}
 				get(0xd212, initial)
-				if attempt == 0 && scenario != "wrong epoch" && scenario != "already on" && scenario != "already reported" {
+				if attempt == 0 && scenario != "disabled" && scenario != "wrong epoch" && scenario != "already on" && scenario != "already reported" {
 					if scenario == "busy" {
 						set(0xdf01, 22, 0x2019)
 					} else {
@@ -115,46 +125,22 @@ func TestBatteryAutomaticConnection(t *testing.T) {
 						if scenario == "unknown version" {
 							get(0xdf2a, words(50))
 						} else {
-							v := uint32(3)
-							if scenario == "other version" {
-								v = 2
+							get(0xdf2a, words(3))
+							expect(0x1016, words(0xdf2a), words(3), nil, 0x2001)
+							if scenario == "timeout" {
+								if q, e := frame(srv); e != nil || !bytes.Equal(q, packet(1, 0x1015, tx+1, words(0xd212))) {
+									t.Fatal("expected battery event request", e)
+								}
+								continue
 							}
-							get(0xdf2a, words(v))
-							switch scenario {
-							case "early four", "reset refused":
-								get(0xd212, words(0xd2420001, 10))
-							case "early five":
-								get(0xd212, words(0xd2420001, 11))
-							case "early declined":
-								expect(0x1015, words(0xd212), nil, nil, 0x2005)
-							case "early lost":
+							if scenario == "lost" {
 								expect(0x1015, words(0xd212), nil, nil, 0)
 								continue
-							case "early zero":
-								get(0xd212, words(0xd2420001, 0))
-							case "early short":
-								get(0xd212, []byte{1, 0, 0x42, 0xd2, 11, 0, 0})
-							case "other version": // Unchanged version 2 sequence.
-							default:
-								get(0xd212, []byte{0, 0})
 							}
-							if scenario != "early four" && scenario != "early five" && scenario != "reset refused" {
-								expect(0x1016, words(0xdf2a), words(v), nil, 0x2001)
-								if scenario == "timeout" {
-									if q, e := frame(srv); e != nil || !bytes.Equal(q, packet(1, 0x1015, tx+1, words(0xd212))) {
-										t.Fatal("expected battery event request", e)
-									}
-									continue
-								}
-								if scenario == "lost" {
-									expect(0x1015, words(0xd212), nil, nil, 0)
-									continue
-								}
-								if scenario == "status rejected" {
-									expect(0x1015, words(0xd212), nil, nil, 0x2005)
-								} else {
-									get(0xd212, words(0xd2420001, 11))
-								}
+							if scenario == "status rejected" {
+								expect(0x1015, words(0xd212), nil, nil, 0x2005)
+							} else {
+								get(0xd212, words(0xd2420001, 11))
 							}
 						}
 						if scenario == "reset refused" {
@@ -187,35 +173,22 @@ func TestBatteryAutomaticConnection(t *testing.T) {
 			if !strings.Contains(report, "Bluetooth scan to gallery ready") || !strings.Contains(report, "Viewer setup") {
 				t.Fatal(report)
 			}
-			if (scenario == "early lost" || scenario == "lost" || scenario == "timeout" || scenario == "reset refused") != strings.Contains(report, "Gallery retried without battery check") {
+			if (scenario == "lost" || scenario == "timeout" || scenario == "reset refused") != strings.Contains(report, "Gallery retried without battery check") {
 				t.Fatal(report)
 			}
-			want := 0
-			switch scenario {
-			case "early four", "already reported":
-				want = 4
-			case "early five", "ok", "early zero", "early short", "early declined", "other version":
-				want = 5
+			if scenario == "disabled" {
+				if c.battery != nil || !strings.Contains(report, "Battery check disabled · 0 requests") {
+					t.Fatal(report)
+				}
+				return
 			}
-			r := c.battery.reading()
-			if (r == nil) != (want == 0) || r != nil && r.Bars != want {
+			if (c.battery.reading() != nil) != (scenario == "ok" || scenario == "already reported") {
 				t.Fatal(report)
 			}
-			switch scenario {
-			case "early four", "early five":
-				if len(c.timing.requests) != 4 || strings.Contains(report, "set DF2A=") || !strings.Contains(report, "skipped DF2A confirmation") {
+			if scenario == "ok" {
+				if !strings.Contains(report, "5 requests") || !strings.Contains(report, "set DF01=22") || !strings.Contains(report, "read D212") {
 					t.Fatal(report)
 				}
-			case "ok", "early declined", "early zero", "early short":
-				if len(c.timing.requests) != 6 || !strings.Contains(report, "using normal confirmation") || !strings.Contains(report, "set DF2A=3") {
-					t.Fatal(report)
-				}
-			case "other version":
-				if len(c.timing.requests) != 5 || strings.Contains(report, "Early battery read") {
-					t.Fatal(report)
-				}
-			}
-			if scenario == "early four" || scenario == "ok" {
 				t.Log(report)
 			}
 		})

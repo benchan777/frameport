@@ -21,9 +21,11 @@ var batteryJS string
 var batteryCSS string
 
 func init() {
-	appVersion = "0.39.6"
+	appVersion = "0.39.7"
 	page = strings.Replace(page, "@media(max-width:965px)", "@media(max-width:1080px)", 1)
 	page = strings.Replace(page, "</style>", batteryCSS+"</style>", 1)
+	page = strings.Replace(page, `<label id="macTransfer">`, `<label><span><b>Show camera battery</b><small>Check the X-E5 battery before opening the gallery. Adds about 2 seconds. Applies on the next connection.</small></span><input type="checkbox" role="switch" class="toggle" id="cameraBattery" checked></label>
+<label id="macTransfer">`, 1)
 	newMonitor = func(fresh bool) batteryMonitor { return &macMonitor{fresh: fresh, current: "Session open"} }
 	page = strings.Replace(page, `<button id="leave"`, batteryPanel+`<button id="leave"`, 1)
 	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n</script>", 1)

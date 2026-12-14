@@ -12,7 +12,13 @@ func savedNetwork(ctx context.Context, p priorWiFi) {
 	// No shell, no password argument. networksetup uses saved credentials.
 	request, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(request, "/usr/sbin/networksetup", "-setairportnetwork", p.device, p.previous).Run()
+	selectSaved(request, p.device, p.previous)
+}
+func selectSaved(ctx context.Context, device, name string) bool {
+	if ctx.Err() != nil || device == "" || name == "" {
+		return false
+	}
+	return exec.CommandContext(ctx, "/usr/sbin/networksetup", "-setairportnetwork", device, name).Run() == nil
 }
 func wifiAllowed() bool {
 	switch locationStatus.Load() {
