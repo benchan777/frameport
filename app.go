@@ -126,13 +126,19 @@ func disconnect() {
 	}
 }
 func action(q request) (any, error) {
-	if strings.HasPrefix(q.Action, "backup") {
+	if q.Action == "lensHistory" {
+		lock.Lock()
+		dir := folder
+		lock.Unlock()
+		return lensHistory(dir)
+	}
+	if q.Action == "cameraStats" || strings.HasPrefix(q.Action, "backup") {
 		return settingsAction(q)
 	}
 	if configActive() {
 		switch q.Action {
 		case "scan", "stop", "pair", "connect", "startwifi", "alternate", "autowifi", "joinWiFi":
-			return nil, errors.New("finish the camera settings transfer first")
+			return nil, errors.New("finish the Bluetooth transfer first")
 		}
 	}
 	switch q.Action {
@@ -312,12 +318,15 @@ func action(q request) (any, error) {
 	}
 	id := cam.ids[q.Index]
 	switch q.Action {
-	case "preview":
+	case "preview", "photoType":
 		activeScan.Store(&scanningConn{cam.Conn, version})
 		defer activeScan.Store(nil)
 		name, e := cam.previewName(id)
 		if e != nil {
 			return nil, e
+		}
+		if q.Action == "photoType" {
+			return photo(name), nil
 		}
 		b, e := cam.query(0x100a, id)
 		var reject rejected

@@ -117,8 +117,8 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #restoreResult{color:var(--green);font-weight:550}
 #quickStart{padding:10px 20px}
 #stepMode{font-size:13px}
-#backupLaunch{padding:8px 12px;display:inline-flex;align-items:center;gap:8px}
-#backupLaunch svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+#statsLaunch,#backupLaunch{padding:8px 12px;display:inline-flex;align-items:center;gap:8px}
+#statsLaunch svg,#backupLaunch svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
 #backups{width:min(560px,94vw);max-height:90vh;overflow:auto}
 #backups [hidden]{display:none}
 #backupSession{padding:12px 16px;background:var(--soft);border-radius:12px;color:var(--green)}
@@ -142,8 +142,46 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #backupWork b{color:var(--green)}
 #backupBar:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent),var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.8s infinite linear}@keyframes backupSweep{from{background-position:100% 0}to{background-position:0 0}}
 #backupLog{max-height:140px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#rangeHint{color:var(--muted);font-size:13px}
+#grid{-webkit-user-select:none;user-select:none}
+.tile{position:relative}
+.tile img{-webkit-user-drag:none}
+.tile[aria-pressed=true]::after{content:"✓";position:absolute;right:11px;top:11px;color:white;background:#10664d;border:1.5px solid white;border-radius:50%;font:bold 14px/21px -apple-system,sans-serif;width:21px;height:21px;box-shadow:0 1px 4px #0003}
+#stats{width:min(590px,94vw);max-height:90vh;overflow:auto}
+#stats [hidden]{display:none}
+#statsClose{font-size:22px;line-height:1;color:var(--muted)}
+#stats h3{font-size:15px;margin:0}
+#stats p,#stats small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#stats p{margin:6px 0 12px}
+#stats .statGroup{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+#stats .statHead{margin:16px 0 12px}
+#stats .statHead small{display:block;margin-top:3px}
+#stats #statsMessage[data-error=true]{color:var(--alert)}
+#statsMessage:empty,#lensMessage:empty{display:none}
+#statMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+#statMain div{padding:12px;background:var(--soft);border-radius:10px}
+#statMain b{display:block;color:var(--green);font-size:22px;letter-spacing:-.6px}
+#stats dl{margin:8px 0 0}
+#stats dl div{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid var(--line);padding:7px 0}
+#stats dl div:last-child{border-bottom:0}
+#stats dt{overflow-wrap:anywhere}
+#stats dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+#stats dl,#statMain{font-variant-numeric:tabular-nums}
+#statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.24</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.25</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<dialog id="stats" aria-labelledby="statsTitle">
+ <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
+ <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
+ <button class="primary" id="readStats">Read from camera</button><button id="statsStop" hidden>Stop</button></div>
+ <p id="statsHelp"></p><p id="statsMessage" role="status"></p>
+ <section id="statsResult" hidden><div id="statMain"></div><p id="curtainNote" hidden>Mechanical shutter uses the rear-curtain count. A single exposure can use both curtains.</p><dl id="statRows"></dl></section>
+ <section class="statGroup"><div class="row spread"><h3>Lens history</h3><button id="scanLenses">Scan save folder</button></div>
+ <p>Counts X-E5 files with a lens name in your save folder. Each RAF or JPEG counts once. Photos stay on your Mac.</p>
+ <small id="lensFolder"></small><p id="lensMessage" role="status"></p><dl id="lensRows"></dl></section>
+ <details id="statsDetails" hidden><summary>Camera stats diagnostics</summary><button id="copyStats">Copy diagnostics</button><pre id="statsLog"></pre></details>
+</dialog>
 <dialog id="backups" aria-labelledby="backupTitle">
  <div class="row spread"><h2 id="backupTitle">Backup &amp; Restore</h2><button class="link" id="backupClose" aria-label="Close Backup &amp; Restore">×</button></div>
  <p id="backupHelp">Backup and restore use Bluetooth only. Turn on the X-E5, leave camera menus and disconnect any phone using the camera.</p>
@@ -238,9 +276,9 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 </div>
 <div id="transferError" role="alert"></div>
 </section>
-<div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
+<div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><span id="rangeHint" role="status" hidden></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
 <div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
-<div id="grid"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
+<div id="grid" role="group" aria-label="Photos" aria-describedby="rangeHint"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
 <details id="compareDiag" style="margin-top:14px;font-size:13px"><summary style="cursor:pointer">XApp diagnostics</summary>
 <p>Optional · Open an existing XApp log or classic .pcap file to summarize requests locally. For this connection, use Gallery diagnostics.</p>
 <button id="compare">Open XApp log…</button> <button id="copyCompare" hidden>Copy summary</button> <span role="status" id="checkCompare"></span><pre style="max-height:240px;overflow:auto" id="comparison"></pre></details>
@@ -256,7 +294,7 @@ async function api(action,index=0,extra={}){
  const response=await fetch(location.pathname,{method:'POST',headers:{'X-Frameport':'1'},body:JSON.stringify({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})})
  const x=await response.json()
  if(g&&g===gallery){
-  if(['preview','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
+  if(['preview','photoType','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
   if(x?.offline)markOffline()
  }
  if(x?.error)throw Error(x.error);return x
@@ -267,6 +305,7 @@ function photoSessionActive(){
  return ending||openingGallery||!!gallery||!$('stop').hidden||!$('leave').hidden
 }
 function updateBackupView(){
+ if($('stats').open)updateStatsView()
  const modal=$('backups')
  if(!modal.open)return
  const browsing=photoSessionActive()
@@ -378,7 +417,7 @@ function updateBackupView(){
  }
  $('backupLaunch').onclick=async()=>{
   resetForm();notice('');modal.showModal();updateBackupView()
-  try{await list();const s=await api('backupStatus');if(s.Busy)await watch();else{$('backupDebug').hidden=!s.Log;$('backupLog').textContent=s.Log}}catch(e){notice(e.message,true)}
+  try{await list();const s=await api('backupStatus');if(s.Busy)await watch();else{$('backupDebug').hidden=s.Stats||!s.Log;$('backupLog').textContent=s.Stats?'':s.Log}}catch(e){notice(e.message,true)}
  }
  modal.oncancel=e=>{if(running)e.preventDefault()}
  $('backupClose').onclick=()=>{if(!running)modal.close()}
@@ -406,6 +445,95 @@ function updateBackupView(){
  }
 }
 
+let statsRunning=false
+function updateStatsView(){
+ const active=photoSessionActive()
+ $('readStats').disabled=active||statsRunning
+ $('statsHelp').textContent=active?(gallery?'Disconnect the gallery to read live camera stats.':'Finish or stop the photo connection to read live camera stats.'):
+ statsRunning?'':$('statsResult').hidden?'Turn on your X-E5 and disconnect XApp. Camera stats use Bluetooth only.':''
+}
+{
+ const modal=$('stats')
+ const labels={total_shot_count:'Total shots',rear_curtain_shutter_count:'Mechanical shutter',electronic_shutter_count:'Electronic shutter',front_curtain_shutter_count:'Front curtain',lens_attachment_count:'Lens attachments',flash_count:'Flash uses',start_count:'Power-ons',total_operation_second:'Operating time',shooting_mode_operation_second:'Shooting mode',evf_total_display_second:'EVF display time',dust_reduction_count:'Dust reduction cycles',usb_insertion_count:'USB connections',shutter_exchange_count:'Shutter replacements'}
+ function row(list,label,value,main=false){
+  const wrap=document.createElement('div'),key=document.createElement(main?'small':'dt'),val=document.createElement(main?'b':'dd')
+  key.textContent=label;val.textContent=value;wrap.append(key,val);$(list).append(wrap)
+ }
+ function renderReport(r){
+  $('statsResult').hidden=false
+  $('statsDate').textContent='FW '+r.Firmware+' · '+new Date(r.ReadAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})
+  $('statMain').replaceChildren();$('statRows').replaceChildren()
+  $('curtainNote').hidden=r.Counters.rear_curtain_shutter_count==null
+  if(r.Lens)row('statRows','Mounted lens',r.Lens)
+  for(const [k,label] of Object.entries(labels)){
+   const n=r.Counters[k]
+   if(n==null)continue
+   const main=['total_shot_count','rear_curtain_shutter_count','electronic_shutter_count'].includes(k)
+   const value=k.endsWith('_second')?Math.floor(n/3600).toLocaleString()+' h '+Math.floor(n/60%60)+' min':n.toLocaleString()
+   row(main?'statMain':'statRows',label,value,main)
+  }
+  $('readStats').textContent='Refresh stats'
+ }
+ function running(on){
+  statsRunning=on;$('statsClose').disabled=on;$('statsStop').hidden=true
+  updateStatsView()
+ }
+ function notice(message,error=false){
+  $('statsMessage').textContent=message
+  $('statsMessage').dataset.error=String(error)
+ }
+ async function watch(){
+  try{
+   const s=await api('backupStatus')
+   if(!s.Stats)throw Error('Camera stats session ended.')
+   $('statsDetails').hidden=!s.Log;$('statsLog').textContent=s.Log
+   if(s.Busy){
+    $('statsStop').hidden=s.Stage!=='Connecting'
+    notice(s.Message+(s.Bytes?' · '+s.Bytes.toLocaleString()+' B':''))
+    setTimeout(watch,300);return
+   }
+   if(s.Report)renderReport(s.Report)
+   running(false);notice(s.Failed?s.Message:'',s.Failed)
+  }catch(e){running(false);notice(e.message,true)}
+ }
+ $('statsLaunch').onclick=async()=>{
+  modal.showModal();updateStatsView()
+  const dir=$('dest').textContent
+  if($('lensFolder').textContent!==dir){
+   $('lensFolder').textContent=dir;$('lensRows').replaceChildren();$('lensMessage').textContent=''
+  }
+  if(!statsRunning){
+   const s=await api('backupStatus').catch(()=>null)
+   if(s?.Stats&&s.Busy&&!statsRunning){running(true);watch()}
+   else if(s?.Stats&&s.Report&&!statsRunning)renderReport(s.Report)
+  }
+ }
+ $('statsClose').onclick=()=>{if(!statsRunning)modal.close()}
+ modal.oncancel=e=>{if(statsRunning)e.preventDefault()}
+ $('readStats').onclick=async()=>{
+  if(statsRunning||photoSessionActive())return
+  running(true);notice('Looking for your X-E5…');$('statsDetails').open=false;$('copyStats').textContent='Copy diagnostics'
+  try{await api('cameraStats');await watch()}catch(e){running(false);notice(e.message,true)}
+ }
+ $('statsStop').onclick=()=>api('backupStop').catch(e=>notice(e.message,true))
+ $('copyStats').onclick=()=>{
+  const sel=getSelection();sel.selectAllChildren($('statsLog'))
+  if(document.execCommand('copy')){sel.removeAllRanges();$('copyStats').textContent='Copied'}
+  else $('copyStats').textContent='Press ⌘C to copy'
+ }
+ $('scanLenses').onclick=async()=>{
+  $('scanLenses').disabled=true;$('lensMessage').textContent='Reading photo metadata…'
+  $('lensRows').replaceChildren()
+  const dir=$('lensFolder').textContent
+  try{
+   const s=await api('lensHistory')
+   if(dir!==$('lensFolder').textContent)return
+   const lenses=Object.entries(s.Counts).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+   for(const [name,count] of lenses)row('lensRows',name,count.toLocaleString()+(count===1?' file':' files'))
+   $('lensMessage').textContent=lenses.length?lenses.length+(lenses.length===1?' lens':' lenses')+' · '+s.Checked.toLocaleString()+' files checked':s.Checked?'No X-E5 lens names found in these files.':'No RAF or JPEG files in this folder.'
+  }catch(e){$('lensMessage').textContent=e.message}finally{$('scanLenses').disabled=false}
+ }
+}
 function fail(e){$('msg').textContent=e.message}
 function on(id,fn){$(id).onclick=async()=>{$('msg').textContent='';try{await fn()}catch(e){fail(e)}}}
 on('compare',async()=>{
@@ -432,7 +560,7 @@ function hideKey(){
  $('ip').disabled=false
  $('password').value='';$('password').type='password';$('reveal').textContent='Show password';$('wifi').hidden=true}
 function launchLabel(mode){
- return mode===3?'Gallery request · 3':mode===4?'Remote request · 4':'Existing Wi-Fi · no new request'
+ return mode===3?'Gallery request':mode===4?'Remote request':'Existing Wi-Fi · no new request'
 }
 function showRAW(id,raw){
  const el=$(id)
@@ -643,7 +771,10 @@ on('reveal',()=>{let p=$('password');p.type=p.type==='password'?'text':'password
 on('show',()=>api('show'))
 function refresh(){
  updateBackupView()
- $('save').textContent='Import '+selected.size;$('save').disabled=busy||gallery?.offline||!selected.size
+ const pending=gallery?.checking.size||0
+ $('rangeHint').hidden=!total||!!gallery?.offline
+ $('rangeHint').textContent=pending?'Checking '+pending+' more '+(pending===1?'item':'items')+'…':'Shift-click to select a range'
+ $('save').textContent='Import '+(selected.size-pending);$('save').disabled=busy||gallery?.offline||!selected.size||pending>0
  for(const id of ['leave','select','clear','choose','compare'])$(id).disabled=busy
  $('prev').disabled=busy||page===0;$('next').disabled=busy||(page+1)*size>=total
  for(const tile of $('grid').children){tile.disabled=busy||tile.dataset.ok!=='yes';tile.setAttribute('aria-pressed',selected.has(+tile.dataset.i))}
@@ -671,13 +802,46 @@ function remember(g,i,x){
  }
  g.cache.set(i,{x,cost});g.bytes+=cost
 }
+// Indices remain stable for the lifetime of a gallery. Repeated Shift-clicks
+// adjust just the current range, preserving earlier independent selections.
+function choosePhoto(i,shift){
+ const g=gallery
+ if(!g||busy||g.types.get(i)!==true)return
+ dismissImport()
+ if(shift&&g.anchor!==null&&selected.has(g.anchor)){
+  if(!g.base)g.base=new Set(selected)
+  selected=new Set(g.base)
+  const step=i<g.anchor?-1:1
+  for(let n=g.anchor+step;n!==i+step;n+=step)if(g.types.get(n)!==false)selected.add(n)
+ }else{
+  g.base=null
+  if(selected.has(i)){selected.delete(i);if(i===g.anchor)g.anchor=null}
+  else{selected.add(i);g.anchor=i}
+ }
+ selectionChanged()
+}
+function selectionChanged(){
+ const g=gallery
+ g.checking.clear()
+ for(const i of selected)if(!g.types.has(i))g.checking.add(i)
+ refresh()
+ if(g.checking.size&&!g.working&&!g.offline&&!busy)fetchTiles(g).catch(fail)
+}
+function setPhotoType(g,i,ok){
+ g.types.set(i,ok)
+ g.checking.delete(i)
+ if(!ok){
+  selected.delete(i);g.base?.delete(i)
+  if(g.anchor===i){g.anchor=null;g.base=null}
+ }
+}
 function showTile(tile,i,x){
  delete tile.dataset.pending
  const noPreview=()=>{const label=document.createElement('span');label.textContent=/\.raf$/i.test(x.name)?'RAW · Select to import':'No preview';return label}
  const pic=x.image?document.createElement('img'):noPreview()
  if(x.image){pic.alt='';pic.onerror=()=>pic.replaceWith(noPreview());pic.src='data:image/jpeg;base64,'+x.image}
  tile.replaceChildren(pic,x.name);tile.dataset.ok=x.photo?'yes':'no'
- tile.onclick=()=>{dismissImport();if(selected.has(i))selected.delete(i);else selected.add(i);refresh()}
+ tile.onclick=e=>choosePhoto(i,e.shiftKey)
 }
 function load(){
  $('grid').replaceChildren();pageInfo();paint()
@@ -707,12 +871,23 @@ async function fetchTiles(g){
  try{
   while(g===gallery&&!g.offline&&!busy){
    const next=$('grid').querySelector('[data-pending]')
+   // If a range crosses unloaded pages, verify those files without fetching
+   // offscreen thumbnails. Clearing a range discards the remaining work.
+   if(g.checking.size&&(!next||!g.checking.has(+next.dataset.i))){
+    const index=g.checking.values().next().value
+    let ok=false
+    try{ok=await api('photoType',index)}catch(e){if(g===gallery&&!g.offline)fail(e)}
+    if(g!==gallery||g.offline)return
+    setPhotoType(g,index,ok);refresh();continue
+   }
    if(!next)break
    const i=+next.dataset.i
    let x,error
    try{x=await api('preview',i)}catch(e){error=e}
    if(g!==gallery||g.offline)return
+   setPhotoType(g,i,!!x?.photo)
    if(x)remember(g,i,x)
+   refresh()
    const tile=$('grid').querySelector('[data-i="'+i+'"]')
    if(!tile)continue
    if(error){
@@ -738,7 +913,7 @@ function markOffline(){
 }
 function startGallery(x){
  clearInterval(heartbeat)
- const g=gallery={cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
+ const g=gallery={anchor:null,base:null,checking:new Set(),types:new Map(),cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
  heartbeat=setInterval(async()=>{
   if(g!==gallery||g.offline||!total||g.ping||g.working||busy||scanning||performance.now()-g.last<3000)return
@@ -801,7 +976,7 @@ async function checkGallery(action){
 for(const [id,act] of [['rescan','refreshGallery'],['clearfilter','clearFilter']])on(id,()=>{endScan();round=stable=0;$('spin').hidden=false;return checkGallery(act)})
 function enter(x){
  endScan();startGallery(x);version=x.version;total=page=round=stable=0;selected.clear()
- $('state').textContent=(x.name||'Camera')+' · '+(x.launch?launchLabel(x.launch):'Gallery connected')
+ $('state').textContent=(x.name||'Camera')+' · Gallery connected'
  $('setup').hidden=true;$('leave').hidden=$('gallery').hidden=false;clearInterval(poll);hideKey();load();updateList(x)
 }
 async function openGallery(){
@@ -836,8 +1011,12 @@ on('leave',async()=>{
  }
 })
 on('prev',()=>{page--;return load()});on('next',()=>{page++;return load()})
-on('select',()=>{dismissImport();for(const t of $('grid').children)if(!t.disabled)selected.add(+t.dataset.i);refresh()})
-on('clear',()=>{dismissImport();selected.clear();refresh()})
+on('select',()=>{
+ dismissImport();gallery.base=null;gallery.anchor=null
+ for(const t of $('grid').children)if(!t.disabled)selected.add(+t.dataset.i)
+ selectionChanged()
+})
+on('clear',()=>{dismissImport();gallery.base=null;gallery.anchor=null;selected.clear();selectionChanged()})
 function applyTheme(value){
  document.documentElement.dataset.theme=value
  for(const id of ['light','dark'])$(id).setAttribute('aria-pressed',String(id===value))
@@ -1001,7 +1180,8 @@ $('cancel').onclick=()=>{
  $('importTitle').textContent='Stopping after this photo…'
 }
 on('save',async()=>{
- if(busy||!selected.size||gallery?.offline)return
+ if(busy||!selected.size||!gallery||gallery.offline||gallery.checking.size)return
+ gallery.base=null;gallery.anchor=null
  const ids=[...selected],count=ids.length,estimate=new ImportEstimate()
  let done=0,failed=false
  busy=true;cancel=false;pageInfo()

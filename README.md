@@ -21,9 +21,17 @@ The script creates a locally ad hoc signed app. It does not notarize it. The opt
 3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop after photo** lets the current file finish.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
+Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.
+
 Frameport remembers the window size and position between launches.
 
 Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
+
+## Camera stats
+
+Turn on the X-E5, disconnect the gallery and close other camera apps. In **Camera stats**, choose **Read from camera**. Frameport requests a report over Bluetooth without joining camera Wi-Fi. It displays the counters the camera supplies, including total shots, mechanical shutter (rear curtain), electronic shutter, lens attachments and operating time. Front and rear curtain counts can overlap. Frameport also reads the mounted lens name when available. Results stay in memory for this session. If the request fails, open **Camera stats diagnostics**.
+
+To see which lenses appear in your imports, use **Scan save folder**. This reads lens metadata from X-E5 RAF and JPEG files at the top level of the selected folder, including files from any X-E5. Each file counts once, so a RAW and JPEG pair can count twice. Files with missing model or lens tags are skipped. This local summary covers only the files you have there. Frameport does not sign in to XApp or fetch its lifetime lens history.
 
 ## Backup & Restore
 

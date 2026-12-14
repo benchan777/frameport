@@ -14,16 +14,19 @@ import (
 // A job owns the Bluetooth connection from discovery through cleanup. The
 // browser only sees the metadata and progress, never raw camera settings.
 type settingsStatus struct {
+	Stats                                       bool
+	Report                                      *cameraReport `json:",omitempty"`
 	Busy, Confirm, Writing, Failed              bool
 	Stage, Message, Firmware, Log, Ticket, Name string
 	Bytes, Total                                int
 }
 type settingsJob struct {
-	wire    settingsWire
-	ops     chan fileEvent
-	ready   chan string
-	confirm chan bool
-	started time.Time
+	stats, canReadLens bool
+	wire               settingsWire
+	ops                chan fileEvent
+	ready              chan string
+	confirm            chan bool
+	started            time.Time
 }
 
 var config struct {
@@ -114,12 +117,14 @@ func settingsAction(q request) (any, error) {
 	}
 	var target savedSettings
 	var err error
-	if q.Action != "backupCreate" {
+	if q.Action != "backupCreate" && q.Action != "cameraStats" {
 		if target, err = loadBackup(q.ID); err != nil {
 			return nil, err
 		}
 	}
 	switch q.Action {
+	case "cameraStats":
+		q.Name = "Camera stats"
 	case "backupRename":
 		if target.Name, err = backupName(q.Name); err != nil {
 			return nil, err
@@ -146,9 +151,10 @@ func settingsAction(q request) (any, error) {
 		return nil, errors.New("disconnect the photo session first")
 	}
 	j := newJob()
+	j.stats = q.Action == "cameraStats"
 	config.Lock()
 	config.job = j
-	config.status = settingsStatus{Busy: true, Stage: "Connecting", Message: "Looking for your X-E5… Confirm only matching pairing codes.", Name: q.Name}
+	config.status = settingsStatus{Stats: j.stats, Busy: true, Stage: "Connecting", Message: "Looking for your X-E5… Confirm only matching pairing codes.", Name: q.Name}
 	config.Unlock()
 	go j.run(q.Name, target)
 	return true, nil
@@ -212,6 +218,9 @@ func (j *settingsJob) transfer(name string, target savedSettings) (string, error
 		if err := j.wire.prepare(); err != nil {
 			return "", err
 		}
+	}
+	if j.stats {
+		return j.readStats(fw)
 	}
 	if restoring {
 		name = "Before restore · " + time.Now().Format("2006-01-02 15.04.05")

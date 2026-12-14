@@ -29,7 +29,7 @@ func settingsCommand(self ID, action string) {
 			return
 		}
 		settingsLost, awaitingBackup = false, false
-		nativeSettings.log("Frameport 0.24 · Looking for X-E5 over Bluetooth")
+		nativeSettings.log("Frameport 0.25 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)
@@ -112,7 +112,12 @@ func settingsReady(fw string) {
 		}
 		return uint(msg(found[k], "properties"))
 	}
-	for _, k := range []string{fileState, backupState, backupRequest} {
+	keys := []string{fileState, backupState, backupRequest}
+	if nativeSettings.stats {
+		keys = []string{fileState, vitalState, vitalRequest, lensProduct}
+		nativeSettings.canReadLens = props(lensProduct)&2 != 0
+	}
+	for _, k := range keys {
 		nativeSettings.log(fmt.Sprintf("%s · properties 0x%02X", k[:4], props(k)))
 	}
 	w := &nativeSettings.wire
@@ -151,7 +156,7 @@ func settingsEvent(kind string, c, e ID) {
 			fileOp = fileEvent{}
 		}
 	}
-	if kind == "read" && (k == fileState || k == backupState || k == restoreState) {
+	if kind == "read" && (k == fileState || k == backupState || k == restoreState || k == vitalState) {
 		kind = "state"
 	}
 	if kind != "state" {

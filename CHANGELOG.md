@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.25
+
+Add Camera stats for X-E5 Bluetooth counters and the mounted lens. Scan the save folder on request to count X-E5 RAF and JPEG files by lens. Support Shift-click ranges across gallery pages, skip videos and keep earlier individual selections. Show “X-E5 · Gallery connected” in the header and keep the launch code in diagnostics.
+
 ## 0.24
 
 Verify the X-E5’s compressed settings against the expanded byte count reported by the camera. Keep the original compressed bytes for restore. Recheck unverified 0.23 backups locally when the library opens and before restore, leaving the files unchanged. Report compressed and expanded sizes in Transfer diagnostics.

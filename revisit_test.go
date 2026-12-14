@@ -26,7 +26,7 @@ func TestUncachedRevisit(t *testing.T) {
 			op  uint16
 			arg uint32
 		}{
-			{0x1008, handle}, {0x100a, handle}, {0x1015, 0xd212}, {0x1008, handle}, {0x100a, handle},
+			{0x1008, handle}, {0x1008, handle}, {0x100a, handle}, {0x1015, 0xd212}, {0x1008, handle}, {0x100a, handle},
 		} {
 			req, e := frame(peer)
 			if e != nil {
@@ -54,10 +54,13 @@ func TestUncachedRevisit(t *testing.T) {
 		}
 		done <- nil
 	}()
-	for _, cmd := range []string{"preview", "keepAlive", "preview"} {
+	for _, cmd := range []string{"photoType", "preview", "keepAlive", "preview"} {
 		data, e := action(request{Action: cmd, Version: version})
 		if e != nil {
 			t.Fatal(e)
+		}
+		if cmd == "photoType" && data != true {
+			t.Fatal("range check missed RAF")
 		}
 		if cmd == "preview" && data.(map[string]any)["name"] != "A.RAF" {
 			t.Fatal(data)

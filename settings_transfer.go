@@ -161,6 +161,9 @@ func (w *settingsWire) begin(restore bool) error {
 	if restore {
 		state, req = restoreState, restoreRequest
 	}
+	return w.beginRequest(state, req, 1)
+}
+func (w *settingsWire) beginRequest(state, req string, kind uint16) error {
 	w.trace("Subscribing to " + state[:4] + " and file updates")
 	for _, k := range []string{fileState, state} {
 		if _, err := w.do("subscribe", k, nil); err != nil {
@@ -169,7 +172,7 @@ func (w *settingsWire) begin(restore bool) error {
 		w.trace("Subscribed · " + k[:4])
 	}
 	w.trace("Request " + req[:4])
-	if err := w.write(req, shortValue(1)); err != nil {
+	if err := w.write(req, shortValue(kind)); err != nil {
 		return err
 	}
 	w.trace(req[:4] + " write acknowledged · waiting for " + state[:4])
@@ -312,26 +315,43 @@ func (w *settingsWire) receive() (data []byte, err error) {
 	if err = w.begin(false); err != nil {
 		return nil, err
 	}
-	final, separateSum := false, false
+	data, separateSum, err := w.receivePayload()
+	if err != nil {
+		return nil, err
+	}
+	info, e := w.do("read", fileInfo, nil)
+	if e != nil {
+		w.trace("C922 read failed · " + e.Error())
+		return data, &backupInfoError{"Camera file details unavailable", nil}
+	}
+	if e = checkBackupInfo(info, data, separateSum, w.trace); e != nil {
+		return data, e
+	}
+	return data, nil
+}
+
+// The settings and vital report requests share the BLE file transport.
+func (w *settingsWire) receivePayload() (data []byte, separateSum bool, err error) {
+	final := false
 	var checksum uint16
 	var seq, first int
 	for {
 		state, e := w.state()
 		if e != nil {
-			return nil, e
+			return nil, false, e
 		}
 		if state == 3 && final {
 			break
 		}
 		if final || (state != 1 && state != 2) {
-			return nil, fmt.Errorf("unexpected backup state %d after %d blocks", state, seq)
+			return nil, false, fmt.Errorf("unexpected transfer state %d after %d blocks", state, seq)
 		}
 		b, e := w.do("read", fileBlock, nil)
 		if e != nil {
-			return nil, e
+			return nil, false, e
 		}
 		if len(b) < 6 {
-			return nil, errors.New("short settings block")
+			return nil, false, errors.New("short file block")
 		}
 		n := int(u32(b[2:]))
 		final = u16(b) == 0xffff
@@ -339,7 +359,7 @@ func (w *settingsWire) receive() (data []byte, err error) {
 			first = 1
 		} // Accept either numbering base and enforce continuity.
 		if n < 1 || (final && n < 2) || n > segment+2 || n > len(b)-6 || (!final && (n > segment || int(u16(b)) != seq+first)) {
-			return nil, fmt.Errorf("invalid settings block %d (sequence %d, size %d)", seq, u16(b), n)
+			return nil, false, fmt.Errorf("invalid file block %d (sequence %d, size %d)", seq, u16(b), n)
 		}
 		part := b[6 : 6+n]
 		if final {
@@ -348,7 +368,7 @@ func (w *settingsWire) receive() (data []byte, err error) {
 			part = part[:n-2]
 		}
 		if len(data)+len(part) > maxSettings {
-			return nil, errors.New("settings exceed the backup limit")
+			return nil, false, errors.New("file exceeds the transfer limit")
 		}
 		data = append(data, part...)
 		// Bound the trace so the terminal status and header remain visible.
@@ -359,18 +379,10 @@ func (w *settingsWire) receive() (data []byte, err error) {
 		w.progress(len(data), 0)
 	}
 	if len(data) == 0 || checksum != settingsSum(data) {
-		return nil, errors.New("settings checksum failed")
+		return nil, false, errors.New("file checksum failed")
 	}
 	w.trace(fmt.Sprintf("Checksum verified · %d B · separate checksum %t · reading C922", len(data), separateSum))
-	info, e := w.do("read", fileInfo, nil)
-	if e != nil {
-		w.trace("C922 read failed · " + e.Error())
-		return data, &backupInfoError{"Camera file details unavailable", nil}
-	}
-	if e = checkBackupInfo(info, data, separateSum, w.trace); e != nil {
-		return data, e
-	}
-	return data, nil
+	return data, separateSum, nil
 }
 
 // XApp's PartialData serializer appends a two-byte field outside the declared
