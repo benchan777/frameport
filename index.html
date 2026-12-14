@@ -187,6 +187,11 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #fullReport{color:inherit;max-height:310px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
+#shootingDate{max-width:100%;border-radius:9px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font:inherit;padding:7px 9px}
+#grid .tile.dateTarget{outline:2px solid var(--accent);outline-offset:2px}
+#grid img{image-orientation:from-image}
+#previewSettings{padding-top:14px;margin-top:12px;border-top:1px solid var(--line)}
+#previewSettings small{display:block;color:var(--muted);margin-top:6px}
 </style>
 <header><strong><i></i>Frameport <small style="font-size:12px">0.39</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
@@ -247,6 +252,8 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <label><span><b>Restore previous Wi-Fi</b><small>When you disconnect or quit, ask macOS to rejoin the network Frameport switched away from.</small></span><input type="checkbox" role="switch" class="toggle" id="restore" checked></label>
 <label id="macTransfer"><span><b>Use 4 MB photo requests</b><small>Turn off to use the previous camera limit of up to 12.58 MB. Applies to the next photo.</small></span><input type="checkbox" role="switch" class="toggle" id="smallRequests" checked></label>
 </section>
+<section id="previewSettings"><button id="clearThumbs">Clear thumbnail cache</button>
+<small id="thumbStatus" role="status">Up to 128 MiB of previews. Imported photos are kept.</small></section>
 <p role="alert" id="settingsError"></p>
 </dialog>
 
@@ -288,7 +295,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="row"><button class="primary" id="connect">Open gallery</button>
 <details id="advanced"><summary>Advanced</summary><label for="ip">Camera IP address <input id="ip" value="192.168.0.1" spellcheck="false" placeholder="192.168.0.1"></label></details></div></div></div>
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
-<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
+<section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select" title="Select all available photos on this page">Select all</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
 <section hidden id="importPanel" aria-label="Import progress">
 <div class="row spread"><span id="importTitle" role="status"></span><button id="stopNow" type="button">Stop now</button><button hidden id="dismissImport">Dismiss</button></div>
 <div id="stopHint" class="muted" role="status"></div>
@@ -302,7 +309,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <div class="row spread" id="transferInfo"><span id="transferRate"></span><button id="copyTransfer" hidden>Copy transfer log</button></div>
 <pre id="transferText" hidden></pre>
 </section>
-<div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><span id="rangeHint" role="status" hidden></span><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
+<div class="row" id="scanbar"><span id="spin" class="spinner"></span><span id="scanning" role="status"></span><span id="rangeHint" role="status" hidden></span><select id="shootingDate" aria-label="Shooting date" hidden><option value="">Shooting date</option></select><button id="rescan">Refresh</button><button id="clearfilter" hidden>Clear gallery filters</button></div>
 <div id="empty"><img hidden id="cover" style="max-width:90%;max-height:240px;border-radius:8px" alt="Current camera preview"><h2 id="emptytitle">Reading the camera card…</h2><p id="emptytext">Thumbnails will appear here as the X-E5 makes them available.</p></div>
 <div id="grid" role="group" aria-label="Photos" aria-describedby="rangeHint"></div><div class="row spread"><button id="prev">Previous</button><span id="pages"></span><button id="next">Next</button></div><details id="diag"><summary>Gallery diagnostics</summary><button id="copylog">Copy diagnostics</button> <span id="copied" role="status"></span><pre style="max-height:340px;overflow:auto;white-space:pre-wrap" id="log"></pre></details></section>
 <p role="status" id="progress"></p><p role="alert" id="msg"></p></main>
@@ -846,12 +853,44 @@ function refresh(){
  const pending=gallery?.checking.size||0
  $('rangeHint').hidden=!total||!!gallery?.offline
  $('rangeHint').textContent=pending?'Checking '+pending+' more '+(pending===1?'item':'items')+'…':'Shift-click to select a range'
+ $('shootingDate').disabled=busy
  $('save').textContent='Import '+(selected.size-pending);$('save').disabled=busy||gallery?.offline||!selected.size||pending>0
  for(const id of ['leave','select','clear','choose'])$(id).disabled=busy
  $('prev').disabled=busy||page===0;$('next').disabled=busy||(page+1)*size>=total
  for(const tile of $('grid').children){tile.disabled=busy||tile.dataset.ok!=='yes';tile.setAttribute('aria-pressed',selected.has(+tile.dataset.i))}
 }
 let opening=0,round=0, timer, scanning=false, stable=0, scanEpoch=0
+function updateDates(g){
+ const select=$('shootingDate')
+ const entries=Object.entries({...g.observed,...g.dates}).filter(([,i])=>i>=0&&i<total).sort(([a],[b])=>b.localeCompare(a))
+ const key=JSON.stringify(entries)
+ if(select.dataset.key===key)return
+ select.dataset.key=key
+ const active=select.value
+ select.replaceChildren(new Option('Shooting date',''))
+ for(const [day,i] of entries){
+  const label=new Date(day+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})
+  select.add(new Option(label,day))
+ }
+ select.hidden=!entries.length
+ select.value=entries.some(([day])=>day===active)?active:''
+}
+function recordDay(g,i,day){
+ if(!day||g.observed[day]<=i)return
+ g.observed[day]=i
+ updateDates(g)
+}
+$('shootingDate').onchange=()=>{
+ const g=gallery,day=$('shootingDate').value
+ if(!g||busy||!day)return
+ const i=g.dates[day]??g.observed[day]
+ if(!(i>=0&&i<total))return
+ page=Math.floor(i/size);load()
+ const target=$('grid').querySelector('[data-i="'+i+'"]')
+ target?.classList.add('dateTarget')
+ target?.scrollIntoView({block:'nearest'})
+ $('shootingDate').value=''
+}
 function pageInfo(){
  $('count').textContent=total?total+(total===1?' camera item':' camera items'):'Camera gallery'
  $('pages').textContent=total?'Page '+(page+1)+' of '+Math.ceil(total/size):''
@@ -862,7 +901,7 @@ function pageInfo(){
  refresh()
 }
 // The server appends to the index and never renumbers a photo in a session.
-// Keep encoded thumbnails in memory only. Replacing the session drops them all.
+// This session cache sits above the metadata-verified disk cache.
 const cacheLimit=96*1024*1024
 function remember(g,i,x){
  const cost=x.image.length+x.name.length+100
@@ -916,6 +955,7 @@ function showTile(tile,i,x){
  tile.onclick=e=>choosePhoto(i,e.shiftKey)
 }
 function load(){
+ if(gallery){gallery.cleared=false;clearTimeout(gallery.idle);gallery.idle=null;gallery.preloaded.clear()}
  $('grid').replaceChildren();pageInfo();paint()
 }
 function paint(){
@@ -934,11 +974,26 @@ function paint(){
   else{tile.dataset.pending='yes';tile.textContent='Loading…'}
  }
  refresh()
- if(!g.working&&!g.offline&&!busy&&grid.querySelector('[data-pending]'))fetchTiles(g).catch(fail)
+ if(!g.working&&!g.offline&&!busy){
+  if(grid.querySelector('[data-pending]'))fetchTiles(g).catch(fail)
+  else schedulePreload(g)
+ }
 }
-// One queue per session. Finish the active transaction even on a page change,
-// then read only tiles still on screen. Never cancel a PTP response mid-frame.
-async function fetchTiles(g){
+// One queue per session. Preload only after visible work has drained.
+// Re-evaluate the next index after every response. Never cancel a PTP frame.
+function schedulePreload(g){
+ if(g!==gallery||g.offline||busy||g.working||g.idle||g.cleared||document.hidden||(page+1)*size>=total)return
+ const origin=page
+ g.idle=setTimeout(()=>{
+  g.idle=null
+  if(g!==gallery||g.offline||busy||g.working||g.cleared||document.hidden)return
+  if(page!==origin||scanning){schedulePreload(g);return}
+  fetchTiles(g,origin).catch(fail)
+ },600)
+}
+document.addEventListener('visibilitychange',()=>{if(gallery&&!document.hidden)schedulePreload(gallery)})
+async function fetchTiles(g,origin=-1){
+ clearTimeout(g.idle);g.idle=null
  g.working=true
  try{
   while(g===gallery&&!g.offline&&!busy){
@@ -952,13 +1007,22 @@ async function fetchTiles(g){
     if(g!==gallery||g.offline)return
     setPhotoType(g,index,ok);refresh();continue
    }
-   if(!next)break
-   const i=+next.dataset.i
+   let i
+   if(next)i=+next.dataset.i
+   else{
+    if(origin!==page||scanning||document.hidden||g.cleared)break
+    const end=Math.min(total,(page+2)*size)
+    i=(page+1)*size
+    while(i<end&&(g.cache.has(i)||g.preloaded.has(i)))i++
+    if(i>=end)return
+    g.preloaded.add(i)
+   }
    let x,error
-   try{x=await api('preview',i)}catch(e){error=e}
+   try{x=await api('preview',i,{option:next?'':'preload'})}catch(e){error=e}
    if(g!==gallery||g.offline)return
    setPhotoType(g,i,!!x?.photo)
-   if(x)remember(g,i,x)
+   if(x){remember(g,i,x);recordDay(g,i,x.day)}
+   if(!next&&error)g.cleared=true
    refresh()
    const tile=$('grid').querySelector('[data-i="'+i+'"]')
    if(!tile)continue
@@ -968,6 +1032,7 @@ async function fetchTiles(g){
   }
  }finally{
   g.working=false
+  if(origin!==page||scanning)schedulePreload(g)
   if(g===gallery&&!g.offline&&$('diag').open)logs().catch(fail)
  }
 }
@@ -985,7 +1050,7 @@ function markOffline(){
 }
 function startGallery(x){
  clearInterval(heartbeat)
- const g=gallery={anchor:null,base:null,checking:new Set(),types:new Map(),cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
+ const g=gallery={observed:{},dates:{},preloaded:new Set(),anchor:null,base:null,checking:new Set(),types:new Map(),cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
  heartbeat=setInterval(async()=>{
   if(g!==gallery||g.offline||!total||g.ping||g.working||busy||scanning||performance.now()-g.last<3000)return
@@ -1019,6 +1084,7 @@ function scheduleCheck(delay){
 }
 function updateList(x){
  showRAW('rawGallery',x.raw);opening=x.opening;if(!opening)round++;stable=x.count===total?stable+1:0;total=x.count
+ gallery.dates=x.dates||{};updateDates(gallery)
  $('log').textContent=x.details
  $('cover').hidden=!x.cover||!!total
  if(x.cover)$('cover').src='data:image/jpeg;base64,'+x.cover
@@ -1072,7 +1138,7 @@ async function openGallery(){
 }
 on('connect',openGallery)
 on('leave',async()=>{
- dismissImport();endScan();clearInterval(heartbeat);gallery=null
+ clearTimeout(gallery?.idle);dismissImport();endScan();clearInterval(heartbeat);gallery=null
  $('state').textContent='Disconnecting…';$('leave').disabled=true;$('gallery').inert=true
  try{await api('disconnect')}
  finally{
@@ -1094,6 +1160,17 @@ function applyTheme(value){
  for(const id of ['light','dark'])$(id).setAttribute('aria-pressed',String(id===value))
 }
 applyTheme(document.documentElement.dataset.theme)
+on('clearThumbs',async()=>{
+ const b=$('clearThumbs'),g=gallery
+ b.disabled=true
+ if(g){g.cleared=true;clearTimeout(g.idle)}
+ try{
+  await api('clearThumbs')
+  if(g){g.cache.clear();g.bytes=0}
+  $('thumbStatus').textContent='Thumbnail cache cleared. Imported photos are unchanged.'
+ }catch(e){$('thumbStatus').textContent=e.message}
+ finally{b.disabled=false}
+})
 window.openSettings=()=>{
  if($('backups').open)return
  const d=$('preferences')
@@ -1309,7 +1386,7 @@ on('save',async()=>{
  gallery.base=null;gallery.anchor=null
  const ids=[...selected],count=ids.length,estimate=new ImportEstimate()
  let done=0,failed=false
- busy=true;cancel=false;pageInfo()
+ busy=true;clearTimeout(gallery.idle);gallery.idle=null;cancel=false;pageInfo()
  $('progress').textContent='';$('transferError').textContent=''
  $('scanbar').hidden=true
  $('transferText').hidden=true;$('transferText').textContent=''

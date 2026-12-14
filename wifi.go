@@ -38,15 +38,15 @@ func (w wifiState) label() string {
 	}
 	switch w.state {
 	case 0x8000:
-		return "Camera Wi-Fi is off (8000)"
+		return "Camera Wi-Fi is off"
 	case 0x8001:
-		return "Camera Wi-Fi is ready (8001)"
+		return "Camera Wi-Fi is ready"
 	case 0x8002:
-		return "Camera Wi-Fi is starting (8002)"
+		return "Camera Wi-Fi is starting"
 	case 0x8003:
-		return "Wi-Fi reserved for automatic transfer (8003)"
+		return "Wi-Fi reserved for automatic transfer"
 	}
-	return fmt.Sprintf("Unrecognized Wi-Fi status (%04X)", w.state)
+	return "Unrecognized Wi-Fi status"
 }
 
 // Only quick setup repeats the standard gallery request. The X-E5 can

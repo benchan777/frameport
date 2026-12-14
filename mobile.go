@@ -74,6 +74,7 @@ func mobileRPC(op int, b []byte) []byte {
 	case 0:
 		bootOnce.Do(func() {
 			mobileHome = string(b)
+			thumbDir = filepath.Join(filepath.Dir(mobileHome), "cache", "Frameport", "Thumbnails")
 			preference = filepath.Join(mobileHome, "destination")
 			defaults = filepath.Join(mobileHome, "staging")
 			folder = defaults

@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.39.11"
+const appVersion = "0.40"
 
 // Shared monotonic baseline for all attempts in a connection session.
 var galleryScan atomic.Pointer[time.Time]
@@ -249,6 +249,15 @@ func action(q request) (any, error) {
 	lock.Lock()
 	defer lock.Unlock()
 	switch q.Action {
+	case "clearThumbs":
+		if thumbDir == "" {
+			return nil, errors.New("Preview cache unavailable")
+		}
+		if _, err := trimThumbs(thumbDir, 0); err != nil {
+			return nil, errors.New("Couldn’t clear all cached thumbnails.")
+		}
+		diskBytes = -1
+		return true, nil
 	case "destination":
 		return folder, nil
 	case "choose":
@@ -386,8 +395,10 @@ func action(q request) (any, error) {
 	id := cam.ids[q.Index]
 	switch q.Action {
 	case "preview", "photoType":
-		activeScan.Store(&scanningConn{cam.Conn, version})
-		defer activeScan.Store(nil)
+		if q.Option != "preload" {
+			activeScan.Store(&scanningConn{cam.Conn, version})
+			defer activeScan.Store(nil)
+		}
 		name, e := cam.previewName(id)
 		if e != nil {
 			return nil, e
@@ -395,15 +406,29 @@ func action(q request) (any, error) {
 		if q.Action == "photoType" {
 			return photo(name), nil
 		}
-		b, e := cam.query(0x100a, id)
-		var reject rejected
-		if e != nil && !errors.As(e, &reject) {
-			return nil, e
+		day := ""
+		if stamp := captureTime(cam.lastInfo); stamp != "" {
+			day = stamp[:4] + "-" + stamp[4:6] + "-" + stamp[6:8]
+		}
+		key := thumbKey(cam.name, id, cam.lastInfo)
+		b := readThumb(key)
+		if b == nil {
+			b, e = cam.query(0x100a, id)
+			var reject rejected
+			if e != nil && !errors.As(e, &reject) {
+				return nil, e
+			}
+			b = upright(b)
+			if e == nil {
+				saveThumb(key, b)
+			}
+		} else {
+			cam.traceLine("Thumbnail cache hit · metadata verified")
 		}
 		if cam.timing != nil && cam.timing.preview.IsZero() && len(b) > 2 && b[0] == 0xff && b[1] == 0xd8 {
 			cam.timing.preview = time.Now()
 		}
-		return map[string]any{"name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
+		return map[string]any{"day": day, "name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
 		return importOriginal(q, id)
 	}
@@ -415,6 +440,7 @@ func serve() string {
 		panic(e)
 	}
 	initFolder(home)
+	thumbDir = filepath.Join(home, "Library", "Caches", "local.frameport.camera", "Thumbnails")
 	loadAppearance()
 	loadConnections()
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")

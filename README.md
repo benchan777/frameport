@@ -12,7 +12,7 @@ On Android 11 or later, **Connect to X-E5** uses Android Save by default, includ
 
 After the gallery identifies an X-E5, Frameport remembers the Android network handle, boot count and elapsed time in private preferences. This can recognize an uninterrupted connection for up to one hour across app restarts. The hint expires on reboot and stores no network name or password. If Android hides the network name and the connection cannot be recognized, select the camera in Wi-Fi settings and tap **Open gallery**.
 
-Enable **Settings → Use original automatic connection** to request a separate camera connection. This is the available method on Android 10. Android may keep another network active, which can slow transfers. In this mode **Fast connect** opens Wi-Fi settings during Bluetooth setup if another network is active. Disconnect the other network, leave Wi-Fi on and return. **Release camera Wi-Fi** applies to the original method.
+**Settings → Prioritize transfer speed** uses Android Save to switch exclusively to camera Wi-Fi by default. Turn it off to request a separate camera connection. This is the available method on Android 10. Android may keep another network active, which can slow transfers. In this mode **Fast connect** opens Wi-Fi settings during Bluetooth setup if another network is active. Disconnect the other network, leave Wi-Fi on and return. **Release camera Wi-Fi** applies to the original method.
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
@@ -61,6 +61,8 @@ During the download Frameport samples the camera connection every five seconds. 
 2. Allow Bluetooth and local network access. macOS may require Location Services permission to identify Wi-Fi networks. Frameport does not request coordinates. The camera network may interrupt internet access.
 3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop now** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
+
+Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Settings → Clear thumbnail cache** removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
 
 Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.
 

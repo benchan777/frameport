@@ -40,6 +40,8 @@ func (r idleReader) Read(p []byte) (int, error) {
 }
 
 type camera struct {
+	groups   []dateGroup
+	lastInfo []byte
 	net.Conn
 	scanState
 	launch       uint32
@@ -302,6 +304,10 @@ func (c *camera) viewer() error {
 
 func (c *camera) info(id uint32) (string, uint32, error) {
 	b, e := c.query(0x1008, id)
+	c.lastInfo = nil
+	if e == nil {
+		c.lastInfo = b
+	}
 	return metadata(b, e)
 }
 func metadata(b []byte, e error) (string, uint32, error) {

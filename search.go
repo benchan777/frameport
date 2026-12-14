@@ -135,6 +135,7 @@ func (c *camera) searchInfo(op uint16, b []byte) {
 	case 0x9053:
 		if n, ok := dateTotal(b); ok {
 			c.dated = n
+			c.groups = groupDates(b)
 			c.traceLine(fmt.Sprintf("Date groups · %d items", n))
 		}
 	}

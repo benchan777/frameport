@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 export PATH="$ANDROID_BUILD_TOOLS:$PATH"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-out="${OUT:-$PWD/build}/Frameport-0.39.11-Android.apk"
+out="${OUT:-$PWD/build}/Frameport-0.40-Android.apk"
 mkdir -p "$(dirname "$out")" "$build/classes"
 for arch in arm64 amd64; do
     if [[ "$arch" = arm64 ]]; then abi=arm64-v8a; triple=aarch64; else abi=x86_64; triple=x86_64; fi

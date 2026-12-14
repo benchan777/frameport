@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.40 · Mac and Android
+
+- Preload next-page thumbnails during idle time and keep up to 128 MiB of verified previews between sessions. Clear the preview cache in Settings.
+- Jump by shooting date while retaining selections. Apply available EXIF orientation to previews, including JPEG thumbnails supplied for RAF files.
+- Rename Select page to Select all while retaining current-page behavior. Keep numeric Wi-Fi status codes in diagnostics.
+- Android now labels its existing exclusive Wi-Fi option Prioritize transfer speed. Existing connection preferences are preserved.
+
 ## 0.39.11 · Mac and Android (prerelease)
 
 - Wait until the X-E5 reports Wi-Fi ready before checking for its network. Remove the background scan during hotspot startup.

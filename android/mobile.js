@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // retries. The manual settings shortcut stays available with the old method.
 let otherWifi=0
 function androidSave(){
- return !$('originalWifiRow').hidden&&!$('originalWifi').checked
+ return !$('originalWifiRow').hidden&&$('originalWifi').checked
 }
 function showWifiChoice(){
  const save=androidSave()
@@ -84,8 +84,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  const toggle=$('originalWifi')
  if(Native.canSaveWifi?.()){
   $('originalWifiRow').hidden=false
-  toggle.checked=Native.useOriginalWifi()
-  toggle.onchange=()=>{Native.chooseOriginalWifi(toggle.checked);showWifiChoice()}
+  toggle.checked=!Native.useOriginalWifi()
+  toggle.onchange=()=>{Native.chooseOriginalWifi(!toggle.checked);showWifiChoice()}
  }
  $('quickStart').onclick=()=>prepareCamera(androidSave())
  $('fastConnect').onclick=()=>prepareCamera(true)
