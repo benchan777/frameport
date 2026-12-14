@@ -182,7 +182,7 @@ func (l *phoneLink) run(mode string) error {
 	manual := mode == "scan"
 	target := ""
 	if j != nil {
-		j.log("Frameport 0.32 · Android")
+		j.log("Frameport 0.33 · Android")
 		target = j.cameraID
 	}
 	l.note("Looking for X-E5 over Bluetooth…")

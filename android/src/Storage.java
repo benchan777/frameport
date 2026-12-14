@@ -150,7 +150,7 @@ final class Storage {
                 values.put(MediaStore.MediaColumns.IS_PENDING,0);
                 if(resolver.update(doc,values,null,null)!=1)throw new IOException();
             }
-            reply(q,"Text",name(doc,title));
+            reply(q,"Text",name(doc,title),"Key",t==null?"Downloads":"chosen folder");
         }catch(Exception e){
             if(doc!=null)try{
                 if(t==null)resolver.delete(doc,null,null);

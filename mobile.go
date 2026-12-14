@@ -19,6 +19,7 @@ import (
 // Each Android request gets a separate reply channel. File-state notifications
 // are independent, and can arrive before the originating GATT write completes.
 type deviceCall struct {
+	Network       int64
 	ID, Session   int64
 	Op, Key, Text string
 	Data          []byte
@@ -87,7 +88,13 @@ func mobileRPC(op int, b []byte) []byte {
 			loadAppearance()
 			loadConnections()
 			bluetooth = mobileBluetooth
-			publishPhoto = func(path, name string) (string, error) { return phone("save", path, name) }
+			publishPhoto = func(path, name string) (string, error) {
+				r, e := dispatch(context.Background(), 5*time.Minute, deviceCall{Op: "save", Key: path, Text: name})
+				if m := activeImport.Load(); m != nil && m.trace != nil && (r.Key == "Downloads" || r.Key == "chosen folder") {
+					m.trace.destination = r.Key
+				}
+				return r.Text, e
+			}
 			joinDriver = mobileJoin
 			manualReady = func(_, host string) bool {
 				r, err := dispatch(context.Background(), time.Second*2, deviceCall{Op: "route", Text: host})
@@ -152,8 +159,12 @@ func phoneAction(q request) (any, error) {
 		defer compareLock.Unlock()
 		_, e := phone("copy", "", comparison)
 		return e == nil, e
-	case "copyDiagnostics":
-		q.Action = "diagnostics"
+	case "copyDiagnostics", "copyTransfer":
+		if q.Action == "copyTransfer" {
+			q.Action = "transferLog"
+		} else {
+			q.Action = "diagnostics"
+		}
 		v, e := action(q)
 		if e != nil {
 			return nil, e

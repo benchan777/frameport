@@ -2,15 +2,59 @@ package app.frameport;
 
 import android.net.*;
 import android.net.wifi.WifiNetworkSpecifier;
+import android.net.wifi.WifiInfo;
+import android.os.Build;
+import android.os.PowerManager;
 import org.json.JSONObject;
 import static app.frameport.Main.*;
 
 final class Wifi {
     private final ConnectivityManager manager;
+    private final PowerManager power;
     private ConnectivityManager.NetworkCallback request;
     private Network camera;
 
-    Wifi(Main app){manager=app.getSystemService(ConnectivityManager.class);}
+    Wifi(Main app){
+        manager=app.getSystemService(ConnectivityManager.class);
+        power=app.getSystemService(PowerManager.class);
+    }
+
+    // Inspect the same Network used by android_setsocknetwork. The default
+    // route can still be cellular, a VPN or the phone's normal Wi-Fi.
+    void sample(JSONObject q){
+        Network n=Network.fromNetworkHandle(q.optLong("Network"));
+        boolean automatic=n.equals(camera);
+        workers.execute(()->{
+            StringBuilder s=new StringBuilder("API ").append(Build.VERSION.SDK_INT);
+            s.append(automatic?" · automatic":" · manual");
+            try{
+                s.append(" · power saver ").append(power.isPowerSaveMode()?"on":"off");
+                s.append(" · screen ").append(power.isInteractive()?"on":"off");
+                NetworkCapabilities caps=manager.getNetworkCapabilities(n);
+                if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){
+                    reply(q,"Text",s.append(" · camera Wi-Fi unavailable").toString());
+                    return;
+                }
+                s.append(n.equals(manager.getActiveNetwork())?" · default route":" · dedicated route");
+                LinkProperties props=manager.getLinkProperties(n);
+                if(props!=null&&props.getMtu()>0)s.append(" · MTU ").append(props.getMtu());
+                int dbm=caps.getSignalStrength();
+                if(caps.getTransportInfo() instanceof WifiInfo){
+                    WifiInfo w=(WifiInfo)caps.getTransportInfo();
+                    if(w.getRssi()>-127&&w.getRssi()<0)dbm=w.getRssi();
+                    if(w.getFrequency()>0)s.append(" · ").append(w.getFrequency()).append(" MHz");
+                    if(Build.VERSION.SDK_INT>=30&&w.getWifiStandard()>0)s.append(" · Wi-Fi standard code ").append(w.getWifiStandard());
+                    if(w.getRxLinkSpeedMbps()>0)s.append(" · RX link ").append(w.getRxLinkSpeedMbps()).append(" Mbps");
+                    if(w.getTxLinkSpeedMbps()>0)s.append(" · TX link ").append(w.getTxLinkSpeedMbps()).append(" Mbps");
+                    if(w.getRxLinkSpeedMbps()<=0&&w.getTxLinkSpeedMbps()<=0&&w.getLinkSpeed()>0)
+                        s.append(" · link ").append(w.getLinkSpeed()).append(" Mbps");
+                }else s.append(" · Wi-Fi link details unavailable");
+                if(dbm<0&&dbm>-127)s.append(" · RSSI ").append(dbm).append(" dBm");
+                else s.append(" · RSSI unavailable");
+            }catch(RuntimeException ignored){s.append(" · link metrics unavailable");}
+            reply(q,"Text",s.toString());
+        });
+    }
 
     void release(){
         if(request!=null){

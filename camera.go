@@ -18,12 +18,13 @@ var u16 = le.Uint16
 type camera struct {
 	net.Conn
 	scanState
-	launch uint32
-	raw    rawTransfer
-	tx     uint32
-	name   string
-	ids    []uint32
-	meter  *importMeter
+	launch       uint32
+	raw          rawTransfer
+	tx           uint32
+	name         string
+	ids          []uint32
+	meter        *importMeter
+	lastTransfer string
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -61,6 +62,11 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		return nil, fmt.Errorf("%w · disconnect and reopen the gallery", errSessionLost)
 	}
 	t := time.Now()
+	if code == 0x101b && len(args) == 3 && c.meter != nil && c.meter.trace != nil {
+		d := c.meter.trace
+		d.current = chunkTrace{start: t}
+		defer func() { d.endChunk(args[1], args[2], err, time.Now()) }()
+	}
 	defer func() {
 		c.record(t, code, args, data, out, err)
 		var codeErr rejected
@@ -267,6 +273,10 @@ func metadata(b []byte, e error) (string, uint32, error) {
 	return name, u32(b[8:]), nil
 }
 func (c *camera) download(w io.Writer, id, size uint32) error {
+	var d *transferTrace
+	if c.meter != nil {
+		d = c.meter.trace
+	}
 	chunk := uint32(1 << 20)
 	if c.xe5() {
 		b, e := c.query(0x1015, 0xd235)
@@ -274,8 +284,17 @@ func (c *camera) download(w io.Writer, id, size uint32) error {
 			return e
 		}
 		if len(b) == 4 && u32(b) > 0 {
+			if d != nil {
+				d.advertised = u32(b)
+			}
 			chunk = min(u32(b), 0xbfffe0)
 		}
+	}
+	if d != nil {
+		d.window = chunk
+		finish := d.monitor(c.Conn, c.meter)
+		c.meter.loopStart.Store(&d.dataStart)
+		defer finish()
 	}
 	for pos := uint32(0); pos < size; {
 		n := min(size-pos, chunk)
@@ -286,7 +305,12 @@ func (c *camera) download(w io.Writer, id, size uint32) error {
 		if len(b) == 0 || len(b) > int(n) {
 			return errors.New("unexpected image length")
 		}
-		if _, e = w.Write(b); e != nil {
+		start := time.Now()
+		_, e = w.Write(b)
+		if d != nil {
+			d.writes += time.Since(start)
+		}
+		if e != nil {
 			return e
 		}
 		pos += uint32(len(b))

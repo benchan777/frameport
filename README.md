@@ -29,6 +29,14 @@ open build/Frameport.app
 
 The script creates a locally ad hoc signed app. It does not notarize it. The optional Linux cross-build path uses rcodesign and Python 3.
 
+## Transfer diagnostics
+
+For a speed comparison, import the same single photo on each device, one at a time, at the same distance from the camera. Wait for the save to finish and choose **Copy transfer log** before disconnecting. The report covers the last attempted photo and is also included in Gallery diagnostics. It stays in memory and excludes filenames, paths, addresses, network names and credentials.
+
+The download average measures original file bytes per second across camera requests, retries and temporary writes. The overall time also includes metadata, verification, publishing the file and camera cleanup. The log measures the time to the first payload read, subsequent reads and the final camera reply for each request. A gap measures time between application reads and cannot by itself identify packet loss.
+
+During the download Frameport samples the camera connection every five seconds. Android link speeds are system estimates in megabits per second. Actual file throughput uses decimal megabytes per second. Android TCP retransmissions count local sends only. Firmware and OS restrictions may limit which link measurements are available. The app does not run network probes or request extra permissions for diagnostics.
+
 ## Import photos
 
 1. Turn on the X-E5 and disconnect any phone using the camera. Select **Connect to X-E5**. If needed, enable pairing on the camera and confirm matching codes on both devices.

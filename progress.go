@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"sync/atomic"
+	"time"
 )
 
 // A second loopback request can read this snapshot while the import holds
@@ -12,6 +13,8 @@ type importMeter struct {
 	name                  string
 	total                 uint32
 	received              atomic.Uint32
+	trace                 *transferTrace
+	loopStart             atomic.Pointer[time.Time]
 }
 
 var activeImport atomic.Pointer[importMeter]
@@ -21,7 +24,12 @@ func progressSnapshot(q request) any {
 	if m == nil || m.version != q.Version || m.index != q.Index || m.token != q.Token {
 		return false
 	}
-	return map[string]any{"name": m.name, "size": m.total, "received": m.received.Load()}
+	n := m.received.Load()
+	out := map[string]any{"name": m.name, "size": m.total, "received": n}
+	if t := m.loopStart.Load(); t != nil && n > 0 && n < m.total && time.Since(*t) >= 500*time.Millisecond {
+		out["rate"] = mbps(n, time.Since(*t))
+	}
+	return out
 }
 
 // Each 101B data packet may take several seconds. Count its body as it
@@ -32,6 +40,9 @@ type payloadCounter struct {
 }
 
 func (c *payloadCounter) Write(p []byte) (int, error) {
+	if c.meter.trace != nil {
+		c.meter.trace.payload(len(p), time.Now())
+	}
 	c.pos += uint32(len(p))
 	if c.pos > c.meter.received.Load() {
 		c.meter.received.Store(c.pos)

@@ -164,6 +164,8 @@ public final class Main extends Activity {
                 case "copy":
                     getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Frameport",q.optString("Text")));
                     reply(q);break;
+                case "linkSample":
+                    wifi.sample(q);break;
                 case "join":
                     if(api>=33?permits(q,NEARBY_WIFI_DEVICES):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))wifi.join(q);
                     break;

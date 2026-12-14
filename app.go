@@ -62,6 +62,9 @@ func photo(n string) bool {
 	return false
 }
 func save(dir, name string, size uint32, write func(io.Writer) error) (string, error) {
+	return saveTracked(dir, name, size, write, nil)
+}
+func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *transferTrace) (string, error) {
 	if !photo(name) || filepath.Base(name) != name || strings.HasPrefix(name, ".") || size == 0 || size > 1<<30 {
 		return "", errors.New("unsupported photo or size")
 	}
@@ -77,6 +80,12 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 	if e = write(f); e != nil {
 		return "", e
 	}
+	verify := time.Now()
+	defer func() {
+		if d != nil && !verify.IsZero() {
+			d.verify = time.Since(verify)
+		}
+	}()
 	info, e := f.Stat()
 	if e != nil {
 		return "", e
@@ -94,6 +103,12 @@ func save(dir, name string, size uint32, write func(io.Writer) error) (string, e
 	}
 	if e = f.Close(); e != nil {
 		return "", e
+	}
+	if d != nil {
+		d.verify = time.Since(verify)
+		verify = time.Time{}
+		start := time.Now()
+		defer func() { d.publish = time.Since(start) }()
 	}
 	if publishPhoto != nil {
 		return publishPhoto(f.Name(), name)
@@ -303,12 +318,18 @@ func action(q request) (any, error) {
 			return false, nil
 		}
 		return err == nil, err
-	case "copyDiagnostics", "diagnostics", "scanGallery", "refreshGallery", "clearFilter":
+	case "transferLog", "copyTransfer", "copyDiagnostics", "diagnostics", "scanGallery", "refreshGallery", "clearFilter":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
 		}
-		if q.Action == "copyDiagnostics" {
-			log := cam.summary()["details"].(string)
+		if q.Action == "transferLog" {
+			return cam.lastTransfer, nil
+		}
+		if q.Action == "copyDiagnostics" || q.Action == "copyTransfer" {
+			log := cam.lastTransfer
+			if q.Action == "copyDiagnostics" {
+				log = cam.summary()["details"].(string)
+			}
 			cmd := exec.Command("/usr/bin/pbcopy")
 			cmd.Stdin = strings.NewReader(log)
 			cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
@@ -354,6 +375,10 @@ func action(q request) (any, error) {
 		return map[string]any{"name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
 		start := time.Now()
+		d := &transferTrace{started: start, destination: "local folder"}
+		if publishPhoto != nil {
+			d.destination = "Android provider"
+		}
 		state := "transfer mode"
 		var meter *importMeter
 		cam.traceLine(fmt.Sprintf("Import started · object %08X", id))
@@ -370,6 +395,7 @@ func action(q request) (any, error) {
 				cam.failedCount++
 				state = "failed during " + state
 			}
+			cam.lastTransfer = d.report(state, bytes, size)
 			cam.traceLine(fmt.Sprintf("Import %s · received %d of %d B · %d ms", state, bytes, size, time.Since(start).Milliseconds()))
 		}()
 		if e := cam.set(0xd226, 2); e != nil {
@@ -385,23 +411,24 @@ func action(q request) (any, error) {
 			return nil, e
 		}
 		state = "opening destination"
-		meter = &importMeter{version: version, index: q.Index, token: q.Token, name: name, total: size}
+		d.setup = time.Since(start)
+		meter = &importMeter{trace: d, version: version, index: q.Index, token: q.Token, name: name, total: size}
 		cam.meter = meter
 		activeImport.Store(meter)
 		defer func() { activeImport.Store(nil); cam.meter = nil }()
-		saved, err := save(folder, name, size, func(w io.Writer) error {
+		saved, err := saveTracked(folder, name, size, func(w io.Writer) error {
 			state = "download"
 			e := cam.download(w, id, size)
 			if e == nil {
 				state = "file verification or save"
 			}
 			return e
-		})
+		}, d)
 		if err != nil {
 			return nil, err
 		}
 		state = "saved"
-		return map[string]any{"name": saved, "size": size}, nil
+		return map[string]any{"name": saved, "size": size, "rate": mbps(size, d.download)}, nil
 	}
 	return nil, errors.New("unknown request")
 }

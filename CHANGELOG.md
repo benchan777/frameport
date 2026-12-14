@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.33
+
+Add a live download average and a copyable transfer log to both apps. Compare camera response times, gaps during data delivery, retries, Wi-Fi conditions, verification and saving. Camera commands and transfer sizes are unchanged.
+
 ## 0.32
 
 Android joins macOS in this repository. Both apps use the same X-E5 gallery, import, backup and stats protocols. Android adds touch range selection, system folder selection and backup import and export. Both light and dark appearances now use a charcoal palette.
