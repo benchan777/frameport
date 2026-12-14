@@ -178,7 +178,7 @@ func (j *settingsJob) run(name string, target savedSettings) {
 		config.Unlock()
 		j = next
 		j.log("Stats unavailable before transfer · reconnecting to the same X-E5 once")
-		j.stage("Connecting", "The camera wasn’t ready. Reconnecting to the same X-E5 for one more attempt…")
+		j.stage("Connecting", "Reconnecting to the same X-E5 with full Bluetooth setup…")
 		select {
 		case event := <-j.wire.events:
 			err = event.err
@@ -189,7 +189,7 @@ func (j *settingsJob) run(name string, target savedSettings) {
 			bluetooth("settingsConnect")
 			msg, err = j.transfer(name, target)
 			if errors.Is(err, errStatsNotReady) {
-				err = errors.New("The X-E5 reported that stats were unavailable on both connections. Keep the camera awake, close XApp and try again.")
+				err = errors.New("Frameport couldn’t start the stats transfer after reconnecting. Keep the camera awake, close XApp and try again.")
 			}
 		}
 	}

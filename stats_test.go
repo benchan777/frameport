@@ -214,7 +214,8 @@ func TestStatsReadiness(t *testing.T) {
 	}{
 		{"ready", 1, 1, true}, {"lateReady", 1, 1, true}, {"sameLink", 1, 2, true},
 		{"reconnect", 2, 3, true}, {"silent", 2, 3, true}, {"noAck", 2, 3, true},
-		{"shortSilent", 2, 2, true}, {"lost", 2, 2, true}, {"stillUnavailable", 2, 3, false},
+		{"shortSilent", 2, 2, true}, {"lost", 2, 2, true}, {"stillUnavailable", 2, 4, false},
+		{"silentThenDeclined", 2, 3, true}, {"silentThenLateReady", 2, 2, true},
 		{"unknown", 1, 1, false}, {"badRetry", 1, 2, false}, {"checksum", 1, 1, false},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -286,6 +287,21 @@ func TestStatsReadiness(t *testing.T) {
 							t.Fatal("unexpected stats repeat or subscriptions")
 						}
 					}
+					// Firmware 01.12 trace: the first write is acknowledged
+					// without a state, then the recovery link sends state 0.
+					if e.key == vitalRequest && (tc.mode == "silentThenDeclined" || tc.mode == "silentThenLateReady") {
+						j.wire.events <- e
+						if connects == 2 {
+							if requests == 2 {
+								j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(0)}
+								if tc.mode == "silentThenDeclined" {
+									return
+								}
+							}
+							j.wire.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(1)}
+						}
+						return
+					}
 					if e.key == vitalRequest && (tc.mode == "stillUnavailable" || connects == 1 && tc.mode != "ready" && tc.mode != "checksum" && !(tc.mode == "sameLink" && requests == 2)) {
 						if tc.mode == "shortSilent" {
 							j.wire.events <- e
@@ -333,7 +349,10 @@ func TestStatsReadiness(t *testing.T) {
 			if requests != tc.requests || strings.Count(s.Log, "Request 2674") != tc.requests || (requests > 1 && tc.mode != "shortSilent" && !strings.Contains(s.Log, "2F6C · state 0")) {
 				t.Fatalf("expected %d requests, got %d, log %s", tc.requests, requests, s.Log)
 			}
-			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "both connections") {
+			if tc.mode == "silentThenDeclined" && (!strings.Contains(s.Log, "retry on recovery") || !strings.Contains(s.Log, "No initial 2F6C response")) {
+				t.Fatal(s.Log)
+			}
+			if tc.mode == "stillUnavailable" && !strings.Contains(s.Message, "after reconnecting") {
 				t.Fatal(s.Message)
 			}
 			wantFiles := 0

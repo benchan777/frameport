@@ -32,7 +32,7 @@ func settingsCommand(self ID, action string) {
 		if nativeSettings.stats && !nativeSettings.wire.reconnected {
 			startLookup(false)
 		}
-		nativeSettings.log("Frameport 0.30 · Looking for X-E5 over Bluetooth")
+		nativeSettings.log("Frameport 0.31 · Looking for X-E5 over Bluetooth")
 		step = "scan"
 		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
 		schedule("timeout", 35)
@@ -128,7 +128,7 @@ func settingsReady(fw string) {
 	w := &nativeSettings.wire
 	if nativeSettings.stats && !w.reconnected {
 		nativeSettings.log("Short stats setup · status reads and report notifications")
-		w.setup = statsSetup(props)
+		w.setup, w.deferredSubscriptions = statsSetup(props)
 	} else {
 		if nativeSettings.stats {
 			nativeSettings.log("Full stats setup on recovery connection")

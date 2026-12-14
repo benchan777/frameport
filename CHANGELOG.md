@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.31
+
+Camera stats now retries a declined request once on the recovery connection. When the initial power status is unknown, Frameport enables the remaining Bluetooth notifications and checks the status again before requesting the report. The normal connection path and transfer block size are unchanged.
+
 ## 0.30
 
 Camera stats and automatic photo setup can connect directly to the last successful X-E5 and fall back to scanning. Both start with fewer Bluetooth subscriptions and can restore the full setup on retry. Connection diagnostics include timing without the saved identifier. The report transfer still uses 120-byte blocks.

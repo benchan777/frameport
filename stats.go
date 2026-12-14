@@ -32,13 +32,10 @@ func (j *settingsJob) matchCamera(id string) bool {
 
 // XApp's XLogTransferState maps 0 to UnTransferable and 1 to Transferable.
 // Frameport's recovery is restricted to a rejected type-2 request, before
-// opening any file. Reuse both subscriptions. On the last connection just
-// allow a late ready indication as in 0.28.
+// opening any file. Each link gets one retry after explicit state 0, even
+// when the first link never sent a state. Reuse both subscriptions.
 func (w *settingsWire) retryVitalRequest() error {
 	w.trace("Stats unavailable · waiting briefly for a ready indication")
-	if w.reconnected {
-		return w.waitForVitalReady(1500 * time.Millisecond)
-	}
 	if err := w.waitForVitalReady(700 * time.Millisecond); err != errStatsNotReady {
 		return err
 	}
@@ -51,12 +48,19 @@ func (w *settingsWire) retryVitalRequest() error {
 	old := w.timeout
 	defer func() { w.timeout = old }()
 	w.timeout = min(old, time.Second)
-	w.trace("Request 2674 · retry on existing Bluetooth link")
+	if w.reconnected {
+		w.trace("Request 2674 · retry on recovery Bluetooth link")
+	} else {
+		w.trace("Request 2674 · retry on existing Bluetooth link")
+	}
 	if err := w.write(vitalRequest, shortValue(2)); err != nil {
 		w.trace("Stats retry was not acknowledged · " + err.Error())
 		return errStatsNotReady
 	}
 	w.trace("2674 retry acknowledged · waiting for 2F6C")
+	if w.reconnected {
+		return w.waitForVitalReady(1500 * time.Millisecond)
+	}
 	return w.waitForVitalReady(time.Second)
 }
 

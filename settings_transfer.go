@@ -32,18 +32,19 @@ type fileEvent struct {
 	err       error
 }
 type settingsWire struct {
-	send        func(fileEvent)
-	events      chan fileEvent
-	lost        chan struct{}
-	pending     []fileEvent
-	progress    func(int, int)
-	trace       func(string)
-	timeout     time.Duration
-	active      bool
-	reconnected bool // Final stats connection, no further requests on rejection.
-	setup       []fileEvent
-	setupValues map[string][]byte
-	probeAfter  time.Duration
+	send                  func(fileEvent)
+	events                chan fileEvent
+	lost                  chan struct{}
+	pending               []fileEvent
+	progress              func(int, int)
+	trace                 func(string)
+	timeout               time.Duration
+	active                bool
+	reconnected           bool        // Final stats connection. A same-link retry is still allowed.
+	deferredSubscriptions []fileEvent // Initial stats link only.
+	setup                 []fileEvent
+	setupValues           map[string][]byte
+	probeAfter            time.Duration
 }
 
 const powerKey = "F90F7D3A-3B64-45C6-AB21-933900184837"
@@ -73,13 +74,25 @@ func settingsSetup(props func(string) uint) []fileEvent {
 
 func (w *settingsWire) prepare() error {
 	count := 0
-	for _, op := range w.setup {
+	ops := w.setup
+	for len(ops) > 0 {
+		op := ops[0]
+		ops = ops[1:]
 		b, err := w.do(op.kind, op.key, nil)
 		if err != nil {
 			return fmt.Errorf("Bluetooth setup · %s %s · %w", op.kind, op.key[:4], err)
 		}
 		if op.kind == "read" && w.setupValues != nil {
 			w.setupValues[op.key] = b
+			// XApp PowerKeyStateValue.Invalid is zero. Only on a short
+			// stats setup, use that signal to register the remaining updates
+			// and read F90F once more. It isn't itself a transfer status.
+			if op.key == powerKey && len(b) == 2 && u16(b) == 0 && len(w.deferredSubscriptions) > 0 {
+				w.trace("Power status unknown · adding full subscriptions and rechecking F90F")
+				ops = append(ops, w.deferredSubscriptions...)
+				ops = append(ops, op)
+				w.deferredSubscriptions = nil
+			}
 		}
 		if op.kind == "subscribe" {
 			count++

@@ -47,7 +47,10 @@ func TestGalleryNotifications(t *testing.T) {
 
 func TestShortStatsSetup(t *testing.T) {
 	props := func(string) uint { return 0x32 }
-	ops := statsSetup(props)
+	ops, deferred := statsSetup(props)
+	if len(deferred) != len(subscriptions()) {
+		t.Fatal("missing fallback notifications")
+	}
 	var keys []string
 	for _, op := range ops {
 		if op.kind != "read" {
@@ -58,7 +61,7 @@ func TestShortStatsSetup(t *testing.T) {
 	if !slices.Equal(keys, []string{transfer, ap, loggingSetting, powerKey, remoteBootSetting}) || len(settingsSetup(props)) != len(keys)+len(subscriptions()) {
 		t.Fatal(keys)
 	}
-	if len(statsSetup(func(string) uint { return 0x10 })) != 0 {
+	if reads, _ := statsSetup(func(string) uint { return 0x10 }); len(reads) != 0 {
 		t.Fatal("unreadable status")
 	}
 }
@@ -75,5 +78,63 @@ func TestPhotoScanModes(t *testing.T) {
 	}
 	if !slices.Equal(sent, []string{"quickscan", "scan"}) {
 		t.Fatal(sent)
+	}
+}
+
+func TestStatsPowerCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		first, last          uint16
+		reads, subscriptions int
+	}{
+		{"normal", 513, 513, 1, 0}, {"unknownThenOn", 0, 513, 2, 2}, {"stillUnknown", 0, 0, 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &newJob().wire
+			w.setupValues = make(map[string][]byte)
+			w.setup, w.deferredSubscriptions = statsSetup(func(k string) uint {
+				if k == ap || k == transfer {
+					return 0x12
+				}
+				if k == powerKey || k == remoteBootSetting {
+					return 2
+				}
+				return 0
+			})
+			var reads, subs, status int
+			w.send = func(op fileEvent) {
+				switch op.kind {
+				case "subscribe":
+					subs++
+					if reads != 1 || subs > 2 || op.key != subscriptions()[subs-1] {
+						t.Fatal("unexpected subscription", op)
+					}
+				case "read":
+					if op.key == powerKey {
+						reads++
+						if reads == 1 {
+							op.data = shortValue(tc.first)
+						} else {
+							if reads > 2 || subs != 2 {
+								t.Fatal("incorrect recheck")
+							}
+							op.data = shortValue(tc.last)
+						}
+					} else {
+						status++
+						op.data = shortValue(1)
+					}
+				default:
+					t.Fatal("unexpected write")
+				}
+				w.events <- op
+			}
+			if err := w.prepare(); err != nil {
+				t.Fatal(err)
+			}
+			if reads != tc.reads || status != 3 || subs != tc.subscriptions || u16(w.setupValues[powerKey]) != tc.last {
+				t.Fatal(reads, subs, status)
+			}
+		})
 	}
 }

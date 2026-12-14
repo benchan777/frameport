@@ -56,12 +56,13 @@ func (s *bluetoothSetup) note(label string) {
 // Camera stats uses the five status values in the report. File and vital
 // subscriptions are registered separately by beginRequest. A recovery
 // connection still runs the entire original setup.
-func statsSetup(props func(string) uint) []fileEvent {
-	var reads []fileEvent
+func statsSetup(props func(string) uint) (reads, deferred []fileEvent) {
 	for _, op := range settingsSetup(props) {
 		if op.kind == "read" {
 			reads = append(reads, op)
+		} else if op.kind == "subscribe" {
+			deferred = append(deferred, op)
 		}
 	}
-	return reads
+	return reads, deferred
 }
