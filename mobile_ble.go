@@ -307,6 +307,22 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	if !wake {
 		return l.registerOnce(key, false, p)
 	}
+	// Only a confirmed switch-OFF advertisement from the bonded gallery
+	// camera reaches this path. Run the wake phase once per user action.
+	boot, err := l.call("wakeBoot", "", nil, 12*time.Second)
+	if err != nil {
+		if l.ctx.Err() != nil {
+			return l.ctx.Err()
+		}
+		if _, resetErr := l.call("wakeReset", "", nil, 3*time.Second); resetErr != nil {
+			return resetErr
+		}
+		wakeNote("Wake handoff unavailable · %v · direct fallback", err)
+	} else if boot.Text == "normal advertisement" {
+		wakeNote("Wake handoff · fresh normal advertisement from paired X-E5")
+	} else {
+		wakeNote("Wake handoff · %s · direct fallback", boot.Text)
+	}
 	const tries = 3
 	for n := 1; n <= tries; n++ {
 		if err := l.ctx.Err(); err != nil {

@@ -389,7 +389,7 @@ func TestAndroidZeroMatchIntervalLog(t *testing.T) {
 }
 
 func TestWakeRecovery(t *testing.T) {
-	for _, tc := range []string{"recover", "stop", "exhaust", "small", "changed", "direct"} {
+	for _, tc := range []string{"bootStop", "recover", "stop", "exhaust", "small", "changed", "direct"} {
 		t.Run(tc, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			l := &phoneLink{ctx: ctx, cancel: cancel, id: sequence.Add(1)}
@@ -401,6 +401,7 @@ func TestWakeRecovery(t *testing.T) {
 			p := wakePolicy{registration: 180 * time.Millisecond, backoff: time.Millisecond}
 			done := make(chan error, 1)
 			go func() { done <- l.registerCamera("fast", tc != "direct", p) }()
+			boots := 0
 			connects, resets, registered := 0, 0, 0
 			timeout := time.After(3 * time.Second)
 			for {
@@ -412,7 +413,14 @@ func TestWakeRecovery(t *testing.T) {
 					if strings.Contains(log, "private-target") {
 						t.Fatal("device identifier in log")
 					}
+					if (tc == "direct" && boots != 0) || (tc != "direct" && boots != 1) {
+						t.Fatal(boots)
+					}
 					switch tc {
+					case "bootStop":
+						if err != context.Canceled || connects != 0 {
+							t.Fatal(err, log)
+						}
 					case "recover", "small":
 						if err != nil || registered != 1 || l.wake.origin != "explicit" || !strings.Contains(log, "Registration · write 85B9") {
 							t.Fatal(err, log)
@@ -447,6 +455,16 @@ func TestWakeRecovery(t *testing.T) {
 					}
 					r := deviceReply{ID: q.ID}
 					switch q.Op {
+					case "wakeBoot":
+						boots++
+						if tc == "bootStop" {
+							cancel()
+							continue
+						}
+						r.Text = "normal advertisement"
+						if tc == "recover" {
+							r.Text = "no normal advertisement within 3.5 s"
+						}
 					case "connect":
 						connects++
 						if tc == "exhaust" || connects == 1 && tc != "small" && tc != "changed" {

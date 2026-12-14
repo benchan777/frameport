@@ -219,7 +219,7 @@ public final class Main extends Activity {
                         if("watch".equals(q.optString("Key")))ble.releaseGallery();else ble.close();
                     }
                     break;
-                case "wakeReset":case "wakeRegistered":case "connect":case "read":case "write":case "subscribe":case "unsubscribe":ble.operation(q);break;
+                case "wakeBoot":case "wakeReset":case "wakeRegistered":case "connect":case "read":case "write":case "subscribe":case "unsubscribe":ble.operation(q);break;
                 default:files.handle(q);
             }
         }catch(Exception e){fail(q,"Android could not complete "+op+" ("+e.getClass().getSimpleName()+"). Check permissions and try again.");}

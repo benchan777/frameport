@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.9 · Android prerelease
+
+- After a confirmed standby broadcast, wake the paired X-E5 on a separate Bluetooth link. Wait for the camera to disconnect, then scan for its normal broadcast before registration.
+- Fall back to a direct connection if the scan misses the camera. Keep the three registration attempts, automatic return to standby and optional 60-second standby check.
+
 ## 0.41.8 · Android prerelease
 
 - After a confirmed standby start, reconnect directly to the same bonded X-E5 if the link drops or registration stalls. Try up to three links in one session. Stop cancels recovery.

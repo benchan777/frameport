@@ -25,6 +25,11 @@ final class Wake {
         boolean malformed, conflict;
         byte[] data;
         int bytes;
+        // Match the normal six-byte Fujifilm record seen after X-E5 startup.
+        boolean normalAfter(String target,String address,long since,long stamp){
+            return !target.isEmpty()&&target.equalsIgnoreCase(address)&&stamp>=since
+                &&service.isEmpty()&&!malformed&&!conflict&&data!=null&&data.length==6;
+        }
         void service(String id,String where){
             if(RED.equals(id)||BOOT.equals(id)){
                 if(service.isEmpty()){service=id;source=where;}

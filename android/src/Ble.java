@@ -299,15 +299,68 @@ final class Ble {
         try{if(!g.discoverServices())end("Couldn’t discover X-E5 services.");}
         catch(RuntimeException e){end("Bluetooth unavailable.");}
     }
+    // Remote boot uses its own GATT. Do not negotiate MTU, discover services
+    // or register on this link. Wait for the camera to release it first.
+    private void boot(JSONObject q){
+        pending=q;
+        debug("Wake link requested · waiting for camera disconnect");
+        try{
+            gatt=device.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE,BluetoothDevice.PHY_LE_1M_MASK,ui);
+            if(gatt==null){finishBoot(q,"link unavailable");return;}
+            BluetoothGatt link=gatt;
+            ui.postDelayed(()->{
+                if(pending==q&&gatt==link)scanAfterBoot(q,"wake link timeout");
+            },6500);
+        }catch(RuntimeException e){finishBoot(q,"wake link unavailable");}
+    }
+    private void finishBoot(JSONObject q,String result){
+        if(pending!=q)return;
+        stopScan();
+        dropGatt();
+        reply(q,"Text",result);
+    }
+    private void scanAfterBoot(JSONObject q,String reason){
+        debug("Wake link ended · "+reason+" · scanning for paired camera");
+        dropGatt();
+        pending=q;
+        final long since=android.os.SystemClock.elapsedRealtimeNanos();
+        scan=new ScanCallback(){
+            @Override public void onScanFailed(int code){
+                if(scan==this)finishBoot(q,"scan failed ("+code+")");
+            }
+            @Override public void onScanResult(int type,ScanResult r){
+                if(scan!=this||pending!=q)return;
+                try{
+                    String address=r.getDevice().getAddress();
+                    if(!targetAddress.equalsIgnoreCase(address))return;
+                    Wake.Record ad=inspect(r.getScanRecord());
+                    if(ad.normalAfter(targetAddress,address,since,r.getTimestampNanos()))
+                        finishBoot(q,"normal advertisement");
+                }catch(SecurityException e){finishBoot(q,"scan permission unavailable");}
+            }
+        };
+        ScanCallback active=scan;
+        try{
+            scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),active);
+            ui.postDelayed(()->{
+                if(scan==active)finishBoot(q,"no normal advertisement within 3.5 s");
+            },3500);
+        }catch(RuntimeException e){finishBoot(q,"scan unavailable");}
+    }
     void operation(JSONObject q){
         if(q.optLong("Session")!=session||device==null){fail(q,"Bluetooth disconnected.");return;}
         String op=q.optString("Op");
-        if("wakeReset".equals(op)||"wakeRegistered".equals(op)){
+        if("wakeBoot".equals(op)||"wakeReset".equals(op)||"wakeRegistered".equals(op)){
             if(!registeringWake||!startup||!gallery||!targetAddress.equalsIgnoreCase(device.getAddress())
                     ||device.getBondState()!=BluetoothDevice.BOND_BONDED){
                 fail(q,"Wake target is no longer paired.");return;
             }
+            if("wakeBoot".equals(op)){
+                if(pending!=null||gatt!=null||scan!=null){fail(q,"Bluetooth already active.");return;}
+                boot(q);return;
+            }
             if("wakeReset".equals(op)){
+                stopScan();
                 dropGatt();
                 debug("Retired wake link · same bonded camera retained");
             }else{
@@ -393,6 +446,13 @@ final class Ble {
     private final BluetoothGattCallback callback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state){
             if(g!=gatt)return;
+            if(waiting("wakeBoot")){
+                if(state==BluetoothProfile.STATE_DISCONNECTED||status!=0)
+                    scanAfterBoot(pending,"state "+state+" · GATT "+status);
+                else if(state==BluetoothProfile.STATE_CONNECTED)
+                    debug("Wake link connected · waiting for camera handoff");
+                return;
+            }
             if(status!=0||state==BluetoothProfile.STATE_DISCONNECTED){end("Bluetooth disconnected ("+status+").");return;}
             if(state!=BluetoothProfile.STATE_CONNECTED)return;
             connected=true;
