@@ -197,7 +197,9 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		if q.Action == "scan" && q.Enabled {
+		if q.Action == "scan" && q.Enabled && q.Option == "fast" {
+			bluetooth("fastscan")
+		} else if q.Action == "scan" && q.Enabled {
 			bluetooth("quickscan")
 		} else {
 			bluetooth(q.Action)

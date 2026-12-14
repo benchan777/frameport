@@ -3,14 +3,54 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/ebitengine/purego"
 	"net"
 	"runtime"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // Use CoreWLAN only if the camera socket is on its interface. No scanning,
 // location prompt or collection of network names or hardware addresses.
 func init() {
+	// Configure only the X-E5 socket before TCP negotiates window scaling.
+	// Keep a larger existing buffer and allow macOS to decline either hint.
+	dialCamera = func(network, address string, timeout time.Duration) (net.Conn, error) {
+		d := net.Dialer{Timeout: timeout, Control: func(_, _ string, c syscall.RawConn) error {
+			return c.Control(func(raw uintptr) {
+				fd := int(raw)
+				if current, e := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF); e == nil {
+					for size := 2 << 20; size > current && size >= 512<<10; size /= 2 {
+						if syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, size) == nil {
+							break
+						}
+					}
+				}
+				_ = syscall.SetsockoptInt(fd, syscall.IPPROTO_TCP, syscall.TCP_SENDMOREACKS, 1)
+			})
+		}}
+		return d.Dial(network, address)
+	}
+	// Darwin's TCP_CONNECTION_INFO returns the tcp_connection_info struct.
+	// Use only the fixed prefix of the arm64 ABI, checking its returned size.
+	var info func(int32, int32, int32, *[256]byte, *uint32) int32
+	if fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "getsockopt"); err == nil {
+		purego.RegisterFunc(&info, fn)
+	}
+	socketDetail = func(fd uintptr) string {
+		s := ""
+		if v, e := syscall.GetsockoptInt(int(fd), syscall.IPPROTO_TCP, syscall.TCP_SENDMOREACKS); e == nil {
+			s = fmt.Sprintf(" · extra ACKs %t", v != 0)
+		}
+		const tcpConnectionInfo = 0x106
+		var buf [256]byte
+		size := uint32(len(buf))
+		if info != nil && info(int32(fd), syscall.IPPROTO_TCP, tcpConnectionInfo, &buf, &size) == 0 && size >= 104 {
+			s += fmt.Sprintf(" · receive window %d B · smoothed RTT %d ms · RX out of order %d B", u32(buf[36:]), u32(buf[44:]), le.Uint64(buf[96:]))
+		}
+		return s
+	}
 	radioSample = func(ctx context.Context, link net.Conn) string {
 		const unavailable = "Mac Wi-Fi sample unavailable"
 		tcp, ok := link.(*net.TCPConn)

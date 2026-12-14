@@ -182,7 +182,7 @@ func (l *phoneLink) run(mode string) error {
 	manual := mode == "scan"
 	target := ""
 	if j != nil {
-		j.log("Frameport 0.34 · Android")
+		j.log("Frameport 0.35 · Android")
 		target = j.cameraID
 	}
 	l.note("Looking for X-E5 over Bluetooth…")
@@ -203,7 +203,12 @@ func (l *phoneLink) run(mode string) error {
 		}
 	}
 	l.note("Connecting to X-E5…")
-	r, err = l.call("connect", "", nil, 65*time.Second)
+	fast := mode == "fastscan" && j == nil
+	key := ""
+	if fast {
+		key = "fast"
+	}
+	r, err = l.call("connect", key, nil, 65*time.Second)
 	if err != nil {
 		return err
 	}
@@ -225,7 +230,15 @@ func (l *phoneLink) run(mode string) error {
 	if j != nil {
 		return l.settings()
 	}
-	return l.gallery(manual)
+	if fast {
+		// New pairings keep the code prompt in front until acknowledged.
+		// Already bonded links can open Settings earlier, during GATT setup.
+		if _, e := l.call("prepareWifi", "", nil, 5*time.Second); e != nil {
+			return e
+		}
+		l.trace.note("Fast connect · Bluetooth active")
+	}
+	return l.gallery(manual, fast)
 }
 func (l *phoneLink) handshake() error {
 	if e := l.write(client, deviceName()); e != nil && !strings.Contains(e.Error(), "GATT 3 ") {
@@ -328,7 +341,7 @@ func (l *phoneLink) subscribe(keys []string) error {
 	}
 	return nil
 }
-func (l *phoneLink) gallery(manual bool) error {
+func (l *phoneLink) gallery(manual, fast bool) error {
 	b, e := l.read(ssid)
 	if e != nil {
 		return e
@@ -383,7 +396,17 @@ func (l *phoneLink) gallery(manual bool) error {
 	l.trace.note("Bluetooth setup complete")
 	var startup wifiStartup
 	r := radio{Link: "Bluetooth connected", RAW: raw}
-	ready := func() {
+	ready := func() error {
+		if fast {
+			r.CanStart = false
+			r.Message = "Camera ready. Return to Frameport to join camera Wi-Fi."
+			l.show(r)
+			result, err := l.call("wifiReturn", "", nil, 2*time.Minute)
+			if err != nil {
+				return err
+			}
+			l.trace.note("Fast connect · " + result.Text)
+		}
 		startup.record(wifi)
 		l.trace.note("Wi-Fi ready")
 		r.CanStart = false
@@ -393,28 +416,38 @@ func (l *phoneLink) gallery(manual bool) error {
 		r.StartHistory = startup.history
 		r.BluetoothHistory = l.trace.history
 		l.show(r)
-	}
-	if wifi.ready() {
-		ready()
 		return nil
 	}
-	r.CanStart = true
+	if wifi.ready() {
+		return ready()
+	}
+	r.CanStart = !fast
 	r.Message = "Ready to start camera Wi-Fi."
+	if fast {
+		r.Message = "Starting camera Wi-Fi over Bluetooth…"
+	}
 	l.show(r)
 	extended := manual
+	autoPending := fast
 	for {
 		var cmd string
-		select {
-		case <-l.ctx.Done():
-			return l.ctx.Err()
-		case d := <-l.apUpdates:
-			wifi.parse(d)
-			if wifi.ready() {
-				ready()
-				return nil
+		// WebView timers may be suspended in Android Settings. Drive the
+		// initial Wi-Fi launch here, with the normal retry and RAW checks.
+		if autoPending {
+			cmd = "autowifi"
+			autoPending = false
+		} else {
+			select {
+			case <-l.ctx.Done():
+				return l.ctx.Err()
+			case d := <-l.apUpdates:
+				wifi.parse(d)
+				if wifi.ready() {
+					return ready()
+				}
+				continue
+			case cmd = <-l.controls:
 			}
-			continue
-		case cmd = <-l.controls:
 		}
 		startup = wifiStartup{automatic: cmd == "autowifi"}
 		code := byte(3)
@@ -448,8 +481,7 @@ func (l *phoneLink) gallery(manual bool) error {
 			}
 			tick.Stop()
 			if wifi.ready() {
-				ready()
-				return nil
+				return ready()
 			}
 			startup.record(wifi)
 			if !startup.retryDue(wifi) {
@@ -460,8 +492,7 @@ func (l *phoneLink) gallery(manual bool) error {
 				extended = true
 				readAP()
 				if wifi.ready() {
-					ready()
-					return nil
+					return ready()
 				}
 				if !wifi.valid || wifi.state != 0x8000 {
 					break

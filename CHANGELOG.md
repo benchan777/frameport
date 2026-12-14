@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.35
+
+Fast connect now starts Bluetooth before opening Android Wi-Fi settings. The paired camera can finish preparing RAW transfer and starting its network while Settings is open. Frameport resumes joining on return. Automatic joins request low-latency Wi-Fi earlier and log the time the lock has been held.
+
+Mac requests a larger receive buffer and more frequent TCP acknowledgments on the camera socket. Transfer diagnostics include additional TCP metrics where available. Performance depends on the device and wireless conditions.
+
 ## 0.34
 
 Android keeps automatic setup and offers Fast connect when another Wi-Fi connection is active. The optional Prefer fast connect setting opens Wi-Fi settings before pairing in that case. Imports request low-latency Wi-Fi and report other active Wi-Fi connections and frequencies when available.

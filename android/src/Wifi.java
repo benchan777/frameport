@@ -20,9 +20,13 @@ final class Wifi {
     private final WifiManager wifi;
     private WifiManager.WifiLock performance;
     private volatile String performanceStatus="off";
+    private long heldSince;
     private volatile String beforeJoin="unknown";
-    private int waiting;
-    private static final int PREPARE_WIFI=734;
+    private long prepared;
+    private boolean inSettings,paused;
+    private JSONObject pendingReturn;
+    private String setup="no other Wi-Fi";
+    private final Runnable endWarmup=()->performance(false);
 
     Wifi(Main app){
         this.app=app;
@@ -57,37 +61,60 @@ final class Wifi {
     }
     private static String count(int n){return n<0?"unknown":String.valueOf(n);}
 
-    // Start Settings before BLE discovery, so camera readiness and network
-    // request timers never run while the user is switching networks.
-    void prepare(int token, boolean preferFast){
-        if(waiting!=0)return;
-        if(preferFast&&others(camera)>0){
-            waiting=token;
-            try{
-                app.startActivityForResult(new Intent(Settings.ACTION_WIFI_SETTINGS),PREPARE_WIFI);
-                return;
-            }catch(RuntimeException ignored){
-                waiting=0;
-                app.resumeSetup(token,false);
-                return;
-            }
+    // One settings handoff per Bluetooth session. Returning via Recents
+    // also resumes setup, without relying on a Settings activity result.
+    void prepare(long session){
+        if(session==0||prepared==session)return;
+        prepared=session;
+        setup="no other Wi-Fi";
+        if(otherConnections()<=0)return;
+        try{
+            app.startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+            inSettings=true;
+            paused=false;
+            setup="Wi-Fi settings opened";
+        }catch(RuntimeException e){
+            setup="Wi-Fi settings unavailable · using automatic join";
         }
-        app.resumeSetup(token,true);
     }
-    boolean returned(int code){
-        if(code!=PREPARE_WIFI)return false;
-        int token=waiting;
-        waiting=0;
-        if(token!=0)app.resumeSetup(token,true);
-        return true;
+    void awaitReturn(JSONObject q){
+        if(prepared!=q.optLong("Session")){fail(q,"Fast connect was stopped.");return;}
+        if(inSettings){pendingReturn=q;return;}
+        reply(q,"Text",setup+" · other Wi-Fi "+count(otherConnections()));
+    }
+    void onPause(){
+        if(inSettings)paused=true;
+    }
+    void onResume(){
+        if(!paused)return;
+        paused=false;
+        inSettings=false;
+        JSONObject q=pendingReturn;
+        pendingReturn=null;
+        if(q!=null)awaitReturn(q);
+    }
+    void cancelSetup(long session){
+        if(session!=prepared)return;
+        if(pendingReturn!=null)fail(pendingReturn,"Fast connect was stopped.");
+        pendingReturn=null;
+        inSettings=paused=false;
+        prepared=0;
+    }
+    // Start the request before the first thumbnail. The import takes
+    // ownership if it starts during this short window.
+    private void warmup(){
+        performance(true);
+        ui.postDelayed(endWarmup,45000);
     }
 
     // Android can ignore low latency requests, especially on a secondary
     // interface. Report the request separately from measured throughput.
     void performance(boolean on){
+        ui.removeCallbacks(endWarmup);
         if(!on){
             try{if(performance!=null&&performance.isHeld())performance.release();}
             catch(RuntimeException ignored){}
+            heldSince=0;
             performanceStatus="off";
             return;
         }
@@ -96,7 +123,10 @@ final class Wifi {
                 performance=wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY,"Frameport:Import");
                 performance.setReferenceCounted(false);
             }
-            if(!performance.isHeld())performance.acquire();
+            if(!performance.isHeld()){
+                performance.acquire();
+                heldSince=android.os.SystemClock.elapsedRealtime();
+            }
             performanceStatus=performance.isHeld()?"held":"unavailable";
         }catch(RuntimeException e){performanceStatus="unavailable";}
     }
@@ -107,7 +137,7 @@ final class Wifi {
         Network n=Network.fromNetworkHandle(q.optLong("Network"));
         boolean automatic=n.equals(camera);
         String before=automatic?beforeJoin:"manual";
-        String lock=performanceStatus;
+        String lock=performanceStatus+(heldSince==0?"":" for "+(android.os.SystemClock.elapsedRealtime()-heldSince)+" ms");
         workers.execute(()->{
             StringBuilder s=new StringBuilder("API ").append(Build.VERSION.SDK_INT);
             s.append(automatic?" · automatic":" · manual");
@@ -146,6 +176,7 @@ final class Wifi {
     }
 
     void release(){
+        cancelSetup(prepared);
         performance(false);
         if(request!=null){
             try{manager.unregisterNetworkCallback(request);}catch(IllegalArgumentException ignored){}
@@ -167,6 +198,7 @@ final class Wifi {
             @Override public void onAvailable(Network n){
                 if(this!=request||camera!=null)return;
                 camera=n;
+                warmup();
                 reply(q,"Network",n.getNetworkHandle(),"Text","Other Wi-Fi before join "+beforeJoin+" · at join "+count(others(n)));
             }
             @Override public void onLost(Network n){

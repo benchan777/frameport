@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{"Fast connect", "Prefer fast connect", "Native.prepareWifi(", "wifiPrepared(", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{"Fast connect", "Prefer fast connect", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -39,14 +39,23 @@ func postDevice(t *testing.T, r deviceReply) {
 	mobileRPC(3, data)
 }
 func TestMobileGalleryLaunch(t *testing.T) {
+	for _, mode := range []string{"quickscan", "fastscan"} {
+		t.Run(mode, func(t *testing.T) { runMobileGalleryLaunch(t, mode) })
+	}
+}
+func runMobileGalleryLaunch(t *testing.T, mode string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	l := &phoneLink{ctx: ctx, id: sequence.Add(1), cancel: cancel, controls: make(chan string, 1), apUpdates: make(chan []byte, 2)}
 	l.trace.started = time.Now()
 	phoneBLE.Store(l)
 	defer func() { cancel(); phoneBLE.Store(nil); update(radio{}); launchMode.Store(0) }()
-	l.controls <- "autowifi"
+	fast := mode == "fastscan"
+	if !fast {
+		l.controls <- "autowifi"
+	}
+	opened, returned := false, false
 	done := make(chan error, 1)
-	go func() { done <- l.run("quickscan") }()
+	go func() { done <- l.run(mode) }()
 	didRAW, launched := false, false
 	for {
 		select {
@@ -59,7 +68,7 @@ func TestMobileGalleryLaunch(t *testing.T) {
 			radioLock.Lock()
 			s := status
 			radioLock.Unlock()
-			if !launched || s.Network != "FUJIFILM-X-E5" || !s.RAW.Confirmed || s.Key != "sample12" {
+			if returned != fast || !launched || s.Network != "FUJIFILM-X-E5" || !s.RAW.Confirmed || s.Key != "sample12" {
 				t.Fatal(s)
 			}
 			return
@@ -69,7 +78,26 @@ func TestMobileGalleryLaunch(t *testing.T) {
 				t.Fatal(q)
 			}
 			switch q.Op {
+			case "prepareWifi":
+				if !fast || opened || didRAW {
+					t.Fatal("unexpected settings handoff")
+				}
+				opened = true
+			case "wifiReturn":
+				if !opened || !launched || !didRAW {
+					t.Fatal("background setup did not complete")
+				}
+				radioLock.Lock()
+				premature := status.Network != "" || status.CanStart
+				radioLock.Unlock()
+				if premature {
+					t.Fatal("join exposed before return")
+				}
+				returned = true
 			case "connect":
+				if (q.Key == "fast") != fast {
+					t.Fatal("unexpected fast connect flag")
+				}
 				r.Props = map[string]uint{client: 8, identity: 10, appInfo: 8, ssid: 2, pass: 2, ap: 18, transfer: 18, rafSetting: 8, launch: 8}
 				r.Key = settingsService
 			case "read":

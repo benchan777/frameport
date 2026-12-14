@@ -134,6 +134,9 @@ final class Ble {
                 if(gatt==null)end("Bluetooth connection failed.");
                 else{
                     BluetoothGatt attempt=gatt;
+                    // Only a previously bonded X-E5 can start in parallel.
+                    // First-time pairing must keep the Android prompt visible.
+                    if(direct&&"fast".equals(q.optString("Key")))app.fastConnect(session);
                     if(direct)ui.postDelayed(()->{if(attempt==gatt&&!connected&&pending==q)fallback();},6000);
                     ui.postDelayed(()->{if(attempt==gatt&&pending==q)end("X-E5 connection timed out.");},25000);
                 }

@@ -103,9 +103,11 @@ public final class Main extends Activity {
         getWindow().setNavigationBarColor(color);
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
-    void resumeSetup(int token,boolean ok){
-        if(current==this)web.evaluateJavascript("wifiPrepared("+token+","+ok+")",null);
+    void fastConnect(long session){
+        if(current==this&&ble.session==session)wifi.prepare(session);
     }
+    @Override protected void onPause(){wifi.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();wifi.onResume();}
     private final class Bridge {
         @JavascriptInterface public boolean preferFast(){return prefs.getBoolean("preferFast",false);}
         @JavascriptInterface public void saveFast(boolean value){prefs.edit().putBoolean("preferFast",value).apply();}
@@ -114,9 +116,6 @@ public final class Main extends Activity {
                 int count=wifi.otherConnections();
                 ui.post(()->{if(current==Main.this)web.evaluateJavascript("wifiChecked("+count+")",null);});
             });
-        }
-        @JavascriptInterface public void prepareWifi(int token,boolean fast){
-            ui.post(()->{if(current==Main.this)wifi.prepare(token,fast);});
         }
         @JavascriptInterface public void appearance(boolean darkMode){
             ui.post(()->{if(current==Main.this)theme(darkMode);});
@@ -168,7 +167,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(!wifi.returned(code))files.result(code,result,data);
+        files.result(code,result,data);
     }
     private void handle(JSONObject q){
         int api=Build.VERSION.SDK_INT;
@@ -178,6 +177,10 @@ public final class Main extends Activity {
                 case "copy":
                     getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Frameport",q.optString("Text")));
                     reply(q);break;
+                case "prepareWifi":
+                    if(ble.session!=q.optLong("Session")){fail(q,"Bluetooth disconnected.");break;}
+                    fastConnect(ble.session);reply(q);break;
+                case "wifiReturn":wifi.awaitReturn(q);break;
                 case "wifiPerformance":
                     wifi.performance(q.optLong("Session")!=0);reply(q);break;
                 case "linkSample":
@@ -193,6 +196,8 @@ public final class Main extends Activity {
                     if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))ble.find(q);
                     break;
                 case "close":
+                    wifi.cancelSetup(q.optLong("Session"));
+                    if(ble.session==q.optLong("Session"))wifi.performance(false);
                     if(permission!=null&&permission.optLong("Session")==q.optLong("Session"))permission=null;
                     if(ble.session==q.optLong("Session"))ble.close();
                     break;

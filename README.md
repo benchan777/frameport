@@ -8,9 +8,9 @@ The Android app uses the same Go camera code, gallery, progress indicators, diag
 
 Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
 
-**Connect to X-E5** keeps the usual automatic flow. If another Wi-Fi connection is active, **Fast connect** opens Android Wi-Fi settings. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Frameport cannot force the phone to use a single radio connection or change saved networks.
+**Connect to X-E5** keeps the usual automatic flow. When another Wi-Fi connection is active, **Fast connect** starts Bluetooth first and opens Android Wi-Fi settings while camera setup continues. New pairings finish their confirmation first. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Frameport cannot force the phone to use a single radio connection or change saved networks.
 
-During imports Frameport requests low-latency Wi-Fi. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
+Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
 Tap individual photos to select them. For a range, tap the first photo and hold the last. Keep Frameport in the foreground during transfers. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 
@@ -20,6 +20,10 @@ For a Linux build use Go 1.24.4+, JDK 17+, zip, Android SDK 35 with build tools 
 go test -race -tags mobiletest ./...
 bash android/build.sh
 ```
+
+## Mac camera connection
+
+For the camera socket only, Frameport requests a receive buffer of up to 2 MiB and more frequent TCP acknowledgments. If macOS declines the options, imports can continue. Use **Copy transfer log** after an import to check the actual receive buffer and available TCP window, RTT and out-of-order counters.
 
 ## Mac build and test
 
