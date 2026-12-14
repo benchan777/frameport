@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.36
+
+- **Stop now** interrupts a single photo or batch on either platform. Frameport discards partial files, keeps completed photos and indicates when a reconnect is needed.
+- Mac transfer logs include individual pauses, socket read timing, TCP and receive queue samples, and aggregate AWDL traffic where available.
+- Android 11 and later offer **Use Android’s Save dialog** for Fast connect. This opt-in mode pre-fills the camera network, requests system approval and checks for a new local route with no other visible Wi-Fi connection. Android keeps saved networks and controls switching.
+
 ## 0.35
 
 Fast connect now starts Bluetooth before opening Android Wi-Fi settings. The paired camera can finish preparing RAW transfer and starting its network while Settings is open. Frameport resumes joining on return. Automatic joins request low-latency Wi-Fi earlier and log the time the lock has been held.

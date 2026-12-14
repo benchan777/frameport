@@ -40,10 +40,19 @@ func TestTransferTiming(t *testing.T) {
 // and a deliberate gap inside a second packet. No diagnostic commands
 // should reach the camera. Check that no filename or directory leaks.
 func TestTransferReport(t *testing.T) {
+	for _, mode := range []string{"saved", "aligned", "blocked"} {
+		t.Run(mode, func(t *testing.T) { runPhoto(t, mode) })
+	}
+}
+func runPhoto(t *testing.T, mode string) {
 	oldCam, oldFolder, oldPublish, oldRadio := cam, folder, publishPhoto, radioSample
 	defer func() { cam, folder, publishPhoto, radioSample = oldCam, oldFolder, oldPublish, oldRadio }()
 	folder = t.TempDir()
 	publishPhoto = nil
+	if err := os.WriteFile(filepath.Join(folder, "prior.raf"), []byte("saved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop := request{Action: "stopImport", Version: version, Token: 9}
 	radioSample = func(ctx context.Context, _ net.Conn) string { return "RSSI -51 dBm" }
 	left, right := net.Pipe()
 	defer left.Close()
@@ -101,6 +110,25 @@ func TestTransferReport(t *testing.T) {
 						if _, e = right.Write(payload[:100]); e != nil {
 							return e
 						}
+						if mode != "saved" {
+							stale := stop
+							stale.Token++
+							if v, _ := action(stale); v != "pending" {
+								return fmt.Errorf("wrong task accepted")
+							}
+							for i := 0; i < 2; i++ {
+								if v, _ := action(stop); v != "stopping" {
+									return fmt.Errorf("stop refused: %v", v)
+								}
+							}
+							if mode == "blocked" {
+								var buf [1]byte
+								if _, e := right.Read(buf[:]); !errors.Is(e, io.EOF) {
+									return fmt.Errorf("session still active: %v", e)
+								}
+								return nil
+							}
+						}
 						time.Sleep(230 * time.Millisecond)
 						if _, e = right.Write(payload[100:]); e != nil {
 							return e
@@ -119,11 +147,28 @@ func TestTransferReport(t *testing.T) {
 			return nil
 		}()
 	}()
-	if _, e := action(request{Action: "import", Version: version}); e != nil {
+	v, e := action(request{Action: "import", Version: version, Token: 9})
+	if e != nil {
 		t.Fatal(e)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+	if mode != "saved" {
+		m := v.(map[string]any)
+		if m["stopped"] != true || m["offline"] != (mode == "blocked") || cam.lost != (mode == "blocked") || cam.failedCount != 0 || cam.savedCount != 0 || !strings.Contains(cam.lastTransfer, "stopped by user") {
+			t.Fatalf("%v %v", v, cam.lastTransfer)
+		}
+		if f, e := os.ReadDir(folder); e != nil || len(f) != 1 || f[0].Name() != "prior.raf" {
+			t.Fatal("unexpected files", f, e)
+		}
+		if got, e := os.ReadFile(filepath.Join(folder, "prior.raf")); e != nil || string(got) != "saved" {
+			t.Fatal("previous file damaged")
+		}
+		if activeImport.Load() != nil || currentPhoto.Load() != nil {
+			t.Fatal("job still active")
+		}
+		return
 	}
 	if got, err := os.ReadFile(filepath.Join(folder, filename)); err != nil || !bytes.Equal(got, data) {
 		t.Fatal("photo mismatch")
@@ -153,7 +198,7 @@ func TestPhotoIdleDeadline(t *testing.T) {
 	defer right.Close()
 	// Deliberately exceed one window while making progress.
 	const idle = 250 * time.Millisecond
-	r := idleReader{left, idle}
+	r := idleReader{nil, left, idle}
 	go func() {
 		for i := 0; i < 5; i++ {
 			time.Sleep(80 * time.Millisecond)
@@ -206,4 +251,35 @@ type readDeadlineSpy struct {
 func (s *readDeadlineSpy) SetReadDeadline(t time.Time) error {
 	s.count++
 	return s.Conn.SetReadDeadline(t)
+}
+
+func TestStopDuringPublish(t *testing.T) {
+	j := &photoJob{version: 1, index: 2, token: 3}
+	currentPhoto.Store(j)
+	defer currentPhoto.Store(nil)
+	if !j.seal() || stopPhoto(request{Version: 1, Index: 2, Token: 3}) != "saving" || j.stopped.Load() {
+		t.Fatal("save interrupted")
+	}
+}
+
+func TestPauseSamples(t *testing.T) {
+	start := time.Now()
+	p := &pauseProbe{read: 565 * time.Millisecond}
+	for i := 1; i <= 11; i++ {
+		p.ring[i-1] = pauseSample{at: start.Add(time.Duration(i) * 50 * time.Millisecond), tcp: true, peer: true, window: 512, rtt: 3, peerBytes: uint32(4 * i), queue: 0, rx: 5678}
+		p.next++
+	}
+	p.gap(start, start, start.Add(570*time.Millisecond), 2, 4100, 20)
+	for _, s := range []string{"#2 at 4100 B", "gap 570 ms", "in read 565 ms", "outside 5 ms", "11 samples", "TCP over 500 ms", "RX 0 B", "AWDL traffic 40 B", "queue peak 0 B"} {
+		if !strings.Contains(p.lines[0], s) {
+			t.Fatal(p.lines)
+		}
+	}
+	for i := 1; i <= 55; i++ {
+		a := start.Add(time.Duration(i) * time.Second)
+		p.gap(start, a, a.Add(570*time.Millisecond), 2, 5100, 20)
+	}
+	if len(p.lines) != 40 || !strings.Contains(p.lines[39], "TCP delta unavailable") || !strings.Contains(p.lines[39], "start spacing 1000 ms") {
+		t.Fatal(p.lines[39])
+	}
 }

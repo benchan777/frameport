@@ -63,6 +63,10 @@ function showWifiChoice(){
  const fast=$('preferFast').checked
  $('speedChoice').hidden=!idle||otherWifi<1
  $('fastConnect').hidden=fast
+ if($('saveWifi').checked){
+  $('speedHint').textContent=(fast?'':'Tap Fast connect. ')+'Approve the X-E5 in Android’s Save dialog. If asked, stay connected without internet.'
+  return
+ }
  $('speedHint').textContent=fast
   ? 'Bluetooth will connect while Wi-Fi settings are open. Disconnect the current network, leave Wi-Fi on and return.'
   : 'For faster imports, tap Fast connect, disconnect your current network and return. Leave Wi-Fi on.'
@@ -78,6 +82,12 @@ function prepareCamera(fast){
  beginConnection(true,fast).catch(fail)
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ const save=$('saveWifi')
+ if(Native.canSaveWifi?.()){
+  $('saveWifiRow').hidden=false
+  save.checked=Native.useSaveWifi()
+  save.onchange=()=>{Native.saveWifiChoice(save.checked);showWifiChoice()}
+ }
  const toggle=$('preferFast')
  toggle.checked=Native.preferFast?.()===true
  toggle.onchange=()=>{Native.saveFast(toggle.checked);showWifiChoice()}

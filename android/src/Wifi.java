@@ -2,6 +2,9 @@ package app.frameport;
 
 import android.net.*;
 import android.net.wifi.WifiNetworkSpecifier;
+import android.net.wifi.WifiNetworkSuggestion;
+import java.util.ArrayList;
+import java.util.HashSet;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.content.Intent;
@@ -22,6 +25,10 @@ final class Wifi {
     private volatile String performanceStatus="off";
     private long heldSince;
     private volatile String beforeJoin="unknown";
+    static final int SAVE=74;
+    private boolean saveOnJoin, savedRoute;
+    private JSONObject saving;
+    private final HashSet<Network> previous=new HashSet<>();
     private long prepared;
     private boolean inSettings,paused;
     private JSONObject pendingReturn;
@@ -68,6 +75,11 @@ final class Wifi {
         prepared=session;
         setup="no other Wi-Fi";
         if(otherConnections()<=0)return;
+        if(Build.VERSION.SDK_INT>=30 && app.prefs.getBoolean("saveWifi",false)){
+            saveOnJoin=true;
+            setup="Android Save dialog selected";
+            return;
+        }
         try{
             app.startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
             inSettings=true;
@@ -98,6 +110,7 @@ final class Wifi {
         if(pendingReturn!=null)fail(pendingReturn,"Fast connect was stopped.");
         pendingReturn=null;
         inSettings=paused=false;
+        saveOnJoin=false;
         prepared=0;
     }
     // Start the request before the first thumbnail. The import takes
@@ -136,11 +149,12 @@ final class Wifi {
     void sample(JSONObject q){
         Network n=Network.fromNetworkHandle(q.optLong("Network"));
         boolean automatic=n.equals(camera);
+        boolean saved=automatic&&savedRoute;
         String before=automatic?beforeJoin:"manual";
         String lock=performanceStatus+(heldSince==0?"":" for "+(android.os.SystemClock.elapsedRealtime()-heldSince)+" ms");
         workers.execute(()->{
             StringBuilder s=new StringBuilder("API ").append(Build.VERSION.SDK_INT);
-            s.append(automatic?" · automatic":" · manual");
+            s.append(saved?" · Android saved network":automatic?" · automatic":" · manual");
             try{
                 s.append(" · power saver ").append(power.isPowerSaveMode()?"on":"off");
                 s.append(" · screen ").append(power.isInteractive()?"on":"off");
@@ -177,6 +191,10 @@ final class Wifi {
 
     void release(){
         cancelSetup(prepared);
+        if(saving!=null)fail(saving,"Camera Wi-Fi setup canceled.");
+        saving=null;
+        savedRoute=false;
+        previous.clear();
         performance(false);
         if(request!=null){
             try{manager.unregisterNetworkCallback(request);}catch(IllegalArgumentException ignored){}
@@ -184,9 +202,61 @@ final class Wifi {
         request=null;
         camera=null;
     }
+    // Android 11+ lets the user save one normal network. Unlike an
+    // app-only request, this can switch the primary connection. Saving
+    // alone is never taken as evidence that the switch actually happened.
+    private void saveNetwork(JSONObject q){
+        try{
+            for(Network n:manager.getAllNetworks())previous.add(n);
+            WifiNetworkSuggestion.Builder spec=new WifiNetworkSuggestion.Builder().setSsid(q.optString("Text"));
+            if(!q.optString("Key").isEmpty())spec.setWpa2Passphrase(q.optString("Key"));
+            ArrayList<WifiNetworkSuggestion> list=new ArrayList<>();
+            list.add(spec.build());
+            saving=q;
+            app.startActivityForResult(new Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
+                .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST,list),SAVE);
+        }catch(RuntimeException e){
+            saving=null;
+            reply(q,"Key","saved","Error","Android’s Save dialog is unavailable. Choose the X-E5 in Wi-Fi settings.");
+        }
+    }
+    void saveResult(int result,Intent data){
+        JSONObject q=saving;
+        if(q==null)return;
+        ArrayList<Integer> codes=data==null?null:data.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST);
+        if(result!=android.app.Activity.RESULT_OK||codes==null||codes.size()!=1||
+           (codes.get(0)!=Settings.ADD_WIFI_RESULT_SUCCESS&&codes.get(0)!=Settings.ADD_WIFI_RESULT_ALREADY_EXISTS)){
+            saving=null;
+            reply(q,"Key","saved","Error","Camera Wi-Fi wasn’t saved. Choose the X-E5 in Wi-Fi settings to continue.");
+            return;
+        }
+        String host=q.optString("Host");
+        checkSaved(q,host,48);
+    }
+    private void checkSaved(JSONObject q,String host,int remaining){
+        if(saving!=q)return;
+        Network n=localRoute(host);
+        // Never reuse the home router (it can have the camera's IP) or
+        // silently fall back to a concurrent local-only network request.
+        if(n!=null&&!previous.contains(n)&&others(n)==0){
+            saving=null;
+            savedRoute=true;
+            camera=n;
+            warmup();
+            reply(q,"Network",n.getNetworkHandle(),"Text","Android Save · new local route · other Wi-Fi 0");
+        }else if(remaining==0){
+            saving=null;
+            reply(q,"Key","saved","Error","Android hasn’t switched to the X-E5 alone. Select it in Wi-Fi settings, then return.");
+        }else ui.postDelayed(()->checkSaved(q,host,remaining-1),250);
+    }
     void join(JSONObject q){
+        boolean useSave=saveOnJoin;
         release();
         beforeJoin=count(others(null));
+        if(useSave&&Build.VERSION.SDK_INT>=30){
+            saveNetwork(q);
+            return;
+        }
         WifiNetworkSpecifier.Builder spec=new WifiNetworkSpecifier.Builder().setSsid(q.optString("Text"));
         String key=q.optString("Key");
         if(!key.isEmpty())spec.setWpa2Passphrase(key);
@@ -214,9 +284,8 @@ final class Wifi {
         };
         manager.requestNetwork(r,request,ui,55000);
     }
-    void route(JSONObject q){
+    private Network localRoute(String host){
         // Only return a local Wi-Fi route, never cellular or a VPN.
-        String host=q.optString("Text");
         if(host.matches("[0-9.]{7,15}"))try{
             java.net.InetAddress ip=java.net.InetAddress.getByName(host);
             for(Network n:manager.getAllNetworks()){
@@ -224,10 +293,15 @@ final class Wifi {
                 LinkProperties p=manager.getLinkProperties(n);
                 if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)||p==null)continue;
                 for(RouteInfo route:p.getRoutes())if(!route.isDefaultRoute()&&route.matches(ip)){
-                    reply(q,"Network",n.getNetworkHandle());return;
+                    return n;
                 }
             }
         }catch(Exception ignored){}
-        fail(q,"No local camera Wi-Fi route.");
+        return null;
+    }
+    void route(JSONObject q){
+        Network n=localRoute(q.optString("Text"));
+        if(n==null||previous.contains(n)||(!previous.isEmpty()&&others(n)!=0))fail(q,"No local camera Wi-Fi route.");
+        else reply(q,"Network",n.getNetworkHandle());
     }
 }

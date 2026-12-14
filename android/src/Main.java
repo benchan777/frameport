@@ -109,6 +109,9 @@ public final class Main extends Activity {
     @Override protected void onPause(){wifi.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();wifi.onResume();}
     private final class Bridge {
+        @JavascriptInterface public boolean canSaveWifi(){return Build.VERSION.SDK_INT>=30;}
+        @JavascriptInterface public boolean useSaveWifi(){return prefs.getBoolean("saveWifi",false);}
+        @JavascriptInterface public void saveWifiChoice(boolean enabled){prefs.edit().putBoolean("saveWifi",enabled).apply();}
         @JavascriptInterface public boolean preferFast(){return prefs.getBoolean("preferFast",false);}
         @JavascriptInterface public void saveFast(boolean value){prefs.edit().putBoolean("preferFast",value).apply();}
         @JavascriptInterface public void checkWifi(){
@@ -167,6 +170,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==Wifi.SAVE){wifi.saveResult(result,data);return;}
         files.result(code,result,data);
     }
     private void handle(JSONObject q){

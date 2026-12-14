@@ -107,6 +107,9 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 	if d != nil {
 		d.verify = time.Since(verify)
 		verify = time.Time{}
+		if d.job != nil && !d.job.seal() {
+			return "", errStopped
+		}
 		start := time.Now()
 		defer func() { d.publish = time.Since(start) }()
 	}
@@ -149,6 +152,9 @@ func disconnect() {
 	}
 }
 func action(q request) (any, error) {
+	if q.Action == "stopImport" {
+		return stopPhoto(q), nil
+	}
 	if q.Action == "cameraReportDetails" {
 		config.Lock()
 		report := config.lastReport
@@ -297,7 +303,7 @@ func action(q request) (any, error) {
 			state := "complete"
 			if q.Done < q.Count {
 				if q.Stopped {
-					state = "stopped after photo"
+					state = "stopped by user"
 				} else {
 					state = "interrupted"
 				}
@@ -376,61 +382,7 @@ func action(q request) (any, error) {
 		}
 		return map[string]any{"name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
-		start := time.Now()
-		d := &transferTrace{started: start, destination: "local folder"}
-		if publishPhoto != nil {
-			d.destination = "Android provider"
-		}
-		state := "transfer mode"
-		var meter *importMeter
-		cam.traceLine(fmt.Sprintf("Import started · object %08X", id))
-		defer func() {
-			var bytes, size uint32
-			if meter != nil {
-				bytes = meter.received.Load()
-				size = meter.total
-			}
-			if state == "saved" {
-				cam.savedCount++
-				cam.savedBytes += uint64(size)
-			} else {
-				cam.failedCount++
-				state = "failed during " + state
-			}
-			cam.lastTransfer = d.report(state, bytes, size)
-			cam.traceLine(fmt.Sprintf("Import %s · received %d of %d B · %d ms", state, bytes, size, time.Since(start).Milliseconds()))
-		}()
-		if e := cam.set(0xd226, 2); e != nil {
-			return nil, e
-		}
-		defer func() { _ = cam.set(0xd226, 0) }()
-		state = "original metadata"
-		name, size, restore, e := cam.originalInfo(id)
-		if restore {
-			defer func() { _ = cam.set(0xd227, 0) }()
-		}
-		if e != nil {
-			return nil, e
-		}
-		state = "opening destination"
-		d.setup = time.Since(start)
-		meter = &importMeter{trace: d, version: version, index: q.Index, token: q.Token, name: name, total: size}
-		cam.meter = meter
-		activeImport.Store(meter)
-		defer func() { activeImport.Store(nil); cam.meter = nil }()
-		saved, err := saveTracked(folder, name, size, func(w io.Writer) error {
-			state = "download"
-			e := cam.download(w, id, size)
-			if e == nil {
-				state = "file verification or save"
-			}
-			return e
-		}, d)
-		if err != nil {
-			return nil, err
-		}
-		state = "saved"
-		return map[string]any{"name": saved, "size": size, "rate": mbps(size, d.download)}, nil
+		return importOriginal(q, id)
 	}
 	return nil, errors.New("unknown request")
 }
@@ -478,4 +430,76 @@ func serve() string {
 	})}
 	go srv.Serve(ln)
 	return "http://" + host + "/" + token
+}
+
+func importOriginal(q request, id uint32) (result any, err error) {
+	job := &photoJob{version: q.Version, index: q.Index, token: q.Token, link: cam.Conn}
+	cam.job = job
+	currentPhoto.Store(job)
+	defer func() { currentPhoto.Store(nil); cam.job = nil }()
+	start := time.Now()
+	d := &transferTrace{started: start, destination: "local folder", job: job}
+	if publishPhoto != nil {
+		d.destination = "Android provider"
+	}
+	state := "transfer mode"
+	var meter *importMeter
+	cam.traceLine(fmt.Sprintf("Import started · object %08X", id))
+	defer func() {
+		var bytes, size uint32
+		if meter != nil {
+			bytes = meter.received.Load()
+			size = meter.total
+		}
+		if !job.seal() {
+			state = "stopped by user"
+			if job.closed {
+				cam.lost = true
+			}
+			if cam.lost {
+				state += " · session ended"
+			}
+			result = map[string]any{"stopped": true, "offline": cam.lost}
+			err = nil
+		} else if state == "saved" {
+			cam.savedCount++
+			cam.savedBytes += uint64(size)
+		} else {
+			cam.failedCount++
+			state = "failed during " + state
+		}
+		cam.lastTransfer = d.report(state, bytes, size)
+		cam.traceLine(fmt.Sprintf("Import %s · received %d of %d B · %d ms", state, bytes, size, time.Since(start).Milliseconds()))
+	}()
+	if e := cam.set(0xd226, 2); e != nil {
+		return nil, e
+	}
+	defer func() { _ = cam.set(0xd226, 0) }()
+	state = "original metadata"
+	name, size, restore, e := cam.originalInfo(id)
+	if restore {
+		defer func() { _ = cam.set(0xd227, 0) }()
+	}
+	if e != nil {
+		return nil, e
+	}
+	state = "opening destination"
+	d.setup = time.Since(start)
+	meter = &importMeter{trace: d, version: version, index: q.Index, token: q.Token, name: name, total: size}
+	cam.meter = meter
+	activeImport.Store(meter)
+	defer func() { activeImport.Store(nil); cam.meter = nil }()
+	saved, err := saveTracked(folder, name, size, func(w io.Writer) error {
+		state = "download"
+		e := cam.download(w, id, size)
+		if e == nil {
+			state = "file verification or save"
+		}
+		return e
+	}, d)
+	if err != nil {
+		return nil, err
+	}
+	state = "saved"
+	return map[string]any{"name": saved, "size": size, "rate": mbps(size, d.download)}, nil
 }

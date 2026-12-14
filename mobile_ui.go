@@ -26,7 +26,8 @@ func mobileHTML() string {
 ` + s[end:]
 	return androidLabel(strings.NewReplacer(
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>
-<label><span><b>Prefer fast connect</b><small>Start Bluetooth and open Wi-Fi settings if another network is active. Disconnect that network, keep Wi-Fi on and return to continue.</small></span><input type="checkbox" role="switch" class="toggle" id="preferFast"></label>`,
+<label><span><b>Prefer fast connect</b><small>Use Fast connect from the main button when another Wi-Fi network is active.</small></span><input type="checkbox" role="switch" class="toggle" id="preferFast"></label>
+<label id="saveWifiRow" hidden><span><b>Use Android’s Save dialog</b><small>Fast connect can ask Android to save the camera password and switch networks. Approve Save when prompted. Android keeps this network after disconnecting.</small></span><input type="checkbox" role="switch" class="toggle" id="saveWifi"></label>`,
 		`<div id="quickWarning"`, `<div id="speedChoice" class="singleSteps" hidden><span id="speedHint"></span><button id="fastConnect">Fast connect</button></div>
 <div id="quickWarning"`,
 		"<title>", `<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>`,

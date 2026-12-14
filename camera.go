@@ -20,6 +20,7 @@ const photoIdleTimeout = 30 * time.Second
 // Each read, including a fragmented header or the final PTP reply, gets
 // its own idle window. A large object may take much longer in total.
 type idleReader struct {
+	probe *pauseProbe
 	net.Conn
 	timeout time.Duration
 }
@@ -28,7 +29,13 @@ func (r idleReader) Read(p []byte) (int, error) {
 	if err := r.SetReadDeadline(time.Now().Add(r.timeout)); err != nil {
 		return 0, err
 	}
-	return r.Conn.Read(p)
+	if r.probe == nil {
+		return r.Conn.Read(p)
+	}
+	start := time.Now()
+	n, err := r.Conn.Read(p)
+	r.probe.read = time.Since(start)
+	return n, err
 }
 
 type camera struct {
@@ -40,6 +47,7 @@ type camera struct {
 	name         string
 	ids          []uint32
 	meter        *importMeter
+	job          *photoJob
 	lastTransfer string
 }
 
@@ -71,6 +79,13 @@ type rejected uint16
 
 func (e rejected) Error() string { return fmt.Sprintf("camera response %04X", uint16(e)) }
 func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err error) {
+	if c.job != nil && c.job.stopped.Load() {
+		// Allow only the two transfer-mode resets on an aligned session.
+		reset := code == 0x1016 && len(args) == 1 && (args[0] == 0xd226 || args[0] == 0xd227) && len(data) == 2 && u16(data) == 0
+		if !reset {
+			return nil, errStopped
+		}
+	}
 	if c.start.IsZero() {
 		c.start = time.Now()
 	}
@@ -80,7 +95,7 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 	t := time.Now()
 	if code == 0x101b && len(args) == 3 && c.meter != nil && c.meter.trace != nil {
 		d := c.meter.trace
-		d.current = chunkTrace{start: t}
+		d.current = chunkTrace{start: t, offset: args[1]}
 		defer func() { d.endChunk(args[1], args[2], err, time.Now()) }()
 	}
 	defer func() {
@@ -110,7 +125,11 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 	var reader io.Reader = c
 	if code == 0x101b {
 		limit = photoIdleTimeout
-		reader = idleReader{c.Conn, limit}
+		var probe *pauseProbe
+		if c.meter != nil && c.meter.trace != nil {
+			probe = c.meter.trace.probe
+		}
+		reader = idleReader{probe, c.Conn, limit}
 	}
 	c.SetDeadline(time.Now().Add(limit))
 	c.tx++
@@ -319,6 +338,9 @@ func (c *camera) download(w io.Writer, id, size uint32) error {
 		b, e := c.query(0x101b, id, pos, n)
 		if e != nil {
 			return e
+		}
+		if c.job != nil && c.job.stopped.Load() {
+			return errStopped
 		}
 		if len(b) == 0 || len(b) > int(n) {
 			return errors.New("unexpected image length")

@@ -8,7 +8,9 @@ The Android app uses the same Go camera code, gallery, progress indicators, diag
 
 Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
 
-**Connect to X-E5** keeps the usual automatic flow. When another Wi-Fi connection is active, **Fast connect** starts Bluetooth first and opens Android Wi-Fi settings while camera setup continues. New pairings finish their confirmation first. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Frameport cannot force the phone to use a single radio connection or change saved networks.
+**Connect to X-E5** keeps the usual automatic flow. When another Wi-Fi connection is active, **Fast connect** starts Bluetooth first and opens Android Wi-Fi settings while camera setup continues. New pairings finish their confirmation first. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Android controls whether it keeps both Wi-Fi connections.
+
+On Android 11 or later, **Settings → Use Android’s Save dialog** is an optional Fast connect alternative. When another network is active, Frameport prepares the camera over Bluetooth, then asks Android to save the X-E5 Wi-Fi credentials. Approve **Save** and choose to stay connected without internet if prompted. Android keeps the saved network until you forget it in Settings. Frameport waits up to 12 seconds after approval for a new local camera route with no other visible Wi-Fi connection. If Android stays on a previous network, choose the X-E5 in Wi-Fi settings and return. A previously saved network may still require manual selection. Android manages disconnecting from a saved network. The Release camera Wi-Fi option can release an app-requested connection only.
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
@@ -24,6 +26,8 @@ bash android/build.sh
 ## Mac camera connection
 
 For the camera socket only, Frameport requests a receive buffer of up to 2 MiB and more frequent TCP acknowledgments. If macOS declines the options, imports can continue. Use **Copy transfer log** after an import to check the actual receive buffer and available TCP window, RTT and out-of-order counters.
+
+On Mac, pauses of at least 200 ms between payload reads also show the file offset, time spent inside and outside the socket read, spacing between pauses and passive samples taken approximately every 50 ms. The log includes socket backlog, TCP receive counters, receive window, smoothed RTT and system-wide AWDL traffic totals when available. The sampling interval and coverage matter. The counters cannot determine which device caused a radio pause.
 
 ## Mac build and test
 
@@ -49,7 +53,7 @@ During the download Frameport samples the camera connection every five seconds. 
 
 1. Turn on the X-E5 and disconnect any phone using the camera. Select **Connect to X-E5**. If needed, enable pairing on the camera and confirm matching codes on both devices.
 2. Allow Bluetooth and local network access. macOS may require Location Services permission to identify Wi-Fi networks. Frameport does not request coordinates. The camera network may interrupt internet access.
-3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop after photo** lets the current file finish.
+3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop after photo** lets the current file finish. **Stop now** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
 Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.

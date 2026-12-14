@@ -38,6 +38,50 @@ func init() {
 	if fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "getsockopt"); err == nil {
 		purego.RegisterFunc(&info, fn)
 	}
+	platformProbe = func(link net.Conn) func() pauseSample {
+		tcp, ok := link.(*net.TCPConn)
+		if !ok {
+			return nil
+		}
+		raw, e := tcp.SyscallConn()
+		if e != nil {
+			return nil
+		}
+		var index int
+		if peer, e := net.InterfaceByName("awdl0"); e == nil {
+			index = peer.Index
+		}
+		return func() pauseSample {
+			s := pauseSample{queue: -1}
+			_ = raw.Control(func(fd uintptr) {
+				if v, e := syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_NREAD); e == nil {
+					s.queue = v
+				}
+				var buf [256]byte
+				size := uint32(len(buf))
+				if info != nil && info(int32(fd), syscall.IPPROTO_TCP, 0x106, &buf, &size) == 0 && size >= 104 {
+					s.tcp = true
+					s.window, s.rtt = u32(buf[36:]), u32(buf[44:])
+					s.packets, s.rx, s.disorder = le.Uint64(buf[80:]), le.Uint64(buf[88:]), le.Uint64(buf[96:])
+				}
+			})
+			// Aggregate interface counters only. AWDL can be idle during radio
+			// scheduling, so a zero delta does not rule out off-channel activity.
+			if index != 0 {
+				if b, e := syscall.RouteRIB(syscall.NET_RT_IFLIST, index); e == nil {
+					msgs, _ := syscall.ParseRoutingMessage(b)
+					for _, m := range msgs {
+						if a, ok := m.(*syscall.InterfaceMessage); ok && int(a.Header.Index) == index {
+							s.peer = true
+							s.peerBytes = a.Header.Data.Ibytes + a.Header.Data.Obytes
+							break
+						}
+					}
+				}
+			}
+			return s
+		}
+	}
 	socketDetail = func(fd uintptr) string {
 		s := ""
 		if v, e := syscall.GetsockoptInt(int(fd), syscall.IPPROTO_TCP, syscall.TCP_SENDMOREACKS); e == nil {

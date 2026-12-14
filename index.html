@@ -188,7 +188,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 #statsLog{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:965px){header>.row{gap:7px}#statsLaunch,#backupLaunch,#settings,#leave{padding:7px 9px}#statsLaunch svg,#backupLaunch svg{display:none}}
 </style>
-<header><strong><i></i>Frameport <small style="font-size:12px">0.35</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
+<header><strong><i></i>Frameport <small style="font-size:12px">0.36</small></strong><div class="row"><span id="state">Gallery offline</span><button id="leave" hidden>Disconnect</button><button id="statsLaunch" aria-haspopup="dialog" aria-controls="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V12M11 19V5M18 19V9" stroke-width="3"/></svg>Camera stats</button><button id="backupLaunch" aria-haspopup="dialog" aria-controls="backups"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>Backup &amp; Restore</button><button id="settings" aria-haspopup="dialog" aria-controls="preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4l.6 2.6 1.9.9L19 4l2.5 3.6-1.9 2.2.3 2.1 2.2 1.8-1.4 4-2.9-.2-1.6 1.4-.3 2.9-4.3.4-1.1-2.6-2-.7L6 20.3l-3-3 1.2-2.6-.7-2L1 11.5l.8-4.2 2.9-.2 1.5-1.6L6 3l3.5 0Z" transform="translate(1,1) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div></header>
 <dialog id="stats" aria-labelledby="statsTitle">
  <div class="row spread"><h2 id="statsTitle">Camera stats</h2><button class="link" id="statsClose" aria-label="Close camera stats">×</button></div>
  <div class="row spread statHead"><div><h3>Fujifilm X-E5</h3><small id="statsDate">Bluetooth connection</small></div>
@@ -289,7 +289,8 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:6px}
 <p style="margin-top:18px"><b>RAW photos</b> · Frameport uses Bluetooth to enable .RAF transfer before Wi-Fi starts.</p></section>
 <section hidden id="gallery"><div class="row spread"><div><h2 id="count"></h2><div id="rawGallery" class="raw" hidden></div></div><div class="row"><button id="select">Select page</button><button id="clear">Clear</button><button id="save" class="primary">Import</button></div></div>
 <section hidden id="importPanel" aria-label="Import progress">
-<div class="row spread"><span id="importTitle" role="status"></span><button id="cancel">Stop after photo</button><button hidden id="dismissImport">Dismiss</button></div>
+<div class="row spread"><span id="importTitle" role="status"></span><div class="row"><button id="cancel">Stop after photo</button><button id="stopNow">Stop now</button></div><button hidden id="dismissImport">Dismiss</button></div>
+<div id="stopHint" class="muted" role="status"></div>
 <div id="meters">
 <div class="meter"><div class="meterLine"><label for="batchBar">Overall</label><span id="batchCount"></span><b id="batchPct"></b></div>
 <progress max="1" value="0" id="batchBar" aria-describedby="batchEta"></progress><div class="eta" id="batchEta"></div></div>
@@ -1240,24 +1241,66 @@ function drawImport(p){
  $('fileBytes').textContent=!p.size?'Preparing…':received===p.size&&!p.saved?'Saving…':
   format(received)+' / '+format(p.size)+(unit===1000000?' MB':' KB')
 }
+let currentTask=null
+$('stopNow').onclick=async()=>{
+ const task=currentTask
+ if(!busy||!task||task.stopping)return
+ task.stopping=true
+ cancel=true
+ $('stopNow').disabled=$('cancel').disabled=true
+ $('importTitle').textContent='Stopping import…'
+ $('batchEta').textContent=$('fileEta').textContent=''
+ try{
+  // The stop request can reach the backend before the import request.
+  while(currentTask===task){
+   const state=await api('stopImport',task.i,{token:task.token})
+   if(currentTask!==task||state==='stopping')return
+   if(state==='saving'){
+    $('importTitle').textContent='Finishing the current save…'
+    $('stopHint').textContent='The photo was already verified. No more photos will start.'
+    return
+   }
+   await new Promise(r=>setTimeout(r,80))
+  }
+ }catch{
+  if(currentTask!==task)return
+  task.stopping=false
+  $('stopNow').disabled=false
+  $('importTitle').textContent='Stopping after this photo…'
+  $('stopHint').textContent='Couldn’t confirm the stop request. Try Stop now again.'
+ }
+}
 async function importOne(i,p){
  $('transferRate').textContent=''
  const token=++serial
+ const task=currentTask={i,token,stopping:false}
  let running=true,timer
  // Poll a local byte counter. Never queue polls behind the camera lock.
  async function sample(){
   try{
    const status=await api('importProgress',i,{token})
-   if(running){if(status)Object.assign(p,status);drawImport(p)}
+   if(running&&!task.stopping){if(status)Object.assign(p,status);drawImport(p)}
   }catch{/* The import request reports any file or connection error. */}
   finally{if(running)timer=setTimeout(sample,120)}
  }
  timer=setTimeout(sample,75)
  try{
   const result=await api('import',i,{token})
+  if(result.stopped){
+   progressBar('file',0)
+   progressBar('batch',p.slot/p.count)
+   $('fileBytes').textContent='Not saved'
+   $('transferRate').textContent=''
+   if(result.offline){
+    $('state').textContent='Gallery offline'
+    $('stopHint').textContent='Camera session ended. Disconnect and reconnect to import again.'
+   }else $('stopHint').textContent='The unfinished photo was discarded.'
+   return false
+  }
   Object.assign(p,{name:result.name,size:result.size,received:result.size,rate:result.rate,saved:true})
   drawImport(p)
- }finally{running=false;clearTimeout(timer)}
+  return true
+ }finally{currentTask=null;running=false;clearTimeout(timer)}
 }
 function dismissImport(){
  if(!busy){$('importPanel').hidden=true;$('scanbar').hidden=false}
@@ -1295,7 +1338,8 @@ on('save',async()=>{
  $('importPanel').dataset.result='running'
  $('importPanel').hidden=false
  $('dismissImport').hidden=true
- $('cancel').disabled=false
+ $('stopNow').hidden=$('stopNow').disabled=$('cancel').disabled=false
+ $('stopHint').textContent='Stop now discards the unfinished photo and may require reconnecting.'
  try{
   for(const i of ids){
    if(cancel)break
@@ -1304,7 +1348,7 @@ on('save',async()=>{
    estimate.begin(performance.now())
    const p={estimate,count,slot:done,name:gallery.cache.get(i)?.x.name||'',size:0,received:0,saved:false}
    drawImport(p)
-   await importOne(i,p)
+   if(!await importOne(i,p)){cancel=true;break}
    selected.delete(i);done++
    if(gallery?.offline&&done<count)throw Error('Camera disconnected. Reconnect to finish importing.')
   }
@@ -1320,7 +1364,8 @@ on('save',async()=>{
   const complete=done===count
   $('importPanel').dataset.result=complete?'done':'stopped'
   $('importTitle').textContent=(complete?'':failed?'Import failed · ':'Stopped · ')+'Saved '+done+' of '+count
-  $('cancel').hidden=true;$('dismissImport').hidden=false
+  $('stopNow').hidden=$('cancel').hidden=true;$('dismissImport').hidden=false
+  if(complete||failed||$('fileBytes').textContent!=='Not saved')$('stopHint').textContent=''
   if($('diag').open)logs().catch(fail)
   busy=false;pageInfo();paint()
  }

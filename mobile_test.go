@@ -210,3 +210,38 @@ func TestAndroidImportReleasesLockOnError(t *testing.T) {
 		}
 	}
 }
+
+func TestMobileSavedJoin(t *testing.T) {
+	old := mobileNetwork.Swap(0)
+	defer mobileNetwork.Store(old)
+	for _, ok := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		done := make(chan joinState, 1)
+		go func() {
+			done <- mobileJoin(ctx, joinTarget{"camera", "password", "192.168.0.1"}, func(string, string) {})
+		}()
+		select {
+		case <-ctx.Done():
+			t.Fatal("no device call")
+		case q := <-outbox:
+			if q.Op != "join" || q.Host != "192.168.0.1" || q.Text != "camera" || q.Key != "password" {
+				t.Fatal("missing join parameters")
+			}
+			r := deviceReply{ID: q.ID, Key: "saved"}
+			if ok {
+				r.Network = 234
+			} else {
+				r.Error = "Select camera manually."
+			}
+			postDevice(t, r)
+		}
+		s := <-done
+		cancel()
+		if ok && (s.Stage != "joined" || mobileNetwork.Load() != 234) || !ok && (s.Stage != "manual" || mobileNetwork.Load() != 0) {
+			t.Fatal(s)
+		}
+		if len(outbox) != 0 {
+			t.Fatal("unexpected retry or release")
+		}
+	}
+}

@@ -19,10 +19,10 @@ import (
 // Each Android request gets a separate reply channel. File-state notifications
 // are independent, and can arrive before the originating GATT write completes.
 type deviceCall struct {
-	Network       int64
-	ID, Session   int64
-	Op, Key, Text string
-	Data          []byte
+	Network             int64
+	ID, Session         int64
+	Op, Key, Text, Host string
+	Data                []byte
 }
 type deviceReply struct {
 	MTU              int
@@ -253,9 +253,9 @@ func phoneAction(q request) (any, error) {
 }
 func mobileJoin(ctx context.Context, t joinTarget, progress joinProgress) joinState {
 	progress("scan", "Approve the X-E5 Wi-Fi connection in Android.")
-	r, e := dispatch(ctx, 60*time.Second, deviceCall{Op: "join", Text: t.ssid, Key: t.key})
+	r, e := dispatch(ctx, 60*time.Second, deviceCall{Op: "join", Text: t.ssid, Key: t.key, Host: t.host})
 	if e != nil || r.Network == 0 {
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && r.Key != "saved" {
 			outbox <- deviceCall{Op: "release"}
 		}
 		if e != nil {
