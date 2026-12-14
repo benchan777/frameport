@@ -11,12 +11,12 @@ import (
 	"time"
 )
 
-type connectionSettings struct{ Gallery, Restore, SmallRequests, CameraBattery bool }
+type connectionSettings struct{ Gallery, Restore, SmallRequests bool }
 
 var options = struct {
 	sync.Mutex
 	connectionSettings
-}{connectionSettings: connectionSettings{true, true, true, true}}
+}{connectionSettings: connectionSettings{true, true, true}}
 
 func preferences() connectionSettings {
 	options.Lock()
@@ -27,7 +27,7 @@ func settingsFile() string { return filepath.Join(filepath.Dir(preference), "con
 func loadConnections() {
 	options.Lock()
 	defer options.Unlock()
-	v := connectionSettings{true, true, true, true}
+	v := connectionSettings{true, true, true}
 	if data, e := os.ReadFile(settingsFile()); e == nil {
 		candidate := v
 		if json.Unmarshal(data, &candidate) == nil {
@@ -43,8 +43,6 @@ func setOption(name string, on bool) error {
 	switch name {
 	case "autoGallery":
 		v.Gallery = on
-	case "cameraBattery":
-		v.CameraBattery = on
 	case "smallRequests":
 		v.SmallRequests = on
 	case "restore":
@@ -64,7 +62,7 @@ func setOption(name string, on bool) error {
 }
 func settingsHTML(body string) string {
 	v := preferences()
-	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "smallRequests": v.SmallRequests, "cameraBattery": v.CameraBattery} {
+	for id, on := range map[string]bool{"autoGallery": v.Gallery, "restore": v.Restore, "smallRequests": v.SmallRequests} {
 		if !on {
 			needle := "id=\"" + id + "\""
 			body = strings.Replace(body, needle+" checked", needle, 1)

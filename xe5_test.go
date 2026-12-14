@@ -30,6 +30,7 @@ func TestXE5Trace(t *testing.T) {
 					copy(hello[28:], []byte("X\x00-\x00E\x005\x00"))
 					b.Write(hello)
 					events, sets, capReads, info, thumb, lookups := 0, 0, 0, 0, 0, 0
+					viewerModes := 0
 					for {
 						x, e := frame(b)
 						if e != nil {
@@ -41,6 +42,9 @@ func TestXE5Trace(t *testing.T) {
 						switch op {
 						case 0x1002:
 						case 0x1003:
+							if viewerModes != 1 {
+								return fmt.Errorf("expected one playback transition, got %d", viewerModes)
+							}
 							expectedCaps, expectedThumb := 0, 1
 							if c.launch == 4 {
 								expectedCaps = 4
@@ -57,10 +61,22 @@ func TestXE5Trace(t *testing.T) {
 							if sets != 1 {
 								return fmt.Errorf("version sent %d times", sets)
 							}
-							return nil
+							_, err := b.Write(packet(3, resp, tx, nil))
+							return err
 						case 0x1016:
-							if _, e = frame(b); e != nil {
-								return e
+							payload, err := frame(b)
+							if err != nil {
+								return err
+							}
+							switch u32(x[12:]) {
+							case 0xdf01:
+								if len(payload) != 14 || u16(payload[12:]) != 20 {
+									return fmt.Errorf("unexpected playback mode %x", payload)
+								}
+								viewerModes++
+							case 0xdf28, 0xd226, 0xd227:
+							default:
+								return fmt.Errorf("unexpected property write %x", x[12:])
 							}
 							if u32(x[12:]) == 0xdf28 {
 								sets++
@@ -181,7 +197,12 @@ func TestXE5Trace(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			c.Write(packet(1, 0x1003, c.tx+1, nil))
+			previous := cam
+			defer func() { cam = previous }()
+			cam = &c
+			if _, err := action(request{Action: "disconnect", Version: version}); err != nil || cam != nil || c.lost {
+				t.Fatalf("unclean disconnect · %v · %s", err, c.history())
+			}
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}

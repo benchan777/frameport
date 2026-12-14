@@ -290,7 +290,7 @@ func (l *phoneLink) settings() error {
 	j.log("X-E5 firmware " + fw)
 	if j.stats {
 		j.canReadLens = props(lensProduct)&2 != 0
-		j.extraReads = readableStats(props)
+		j.extraReads = readableStats(props, true)
 		w.setupValues = map[string][]byte{}
 	}
 	if j.stats && !w.reconnected {

@@ -156,42 +156,6 @@ func disconnect() {
 	}
 }
 
-// A failed mode reset or an interrupted PTP transaction makes that
-// connection unsafe to reuse. Retry once without negotiating remote mode.
-func connectGallery(addr string, mode uint32, snap radio, token int) (*camera, error) {
-	var timing *galleryTiming
-	if newMonitor != nil {
-		timing = &galleryTiming{start: time.Now(), disabled: !preferences().CameraBattery}
-		if start := galleryScan.Load(); start != nil {
-			timing.scan = *start
-		}
-	}
-	for attempt := 0; ; attempt++ {
-		conn, err := dialCamera("tcp", addr, 6*time.Second)
-		if err != nil {
-			if attempt > 0 {
-				return nil, errors.New("camera connection lost during battery check · reconnect to the X-E5")
-			}
-			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
-		}
-		c := &camera{Conn: conn, launch: mode, raw: snap.RAW, timing: timing}
-		if timing != nil && !timing.disabled {
-			c.battery = newMonitor(attempt == 0 && token == snap.Epoch && snap.Network != "")
-		}
-		if err = c.setup(); err == nil {
-			return c, nil
-		}
-		if attempt == 0 && !c.lost && timing != nil && timing.checked {
-			c.call(0x1003, nil)
-		}
-		conn.Close()
-		if attempt != 0 || timing == nil || !timing.checked {
-			return nil, err
-		}
-		timing.recovery = "Gallery retried without battery check · " + err.Error()
-	}
-}
-
 func action(q request) (any, error) {
 	if q.Action == "stopImport" {
 		return stopPhoto(q), nil
@@ -244,14 +208,12 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		if newMonitor != nil {
+		if prepareWiFi != nil {
 			switch q.Action {
 			case "scan":
 				start := time.Now()
 				galleryScan.Store(&start)
-				if prepareWiFi != nil {
-					prepareWiFi()
-				}
+				prepareWiFi()
 			case "stop":
 				galleryScan.Store(nil)
 			}
@@ -318,8 +280,20 @@ func action(q request) (any, error) {
 			return nil, errors.New("enter the camera’s private IPv4 address")
 		}
 		disconnect()
-		c, e := connectGallery(ip.String()+":55740", mode, snap, q.Token)
+		var timing *galleryTiming
+		if prepareWiFi != nil {
+			timing = &galleryTiming{start: time.Now()}
+			if start := galleryScan.Load(); start != nil {
+				timing.scan = *start
+			}
+		}
+		conn, e := dialCamera("tcp", ip.String()+":55740", 6*time.Second)
 		if e != nil {
+			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
+		}
+		c := &camera{Conn: conn, launch: mode, raw: snap.RAW, timing: timing}
+		if e = c.setup(); e != nil {
+			conn.Close()
 			return nil, e
 		}
 		if snap.BluetoothHistory != "" {
@@ -356,16 +330,7 @@ func action(q request) (any, error) {
 		}
 		activeScan.Store(&scanningConn{cam.Conn, version})
 		defer activeScan.Store(nil)
-		if cam.battery != nil {
-			cam.battery.phase("Idle heartbeat")
-		}
 		_, err := cam.get(0xd212)
-		if cam.battery != nil {
-			cam.battery.phase("Browsing")
-			if err == nil {
-				return map[string]any{"battery": cam.battery.reading()}, nil
-			}
-		}
 		var rejectedCode rejected
 		if errors.As(err, &rejectedCode) {
 			return false, nil

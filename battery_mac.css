@@ -1,5 +1,0 @@
-#batteryGallery{position:relative;line-height:0;cursor:help;padding:6px 1px;border-radius:4px;color:var(--ink)}
-#batteryGallery:focus-visible{outline:2px solid currentColor;outline-offset:3px}
-#batteryHint{display:none;position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);z-index:12;white-space:nowrap;line-height:1.45;font-size:12px;font-weight:500;background:#252529;color:#fff;padding:7px 11px;border:1px solid #ffffff24;border-radius:7px;box-shadow:0 3px 12px #0002}
-#batteryGallery:hover #batteryHint,#batteryGallery:focus-visible #batteryHint{display:block}
-[data-theme=dark] #batteryHint{background:#efeff1;color:#222225}

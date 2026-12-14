@@ -39,38 +39,18 @@ func (r idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Installed only on macOS. The monitor belongs to a single Wi-Fi session
-// and observes status packets under the same lock as gallery requests.
-type batteryMonitor interface {
-	events([]byte)
-	beforeViewer(*camera) error
-	phase(string)
-	reading() *batteryReading
-	report() string
-}
-
-type batteryReading struct {
-	Bars         int
-	Time, Source string
-	Sequence     int
-}
-
-var newMonitor func(bool) batteryMonitor
-
 type camera struct {
 	net.Conn
 	scanState
-	launch          uint32
-	raw             rawTransfer
-	tx              uint32
-	name            string
-	ids             []uint32
-	meter           *importMeter
-	job             *photoJob
-	lastTransfer    string
-	battery         batteryMonitor
-	timing          *galleryTiming
-	batteryDeadline time.Time
+	launch       uint32
+	raw          rawTransfer
+	tx           uint32
+	name         string
+	ids          []uint32
+	meter        *importMeter
+	job          *photoJob
+	lastTransfer string
+	timing       *galleryTiming
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -141,9 +121,6 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		}
 	}()
 	limit := 25 * time.Second
-	if !c.batteryDeadline.IsZero() {
-		limit = time.Until(c.batteryDeadline)
-	}
 	if code == 0x1003 {
 		limit = 2 * time.Second
 	}
@@ -199,7 +176,7 @@ func (c *camera) set(p uint32, val uint16) error {
 	_, e := c.retry(0x1016, le.AppendUint16(nil, val), p)
 	return e
 }
-func (c *camera) openSession() error {
+func (c *camera) setup() error {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	hello := make([]byte, 82)
 	copy(hello, words(82, 1, 0x8f53e4f2, 0x5d48a5ad, 0xb7fb287, 0xd0ded5d3, 0))
@@ -254,13 +231,6 @@ func (c *camera) openSession() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return nil
-}
-
-func (c *camera) setup() error {
-	if err := c.openSession(); err != nil {
-		return err
-	}
 	if c.xe5() && c.launch == 4 {
 		for _, p := range []uint32{0xdf22, 0xdf25, 0xdf21, 0xdf24} {
 			b, err := c.query(0x1015, p)
@@ -272,22 +242,11 @@ func (c *camera) setup() error {
 			}
 		}
 	}
-	if c.battery != nil {
-		if err := c.battery.beforeViewer(c); err != nil {
-			return fmt.Errorf("battery check interrupted · %w", err)
-		}
-		c.battery.phase("Opening gallery")
-	}
 	start := time.Now()
 	err := c.viewer()
-	if err == nil {
-		if c.battery != nil {
-			c.battery.phase("Browsing")
-		}
-		if c.timing != nil {
-			c.timing.viewer = time.Since(start)
-			c.timing.ready = time.Now()
-		}
+	if err == nil && c.timing != nil {
+		c.timing.ready = time.Now()
+		c.timing.viewer = c.timing.ready.Sub(start)
 	}
 	return err
 }

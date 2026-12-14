@@ -23,9 +23,12 @@ const (
 	wakeUpMode    = "9C72C205-5740-4F17-9949-0D3FADF2F67A"
 )
 
-func readableStats(props func(string) uint) []string {
+func readableStats(props func(string) uint, mobile bool) []string {
 	var keys []string
 	for _, k := range []string{lensFirmware, "2A19", "2A24", "2A29", "2A27", "2A28", lensSerial, bodySerial, "2A25", syncLocation, resizeEnabled, resizeRate, iptcSetting, wakeUpMode, errorState} {
+		if !mobile && k == "2A19" {
+			continue
+		}
 		if props(k)&2 != 0 {
 			keys = append(keys, k)
 		}
@@ -51,9 +54,6 @@ func (j *settingsJob) readAdditionalStats(r *cameraReport) {
 			break
 		}
 		b, err := w.do("read", key, nil)
-		if j.batteryReading != nil {
-			j.batteryReading(r, key, b, err)
-		}
 		if err != nil {
 			w.trace("Skipped optional reading " + key[:4] + " · " + err.Error())
 			// A failed read callback has cleared the pending operation. On a timeout

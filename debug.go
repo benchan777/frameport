@@ -74,9 +74,6 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 				s += fmt.Sprintf(" · %d", out[0])
 			}
 		case 0xd212:
-			if c.battery != nil {
-				c.battery.events(out)
-			}
 			if len(out) > 2 && len(out) < 8 {
 				s += fmt.Sprintf(" short event %X", out)
 			}
@@ -84,12 +81,6 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 				for i := 0; i < min(64, int(u16(out))); i++ {
 					p := out[2+6*i:]
 					s += fmt.Sprintf(" %04X", u16(p))
-					if c.battery != nil {
-						switch u16(p) {
-						case 0x5001, 0xd242, 0xd36a:
-							s += fmt.Sprintf("=0x%08X", u32(p[2:]))
-						}
-					}
 					switch u16(p) {
 					case 0xdf00, 0xd222, 0xd244, 0xd620, 0xd220, 0xd400, 0xd401, 0xd52f:
 						s += fmt.Sprintf("=%d", u32(p[2:]))
@@ -108,22 +99,14 @@ func (c *camera) record(t time.Time, op uint16, args []uint32, payload, out []by
 	if e == nil && (op == 0x100a || op == 0x9055) {
 		s += fmt.Sprintf(" · JPEG %t", len(out) > 2 && out[0] == 255 && out[1] == 216)
 	}
-	elapsed := time.Since(t)
-	if !c.batteryDeadline.IsZero() && c.timing != nil {
-		c.timing.requests = append(c.timing.requests, fmt.Sprintf("  %s → %s · %s", tag, s, preciseMS(elapsed)))
-	}
-	c.traceLine(fmt.Sprintf("#%d %s → %s · %d ms", c.tx, tag, s, elapsed.Milliseconds()))
+	c.traceLine(fmt.Sprintf("#%d %s → %s · %d ms", c.tx, tag, s, time.Since(t).Milliseconds()))
 }
 
 // Durations use Go's monotonic clock. Milestones include any manual
 // approval time and are kept outside the rotating camera request log.
 type galleryTiming struct {
 	scan, start, ready, list, preview time.Time
-	viewer, battery                   time.Duration
-	checked                           bool
-	disabled                          bool
-	recovery                          string
-	requests                          []string
+	viewer                            time.Duration
 }
 
 func preciseMS(d time.Duration) string {
@@ -134,19 +117,6 @@ func (g *galleryTiming) report() string {
 	fmt.Fprintln(&b, "Connection timing")
 	if !g.scan.IsZero() {
 		fmt.Fprintf(&b, "Bluetooth scan to gallery request · %s\n", preciseMS(g.start.Sub(g.scan)))
-	}
-	if g.checked {
-		fmt.Fprintf(&b, "Battery check · %s · %d requests\n", preciseMS(g.battery), len(g.requests))
-		for _, s := range g.requests {
-			fmt.Fprintln(&b, s)
-		}
-	} else if g.disabled {
-		fmt.Fprintln(&b, "Battery check disabled · 0 requests")
-	} else {
-		fmt.Fprintln(&b, "Battery check skipped · 0 requests")
-	}
-	if g.recovery != "" {
-		fmt.Fprintln(&b, g.recovery)
 	}
 	if !g.ready.IsZero() {
 		fmt.Fprintf(&b, "Viewer setup · %s\n", preciseMS(g.viewer))

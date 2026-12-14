@@ -39,6 +39,8 @@ func checkLocation(self ID, ask bool) {
 }
 
 type macWiFi struct {
+	earlyAt              time.Time
+	earlyLog             string
 	iface, ssid, network ID
 	ctx                  context.Context
 	target               string
@@ -233,12 +235,6 @@ func init() {
 		if !validTarget(target) {
 			return manual("The camera didn’t send a usable network name and password.")
 		}
-		// The blocking CoreWLAN calls and their autoreleased objects share this
-		// worker thread and pool. Bluetooth and AppKit stay on the main thread.
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		pool := msg(cls("NSAutoreleasePool"), "new")
-		defer msg(pool, "drain")
 		if state := preparation.Load(); state != nil {
 			if detail := state.report.Load(); detail != nil {
 				progress(*detail, "")
@@ -246,20 +242,27 @@ func init() {
 				progress("Wi-Fi preparation still running", "")
 			}
 		}
+		if state, used := takeDiscovery(ctx, target, progress); used {
+			return state
+		}
+		if ctx.Err() != nil {
+			return manual("Wi-Fi setup interrupted.")
+		}
+		// The blocking CoreWLAN calls and their autoreleased objects share this
+		// worker thread and pool. Bluetooth and AppKit stay on the main thread.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		pool := msg(cls("NSAutoreleasePool"), "new")
+		defer msg(pool, "drain")
 		start := time.Now()
 		if !loadWiFi() {
 			return unavailableWiFi()
 		}
-		client := msg(cls("CWWiFiClient"), "sharedWiFiClient")
-		iface := msg(client, "interface")
-		progress.measured("Wi-Fi adapter setup", start, iface != 0)
-		if iface == 0 {
+		a := adapterFor(target.ssid)
+		progress.measured("Wi-Fi adapter setup", start, a != nil)
+		if a == nil {
 			return manual("No Mac Wi-Fi adapter was found.")
 		}
-		ssidData := msg(str(target.ssid), "dataUsingEncoding:", 4)
-		if ssidData == 0 {
-			return unavailableWiFi()
-		}
-		return joinNetwork(ctx, target, &macWiFi{iface: iface, ssid: ssidData, target: target.ssid, progress: progress, ctx: ctx}, progress, pauseJoin)
+		return a.join(ctx, target, progress)
 	}
 }

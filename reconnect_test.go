@@ -41,7 +41,7 @@ func TestCameraHint(t *testing.T) {
 
 func TestGalleryNotifications(t *testing.T) {
 	if !slices.Equal(subscriptions()[:2], []string{ap, transfer}) {
-		t.Fatal("short setup must include AP and transfer notifications")
+		t.Fatal("AP and transfer notifications must lead gallery setup")
 	}
 }
 

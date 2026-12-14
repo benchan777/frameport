@@ -24,7 +24,6 @@ type settingsJob struct {
 	stats, canReadLens bool
 	cameraID           string // CoreBluetooth peripheral identifier, never logged
 	extraReads         []string
-	batteryReading     func(*cameraReport, string, []byte, error)
 	wire               settingsWire
 	ops                chan fileEvent
 	ready              chan string

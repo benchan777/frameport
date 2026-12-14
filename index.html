@@ -318,7 +318,6 @@ async function api(action,index=0,extra={}){
  const x=await response.json()
  if(g&&g===gallery){
   if(['preview','photoType','import','scanGallery','refreshGallery','clearFilter','keepAlive'].includes(action))g.last=performance.now()
-  if(x?.battery&&!g.offline)showBattery(x.battery)
   if(x?.offline)markOffline()
  }
  if(x?.error)throw Error(x.error);return x
@@ -684,7 +683,6 @@ on('useManual',async()=>{
  await api('manualWiFi')
  await readRadio()
 })
-let showBattery=()=>{}
 let openError=''
 let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
 let handling=false,ending=false,lastProbe=0,manualProbe=false
@@ -708,7 +706,7 @@ function connectionView(){
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
 }
-for(const id of ['autoGallery','restore','smallRequests','cameraBattery']){
+for(const id of ['autoGallery','restore','smallRequests']){
  if(!$(id))continue
  $(id).onchange=async()=>{
   const input=$(id),next=input.checked
@@ -975,7 +973,7 @@ async function fetchTiles(g){
 }
 function markOffline(){
  if(!gallery||gallery.offline)return
- showBattery(null);gallery.offline=true;clearInterval(heartbeat);endScan()
+ gallery.offline=true;clearInterval(heartbeat);endScan()
  if($('diag').open)logs().catch(fail)
  $('state').textContent='Connection lost'
  $('scanning').textContent=gallery.cache.size?'Showing cached previews · Reconnect to import or load more photos.':'Session ended'
@@ -986,8 +984,6 @@ function markOffline(){
  pageInfo()
 }
 function startGallery(x){
- showBattery(null)
- if(x.battery)showBattery(x.battery)
  clearInterval(heartbeat)
  const g=gallery={anchor:null,base:null,checking:new Set(),types:new Map(),cache:new Map(),bytes:0,working:false,offline:false,last:performance.now(),ping:false}
  if(!/X-E5/i.test(x.name))return
@@ -1063,7 +1059,7 @@ async function openGallery(){
  $('msg').textContent=''
  $('progress').textContent='Opening gallery… Check the camera for an approval prompt.'
  if(!$('wifi').hidden){phase(2);$('joinMessage').textContent=$('progress').textContent}
- try{enter(await api('connect',0,{token:readyEpoch}))}
+ try{enter(await api('connect'))}
  catch(e){
   available(true)
   openError='Couldn’t open the gallery. Check the camera, then try Open gallery again.'
@@ -1076,7 +1072,7 @@ async function openGallery(){
 }
 on('connect',openGallery)
 on('leave',async()=>{
- dismissImport();endScan();clearInterval(heartbeat);gallery=null;showBattery(null)
+ dismissImport();endScan();clearInterval(heartbeat);gallery=null
  $('state').textContent='Disconnecting…';$('leave').disabled=true;$('gallery').inert=true
  try{await api('disconnect')}
  finally{

@@ -143,9 +143,11 @@ func startJoin(q request) (any, error) {
 	return status.Join, nil
 }
 
+func validSSID(name string) bool {
+	return len(name) > 0 && len(name) <= 32 && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
+}
 func validTarget(t joinTarget) bool {
-	return len(t.ssid) > 0 && len(t.ssid) <= 32 && len(t.key) >= 8 && len(t.key) <= 64 &&
-		utf8.ValidString(t.ssid) && utf8.ValidString(t.key) && !strings.ContainsRune(t.ssid, 0) && !strings.ContainsRune(t.key, 0)
+	return validSSID(t.ssid) && len(t.key) >= 8 && len(t.key) <= 64 && utf8.ValidString(t.key) && !strings.ContainsRune(t.key, 0)
 }
 
 type wifiAdapter interface {
@@ -210,15 +212,24 @@ func (j joinAttempt) verify(path string, polls int) bool {
 	start := time.Now()
 	seen := false
 	for i := 0; i < polls && j.ctx.Err() == nil; i++ {
-		if j.a.current() {
+		check := time.Now()
+		active := j.a.current()
+		checkTime := time.Since(check)
+		route := false
+		var routeTime time.Duration
+		if active && j.ctx.Err() == nil {
 			if !seen {
 				j.progress.measured(path+" · secure network confirmed", start, true)
 				seen = true
 			}
-			if j.a.routed(j.target.host) && j.ctx.Err() == nil {
-				j.progress.measured(path+" · address verified", start, true)
-				return true
-			}
+			routeStart := time.Now()
+			route = j.a.routed(j.target.host)
+			routeTime = time.Since(routeStart)
+		}
+		j.progress(fmt.Sprintf("%s · address poll %d at %s · secure %t (%s) · local subnet %t (%s)", path, i+1, preciseMS(time.Since(start)), active, preciseMS(checkTime), route, preciseMS(routeTime)), "")
+		if route && j.ctx.Err() == nil {
+			j.progress.measured(path+" · address verified", start, true)
+			return true
 		}
 		if i+1 < polls && !j.pause(j.ctx, 500*time.Millisecond) {
 			break
@@ -250,15 +261,20 @@ func (j joinAttempt) associate(path string) (bool, int) {
 
 func (j joinAttempt) quick(a quickWiFi) bool {
 	j.progress("cache", "Checking for the camera network…")
-	if j.check("Secure cached match", a.cached) {
-		ok, _ := j.associate("Cache")
-		if ok || j.check("Cache · current after error", a.current) {
-			// A stale cache entry may appear to work. Confirm both the
-			// secured SSID and the local address before reporting success.
-			if j.verify("Cache", 13) {
+	path := "Cache"
+	discovered, ok := a.(interface{ earlyMatch() bool })
+	early := ok && discovered.earlyMatch()
+	if early {
+		path = "Early discovery"
+	}
+	triedCandidate := early || j.check("Secure cached match", a.cached)
+	if triedCandidate {
+		ok, _ := j.associate(path)
+		if ok || j.check(path+" · current after error", a.current) {
+			if j.verify(path, 13) {
 				return true
 			}
-			if j.check("Cache · still associated", a.current) {
+			if j.check(path+" · still associated", a.current) {
 				return false
 			}
 		}
@@ -273,7 +289,7 @@ func (j joinAttempt) quick(a quickWiFi) bool {
 			return false
 		}
 		start := time.Now()
-		request, cancel := context.WithTimeout(j.ctx, 5*time.Second)
+		request, cancel := context.WithTimeout(j.ctx, 3*time.Second)
 		ok := a.joinSaved(request)
 		timedOut := request.Err() == context.DeadlineExceeded
 		cancel()
@@ -281,11 +297,42 @@ func (j joinAttempt) quick(a quickWiFi) bool {
 		if timedOut {
 			j.progress("Saved · command timed out", "")
 		}
-		// networksetup can exit successfully even if macOS didn't switch.
-		if ok || j.check("Saved · current after error", a.current) {
-			if j.verify("Saved", 11) {
-				return true
+		// The process may time out while macOS continues joining.
+		// Observe the secured link before rescanning or switching again.
+		if j.ctx.Err() != nil {
+			return false
+		}
+		if j.savedLink(a, start) {
+			return j.verify("Saved", 13)
+		}
+		// A cache entry already rejected by CoreWLAN can still be present.
+		if !triedCandidate && j.check("Saved · refreshed secure cache", a.cached) {
+			if j.check("Saved · joined during cache lookup", a.current) {
+				return j.verify("Saved", 13)
 			}
+			ok, _ := j.associate("Refreshed cache")
+			if ok || j.check("Refreshed cache · current after error", a.current) {
+				return j.verify("Refreshed cache", 13)
+			}
+		}
+		j.progress("Saved · no secure link after grace period", "")
+	}
+	return false
+}
+
+func (j joinAttempt) savedLink(a quickWiFi, start time.Time) bool {
+	// Cap the usual timeout plus late-link grace at about 4.5 seconds.
+	for i := 0; i <= 6 && j.ctx.Err() == nil; i++ {
+		if i > 0 && !j.pause(j.ctx, 250*time.Millisecond) {
+			return false
+		}
+		if j.ctx.Err() != nil {
+			return false
+		}
+		active := a.current()
+		j.progress(fmt.Sprintf("Saved · link poll %d at %s · secure %t", i+1, preciseMS(time.Since(start)), active), "")
+		if active {
+			return j.ctx.Err() == nil
 		}
 	}
 	return false

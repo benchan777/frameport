@@ -40,16 +40,15 @@ func xe5Name(name string) bool {
 // This session is owned by the CoreBluetooth main queue. Never put its
 // identifier in the radio snapshot or diagnostics.
 type bluetoothSetup struct {
-	quickPhoto          bool
-	directID            string
-	started             time.Time
-	history             string
-	extending, extended bool
+	quickPhoto bool
+	directID   string
+	started    time.Time
+	history    string
 }
 
 func (s *bluetoothSetup) note(label string) {
 	if !s.started.IsZero() {
-		s.history += " · " + label + " " + time.Since(s.started).Round(10*time.Millisecond).String()
+		s.history += "\n  +" + preciseMS(time.Since(s.started)) + " · " + label
 	}
 }
 

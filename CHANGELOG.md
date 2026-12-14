@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.8 · Mac gallery connection and disconnect (prerelease)
+
+- Open the gallery directly in playback mode. Remove camera battery monitoring, the remote-mode check, the gallery indicator and its setting. Mac Camera stats skips the optional Bluetooth charge read.
+- Subscribe to all supported gallery notifications before requesting camera Wi-Fi. Keep automatic retries if the X-E5 still reports Wi-Fi off.
+- Start a targeted network lookup during hotspot startup when authorized. Wait for the X-E5 ready signal before joining and verify the secured network and local address before opening the gallery.
+- Check for a delayed saved-network switch and newly visible secure matches before repeating the scan. Keep the standard scan and manual fallback.
+- Expand Gallery diagnostics with Bluetooth timing, early discovery, saved connection checks and address verification. Android stays on 0.39.
+
 ## 0.39.7 · Mac Wi-Fi auto-join and battery controls (prerelease)
 
 - Prepare CoreWLAN and check existing location authorization during Bluetooth setup. Wi-Fi discovery and joining wait for the X-E5 ready signal.

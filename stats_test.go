@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -129,7 +130,10 @@ func TestExtendedStats(t *testing.T) {
 	j := newJob()
 	c := fileCamera{separateChecksum: true, data: []byte(`{"body_serial_number":"private body","error_log":"private error","total_shot_count":871,"command_dial_push":0,"ok_switch_count":700,"gps_positioning_second":4294967295,"battery_age":{"body":12,"grip":255,"body_L":null},"cmos_cleaning_datetime":"2026-11-26","sensor_dust_check_datetime":"0000-00-00","extra":{"unrecognized":987654321123456789}}`)}
 	caps := map[string]uint{lensFirmware: 2, "2A19": 2, lensSerial: 2, bodySerial: 8, resizeRate: 0x10, ssid: 2, "E809256A-915C-4967-92E8-53B7D4CAD213": 2}
-	j.extraReads = readableStats(func(k string) uint { return caps[k] })
+	if slices.Contains(readableStats(func(k string) uint { return caps[k] }, false), "2A19") {
+		t.Fatal("unexpected optional read on Mac")
+	}
+	j.extraReads = readableStats(func(k string) uint { return caps[k] }, true)
 	if len(j.extraReads) != 3 {
 		t.Fatal(j.extraReads)
 	}

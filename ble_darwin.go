@@ -57,6 +57,7 @@ func retryIdentity() {
 	schedule("retry", 1)
 }
 func failPair(reason string) {
+	cancelDiscovery()
 	if nativeSettings != nil {
 		wait.advance()
 		step = "failed"
@@ -68,6 +69,7 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
+	cancelDiscovery()
 	setupBLE = bluetoothSetup{}
 	launchMode.Store(0)
 	wait.advance()
@@ -116,7 +118,11 @@ func startCameraWiFi(request byte) {
 		return
 	}
 	startup.sent()
+	setupBLE.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
 	write(launch, []byte{request, 0})
+	if startup.automatic && setupBLE.quickPhoto && startup.attempt == 1 && request == 3 && (step == "write"+launch || step == "waiting") {
+		setupBLE.note(beginDiscovery(network))
+	}
 }
 func waitingForWiFi() {
 	if startup.automatic {
@@ -134,15 +140,9 @@ func pollCameraWiFi(action string) {
 		return
 	}
 	startup.ticks++
+	setupBLE.note(fmt.Sprintf("Wi-Fi #%d poll %d · status %04X valid %t", startup.attempt, startup.ticks, wifi.state, wifi.valid))
 	if startup.retryDue(wifi) {
 		startup.record(wifi)
-		if setupBLE.quickPhoto && !setupBLE.extended && startup.attempt == 1 {
-			setupBLE.note("Adding full notification set")
-			setupBLE.extending = true
-			list = subscriptions()[2:]
-			subscribeNext()
-			return
-		}
 		startCameraWiFi(3)
 		return
 	}
@@ -500,11 +500,9 @@ func write(k string, b []byte) {
 func readable(k string) bool { return found[k] != 0 && msg(found[k], "properties")&2 != 0 }
 func askGallery() {
 	list = subscriptions()
-	if setupBLE.quickPhoto {
-		// AP and transfer status are the two gallery subscriptions.
-		list = list[:2]
-		setupBLE.note("Short gallery setup")
-	}
+	// Register the entire set before the first launch. Optional
+	// characteristics that the camera lacks are skipped below.
+	setupBLE.note(fmt.Sprintf("Full gallery setup · %d candidates", len(list)))
 	subscribeNext()
 }
 func subscribeNext() {
@@ -517,23 +515,6 @@ func subscribeNext() {
 		step = "notify" + k
 		begin(fmt.Sprintf("Registering camera updates · %d", subscribed+1))
 		msg(device, "setNotifyValue:forCharacteristic:", true, found[k])
-		return
-	}
-	if setupBLE.extending {
-		setupBLE.extending = false
-		setupBLE.extended = true
-		// A ready or starting notification may have arrived while subscribing.
-		if wifi.ready() {
-			showNetwork()
-			return
-		}
-		if !wifi.valid || wifi.state != 0x8000 {
-			step = "waiting"
-			waitingForWiFi()
-			schedule("poll", 1)
-			return
-		}
-		startCameraWiFi(3)
 		return
 	}
 	setupBLE.note(fmt.Sprintf("%d subscriptions ready", subscribed))
@@ -559,7 +540,10 @@ func notified(_ ID, _ SEL, p, c, e ID) {
 		problem(e)
 		return
 	}
-	if e == 0 {
+	if e != 0 {
+		setupBLE.note(fmt.Sprintf("Notification %.4s failed · code %d", uuid(c), msg(e, "code")))
+	} else {
+		setupBLE.note(fmt.Sprintf("Notification %.4s ready", uuid(c)))
 		subscribed++
 	}
 	subscribeNext()
@@ -618,7 +602,11 @@ func showNetwork() {
 	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, BluetoothHistory: setupBLE.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})
 }
 func handleAP(b []byte) {
+	before := wifi
 	wifi.parse(b)
+	if before != wifi && step != "ready" {
+		setupBLE.note(fmt.Sprintf("AP status %04X valid %t", wifi.state, wifi.valid))
+	}
 	switch step {
 	case "offer":
 		if wifi.ready() {
@@ -779,6 +767,7 @@ func writeDone(k string) {
 		rawBLE.finish(msg(found[k], "properties")&8 != 0, "")
 		offerLaunch("")
 	case launch:
+		setupBLE.note(fmt.Sprintf("Wi-Fi request #%d acknowledged · status %04X", startup.attempt, wifi.state))
 		if wifi.ready() {
 			showNetwork()
 			return
