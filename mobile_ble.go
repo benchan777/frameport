@@ -21,18 +21,19 @@ const (
 )
 
 type phoneLink struct {
-	wake      wakeSession
-	id        int64
-	ctx       context.Context
-	cancel    context.CancelFunc
-	job       *settingsJob
-	controls  chan string
-	apUpdates chan []byte
-	props     map[string]uint
-	service   string
-	trace     bluetoothSetup
-	lost      sync.Once
-	awaiting  atomic.Bool
+	wake         wakeSession
+	registration context.Context // owned by the connection worker only
+	id           int64
+	ctx          context.Context
+	cancel       context.CancelFunc
+	job          *settingsJob
+	controls     chan string
+	apUpdates    chan []byte
+	props        map[string]uint
+	service      string
+	trace        bluetoothSetup
+	lost         sync.Once
+	awaiting     atomic.Bool
 }
 
 var phoneBLE atomic.Pointer[phoneLink]
@@ -193,7 +194,14 @@ func (l *phoneLink) note(s string) {
 	}
 }
 func (l *phoneLink) call(op, k string, data []byte, timeout time.Duration) (deviceReply, error) {
-	return dispatch(l.ctx, timeout, deviceCall{Op: op, Session: l.id, Key: k, Data: data})
+	ctx := l.ctx
+	if l.registration != nil {
+		ctx = l.registration
+	}
+	if err := ctx.Err(); err != nil {
+		return deviceReply{}, err
+	}
+	return dispatch(ctx, timeout, deviceCall{Op: op, Session: l.id, Key: k, Data: data})
 }
 func (l *phoneLink) io(op, k string, data []byte) ([]byte, error) {
 	if l.props[k] == 0 {
@@ -203,7 +211,19 @@ func (l *phoneLink) io(op, k string, data []byte) ([]byte, error) {
 	if k == client || k == identity {
 		t = 60 * time.Second
 	}
+	log := l.job == nil && !diagnosticsOff.Load() && (k == client || k == identity || k == appInfo || k == "2A25")
+	start := time.Now()
+	if log {
+		wakeNote("Registration · %s %.4s · begin", op, k)
+	}
 	r, e := l.call(op, k, data, t)
+	if log {
+		result := "ok"
+		if e != nil {
+			result = e.Error()
+		}
+		wakeNote("Registration · %s %.4s · %s · %d B · %d ms", op, k, result, len(data)+len(r.Data), time.Since(start).Milliseconds())
+	}
 	return r.Data, e
 }
 func (l *phoneLink) read(k string) ([]byte, error)  { return l.io("read", k, nil) }
@@ -254,37 +274,8 @@ func (l *phoneLink) run(mode string) error {
 	if fast {
 		key = "fast"
 	}
-	r, err = l.call("connect", key, nil, 85*time.Second)
-	if err != nil {
+	if err = l.registerCamera(key, j == nil && !manual && r.Text == "startup", defaultWakePolicy); err != nil {
 		return err
-	}
-	if j == nil {
-		l.wake.requested = r.Path == "startup"
-		l.wake.direct = r.Path == "direct" || r.Path == "recovered"
-		l.wake.recovered = r.Path == "recovered"
-		if l.wake.direct || l.wake.requested {
-			l.wake.target = r.Text
-		}
-		l.wake.galleryConnected(r.Text)
-		l.wake.classify("connected", 0)
-		wakeNote("Gallery connected · path %s · startup handoff %t", r.Path, l.wake.resumed)
-	}
-	l.props = r.Props
-	l.service = r.Key
-	if r.MTU > 0 {
-		if !diagnosticsOff.Load() {
-			l.note(fmt.Sprintf("Bluetooth MTU %d · %d characteristics", r.MTU, len(r.Props)))
-		}
-		if j != nil && !j.stats && r.MTU < 133 && configStatus().Name != "" {
-			j.log("Small Bluetooth packet size · restore writes are limited by this link")
-		}
-	}
-	if j != nil && j.stats && !j.matchCamera(r.Text) {
-		return errors.New("different X-E5 on reconnect")
-	}
-	l.note("Bluetooth connected · confirm only matching codes")
-	if e := l.handshake(); e != nil {
-		return e
 	}
 	if j != nil {
 		return l.settings()
@@ -302,6 +293,120 @@ func (l *phoneLink) run(mode string) error {
 	}
 	return l.gallery(manual, fast)
 }
+
+// Only a verified startup advertisement from the bonded gallery target
+// can enter this path. Stop cancels both the delay and any pending RPC.
+type wakePolicy struct {
+	settle, slowSettle, registration, backoff time.Duration
+}
+
+var defaultWakePolicy = wakePolicy{800 * time.Millisecond, 2 * time.Second, 8 * time.Second, 1500 * time.Millisecond}
+var errWakeIdentity = errors.New("wake connection changed camera")
+
+func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
+	if !wake {
+		return l.registerOnce(key, false, p)
+	}
+	const tries = 3
+	for n := 1; n <= tries; n++ {
+		if err := l.ctx.Err(); err != nil {
+			return err
+		}
+		wakeNote("Wake attempt %d of %d · same paired X-E5", n, tries)
+		err := l.registerOnce(key, true, p)
+		if err == nil {
+			return nil
+		}
+		if l.ctx.Err() != nil {
+			return l.ctx.Err()
+		}
+		wakeNote("Wake attempt %d ended · %v", n, err)
+		if errors.Is(err, errWakeIdentity) || strings.Contains(err.Error(), "no longer paired") {
+			return err
+		}
+		// A timed-out GATT operation cannot be safely reused. Close that link
+		// before retrying, including when the last attempt has failed.
+		if _, resetErr := l.call("wakeReset", "", nil, 3*time.Second); resetErr != nil {
+			return resetErr
+		}
+		if n == tries {
+			return fmt.Errorf("X-E5 wake failed after %d attempts · %w", tries, err)
+		}
+		l.note(fmt.Sprintf("Reconnecting to your X-E5… Attempt %d of %d", n+1, tries))
+		if !pauseJoin(l.ctx, time.Duration(n)*p.backoff) {
+			return l.ctx.Err()
+		}
+	}
+	return nil
+}
+func (l *phoneLink) registerOnce(key string, wake bool, p wakePolicy) error {
+	j := l.job
+	timeout := 85 * time.Second
+	if wake {
+		timeout = 16 * time.Second
+	}
+	r, err := l.call("connect", key, nil, timeout)
+	if err != nil {
+		return err
+	}
+	if j == nil {
+		if wake && (r.Path != "startup" || r.Text == "" || (l.wake.target != "" && l.wake.target != r.Text)) {
+			return errWakeIdentity
+		}
+		l.wake.requested = r.Path == "startup"
+		l.wake.direct = r.Path == "direct" || r.Path == "recovered"
+		l.wake.recovered = r.Path == "recovered"
+		if l.wake.direct || l.wake.requested {
+			l.wake.target = r.Text
+		}
+		l.wake.galleryConnected(r.Text)
+		if !wake {
+			l.wake.classify("connected", 0)
+		}
+		wakeNote("Gallery connected · path %s · startup handoff %t", r.Path, l.wake.resumed)
+	}
+	l.props = r.Props
+	l.service = r.Key
+	if r.MTU > 0 {
+		if !diagnosticsOff.Load() {
+			l.note(fmt.Sprintf("Bluetooth MTU %d · %d characteristics", r.MTU, len(r.Props)))
+		}
+		if j != nil && !j.stats && r.MTU < 133 && configStatus().Name != "" {
+			j.log("Small Bluetooth packet size · restore writes are limited by this link")
+		}
+	}
+	if j != nil && j.stats && !j.matchCamera(r.Text) {
+		return errors.New("different X-E5 on reconnect")
+	}
+	if wake {
+		settle := p.settle
+		if r.MTU <= 23 {
+			settle = p.slowSettle
+			wakeNote("Default MTU · allowing extra startup time")
+		}
+		l.note("Waiting for your X-E5 to finish waking…")
+		if !pauseJoin(l.ctx, settle) {
+			return l.ctx.Err()
+		}
+		ctx, cancel := context.WithTimeout(l.ctx, p.registration)
+		l.registration = ctx
+		defer func() { cancel(); l.registration = nil }()
+	} else {
+		l.note("Bluetooth connected · confirm only matching codes")
+	}
+	if e := l.handshake(); e != nil {
+		return e
+	}
+
+	if wake {
+		if _, err := l.call("wakeRegistered", "", nil, 2*time.Second); err != nil {
+			return err
+		}
+		l.wake.classify("connected", 0)
+		wakeNote("Wake registration complete · same camera confirmed")
+	}
+	return nil
+}
 func (l *phoneLink) handshake() error {
 	if e := l.write(client, deviceName()); e != nil && !strings.Contains(e.Error(), "GATT 3 ") {
 		return e
@@ -313,8 +418,12 @@ func (l *phoneLink) handshake() error {
 		}
 		reply := pairingReply(b)
 		if reply == nil {
-			if !pauseJoin(l.ctx, time.Second) {
-				return l.ctx.Err()
+			ctx := l.ctx
+			if l.registration != nil {
+				ctx = l.registration
+			}
+			if !pauseJoin(ctx, time.Second) {
+				return ctx.Err()
 			}
 			continue
 		}
@@ -322,13 +431,15 @@ func (l *phoneLink) handshake() error {
 			return e
 		}
 		if l.props["2A25"]&2 != 0 {
-			_, _ = l.read("2A25")
+			if _, e := l.read("2A25"); l.registration != nil && errors.Is(e, context.DeadlineExceeded) {
+				return e
+			}
 		}
 		if e = l.write(client, deviceName()); e != nil {
 			return e
 		}
 		if l.props[appInfo]&8 != 0 {
-			if e = l.write(appInfo, []byte{0x80, 1, 1}); e != nil && l.job != nil {
+			if e = l.write(appInfo, []byte{0x80, 1, 1}); e != nil && (l.job != nil || (l.registration != nil && errors.Is(e, context.DeadlineExceeded))) {
 				return e
 			}
 		}

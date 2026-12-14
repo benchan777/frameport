@@ -23,7 +23,7 @@ final class Ble {
     private long lastSignal, observedAt;
     private String targetAddress="";
     private static final String POWER="F90F7D3A-3B64-45C6-AB21-933900184837";
-    private boolean diagnostics;
+    private boolean diagnostics, registeringWake;
     private Wake.Counts counts;
     private long powerStart;
     private static Wake.Record inspect(ScanRecord record){
@@ -113,7 +113,7 @@ final class Ble {
             };
             ScanCallback active=scan;
             scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);
-            ui.postDelayed(()->{if(scan==active)finishObservation(measure?"Measurement complete":"Standby unconfirmed");},measure?60000:20000);
+            ui.postDelayed(()->{if(scan==active)finishObservation(measure?"Measurement complete":"Standby unconfirmed");},60000);
         }catch(RuntimeException e){finishObservation("Bluetooth scan unavailable.");}
     }
     void cancelMeasurement(){if(measuring)finishObservation("Measurement canceled");}
@@ -158,10 +158,18 @@ final class Ble {
     }
     void close(){
         finishObservation("Measurement canceled");
-        startup=recovering=gallery=ready=releasing=false;
+        startup=recovering=gallery=ready=releasing=registeringWake=false;
         lastSignal=0;
         targetAddress="";
         stopScan();
+        dropGatt();
+        device=null;
+        direct=false;
+        session=0;
+    }
+    // Retire the old GATT before disconnecting, so even delayed callbacks
+    // cannot complete a request on the next link.
+    private void dropGatt(){
         BluetoothGatt old=gatt;
         gatt=null;
         if(old!=null){
@@ -171,12 +179,9 @@ final class Ble {
         chars.clear();
         subscriptions.clear();
         pending=null;
-        device=null;
         discovering=false;
         connected=false;
-        direct=false;
         mtu=23;
-        session=0;
     }
     void find(JSONObject q){
         close();
@@ -212,7 +217,7 @@ final class Ble {
                     if(diagnostics)debug("Discovery · "+ad.summary());
                     if(!ad.service.isEmpty()){
                         if(!ad.valid()||!Wake.off(Wake.RED.equals(ad.service),ad.data))return;
-                        startup=true;
+                        startup=registeringWake=true;
                     }else if(record==null||record.getServiceUuids()==null&&record.getDeviceName()==null)return;
                     stopScan();
                     reply(q,"Text",startup?"startup":"normal","DBM",r.getRssi());
@@ -271,6 +276,13 @@ final class Ble {
     }
     private void end(String error){
         if(releasing){releaseAndListen();return;}
+        if(registeringWake){
+            JSONObject failed=pending;
+            debug("Wake link ended · "+error);
+            dropGatt();
+            if(failed!=null)fail(failed,error);
+            return;
+        }
         if(direct&&(!connected||gallery)&&waiting("connect")){
             if(gallery)event("handoff",error,0);
             fallback();return;
@@ -289,10 +301,29 @@ final class Ble {
     }
     void operation(JSONObject q){
         if(q.optLong("Session")!=session||device==null){fail(q,"Bluetooth disconnected.");return;}
+        String op=q.optString("Op");
+        if("wakeReset".equals(op)||"wakeRegistered".equals(op)){
+            if(!registeringWake||!startup||!gallery||!targetAddress.equalsIgnoreCase(device.getAddress())
+                    ||device.getBondState()!=BluetoothDevice.BOND_BONDED){
+                fail(q,"Wake target is no longer paired.");return;
+            }
+            if("wakeReset".equals(op)){
+                dropGatt();
+                debug("Retired wake link · same bonded camera retained");
+            }else{
+                if(!connected||gatt==null||pending!=null){fail(q,"Wake link lost during registration.");return;}
+                registeringWake=false;
+            }
+            reply(q);return;
+        }
         if(pending!=null){fail(q,"Previous Bluetooth operation still pending.");return;}
         pending=q;
         try{
             if(waiting("connect")){
+                if(registeringWake&&(!targetAddress.equalsIgnoreCase(device.getAddress())||
+                        device.getBondState()!=BluetoothDevice.BOND_BONDED)){
+                    pending=null;fail(q,"Wake target is no longer paired.");return;
+                }
                 gatt=device.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE,BluetoothDevice.PHY_LE_1M_MASK,ui);
                 if(gatt==null)end("Bluetooth connection failed.");
                 else{
@@ -366,8 +397,14 @@ final class Ble {
             if(state!=BluetoothProfile.STATE_CONNECTED)return;
             connected=true;
             try{
-                if(!g.requestMtu(247))discover(g);
-                else ui.postDelayed(()->discover(g),3000);
+                boolean requested=g.requestMtu(247);
+                if(registeringWake)debug("Wake MTU request 247 · accepted "+requested);
+                if(!requested)discover(g);
+                else ui.postDelayed(()->{
+                    if(g!=gatt||discovering||!waiting("connect"))return;
+                    if(registeringWake)debug("No MTU callback within 3 s · discovering services with current MTU");
+                    discover(g);
+                },3000);
             }catch(RuntimeException e){end("Unable to negotiate Bluetooth transfer size.");}
         }
         @Override public void onReadRemoteRssi(BluetoothGatt g,int rssi,int status){
@@ -376,6 +413,7 @@ final class Ble {
         @Override public void onMtuChanged(BluetoothGatt g,int size,int status){
             if(g!=gatt)return;
             if(status==0)mtu=size;
+            if(registeringWake)debug("Wake MTU callback · GATT "+status+" · size "+size+" · effective "+mtu);
             discover(g);
         }
         @Override public void onServicesDiscovered(BluetoothGatt g,int status){

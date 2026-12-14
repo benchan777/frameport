@@ -387,3 +387,104 @@ func TestAndroidZeroMatchIntervalLog(t *testing.T) {
 		t.Fatal(intervalLog())
 	}
 }
+
+func TestWakeRecovery(t *testing.T) {
+	for _, tc := range []string{"recover", "stop", "exhaust", "small", "changed", "direct"} {
+		t.Run(tc, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			l := &phoneLink{ctx: ctx, cancel: cancel, id: sequence.Add(1)}
+			l.trace.started = time.Now()
+			phoneBLE.Store(l)
+			off := diagnosticsOff.Swap(false)
+			beginWakeLog()
+			defer func() { cancel(); phoneBLE.Store(nil); update(radio{}); diagnosticsOff.Store(off) }()
+			p := wakePolicy{registration: 180 * time.Millisecond, backoff: time.Millisecond}
+			done := make(chan error, 1)
+			go func() { done <- l.registerCamera("fast", tc != "direct", p) }()
+			connects, resets, registered := 0, 0, 0
+			timeout := time.After(3 * time.Second)
+			for {
+				select {
+				case <-timeout:
+					t.Fatal("recovery stalled")
+				case err := <-done:
+					log := wakeReport()
+					if strings.Contains(log, "private-target") {
+						t.Fatal("device identifier in log")
+					}
+					switch tc {
+					case "recover", "small":
+						if err != nil || registered != 1 || l.wake.origin != "explicit" || !strings.Contains(log, "Registration · write 85B9") {
+							t.Fatal(err, log)
+						}
+						if tc == "recover" && (connects != 3 || resets != 2 || !strings.Contains(log, "(147)") || !strings.Contains(log, "deadline exceeded")) {
+							t.Fatal(log)
+						}
+						if tc == "small" && (connects != 1 || resets != 0) {
+							t.Fatal(log)
+						}
+					case "stop":
+						if err != context.Canceled || connects != 1 || resets != 1 {
+							t.Fatal(err, log)
+						}
+					case "exhaust":
+						if err == nil || connects != 3 || resets != 3 {
+							t.Fatal(err, log)
+						}
+					case "changed":
+						if err != errWakeIdentity || connects != 2 || registered != 0 {
+							t.Fatal(err, log)
+						}
+					case "direct":
+						if err == nil || connects != 1 || resets != 0 {
+							t.Fatal(err, log)
+						}
+					}
+					return
+				case q := <-outbox:
+					if q.Session != l.id {
+						t.Fatal(q)
+					}
+					r := deviceReply{ID: q.ID}
+					switch q.Op {
+					case "connect":
+						connects++
+						if tc == "exhaust" || connects == 1 && tc != "small" && tc != "changed" {
+							r.Error = "Bluetooth disconnected (147)."
+							break
+						}
+						r.Path = "startup"
+						r.Text = "private-target"
+						r.MTU = 23
+						if connects == 3 {
+							r.MTU = 255
+						}
+						if tc == "changed" && connects == 2 {
+							r.Text = "other"
+						}
+						r.Props = map[string]uint{identity: 10, client: 8, appInfo: 8}
+					case "write":
+						if tc == "recover" && connects == 2 {
+							continue
+						}
+						if tc == "changed" {
+							r.Error = "lost link"
+						}
+					case "read":
+						r.Data = words(1234)
+					case "wakeReset":
+						resets++
+					case "wakeRegistered":
+						registered++
+					default:
+						t.Fatal(q.Op)
+					}
+					postDevice(t, r)
+					if q.Op == "wakeReset" && tc == "stop" {
+						cancel()
+					}
+				}
+			}
+		})
+	}
+}

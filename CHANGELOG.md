@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.8 · Android prerelease
+
+- After a confirmed standby start, reconnect directly to the same bonded X-E5 if the link drops or registration stalls. Try up to three links in one session. Stop cancels recovery.
+- Allow extra time before registration, especially at the default MTU. Negotiate the MTU on each new link and preserve the wake origin and diagnostic history.
+- Record registration steps and MTU callbacks with Diagnostics enabled. Listen for standby for up to 60 seconds after release. No power commands are sent.
+
 ## 0.41.7 · Android prerelease
 
 - Check the paired X-E5’s Android scan record and raw advertising fields for Fujifilm startup services. Keep incomplete and conflicting records separate from verified standby reports.
