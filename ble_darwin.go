@@ -28,7 +28,7 @@ var wifi wifiState
 var rawBLE rawTransfer
 var list []string
 var subscribed int
-var startup wifiStartup
+var startup macStartup
 var firstRead bool
 
 func report(s string) { update(radio{RAW: rawBLE, Message: s, Link: link}) }
@@ -79,7 +79,7 @@ func resetRadio() {
 	rawBLE = rawTransfer{}
 	list = nil
 	subscribed = 0
-	startup = wifiStartup{}
+	startup = macStartup{}
 	firstRead = false
 	named = false
 	identified = false
@@ -117,11 +117,11 @@ func startCameraWiFi(request byte) {
 	if device == 0 || link != "Bluetooth connected" || rawBLE.Pending {
 		return
 	}
-	startup.sent()
+	startup.sentAt(time.Now())
 	setupBLE.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
 	write(launch, []byte{request, 0})
-	if startup.automatic && setupBLE.quickPhoto && startup.attempt == 1 && request == 3 && (step == "write"+launch || step == "waiting") {
-		setupBLE.note(beginDiscovery(network))
+	if startup.automatic && setupBLE.quickPhoto && startup.attempt == 1 {
+		setupBLE.note(fmt.Sprintf("Discovery after %s · first retry after %s if still off", discoveryDelay, firstRetryDelay))
 	}
 }
 func waitingForWiFi() {
@@ -141,13 +141,18 @@ func pollCameraWiFi(action string) {
 	}
 	startup.ticks++
 	setupBLE.note(fmt.Sprintf("Wi-Fi #%d poll %d · status %04X valid %t", startup.attempt, startup.ticks, wifi.state, wifi.valid))
-	if startup.retryDue(wifi) {
-		startup.record(wifi)
+	now := time.Now()
+	if setupBLE.quickPhoto && startup.startDiscovery(now, wifi) {
+		setupBLE.note(fmt.Sprintf("%s · %s after first request", beginDiscovery(network), preciseMS(now.Sub(startup.first))))
+	}
+	if startup.retryAt(now, wifi) {
+		startup.recordAt(time.Now(), wifi)
 		startCameraWiFi(3)
 		return
 	}
 	if startup.ticks >= wifiStatusLimit {
-		startup.record(wifi)
+		cancelDiscovery()
+		startup.recordAt(time.Now(), wifi)
 		wait.advance()
 		launchMode.Store(0)
 		step = "offer"
@@ -179,7 +184,8 @@ func command(self ID, _ SEL, arg ID) {
 	}
 	if action == "autowifi" || action == "startwifi" || action == "alternate" {
 		if step == "offer" {
-			startup = wifiStartup{automatic: action == "autowifi"}
+			cancelDiscovery()
+			startup = macStartup{wifiStartup: wifiStartup{automatic: action == "autowifi"}}
 			request := byte(3)
 			if action == "alternate" {
 				request = 4
@@ -360,6 +366,7 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if step != "" {
+		cancelDiscovery()
 		wait.advance()
 		step = ""
 		report("Disconnected · " + phase + ". Restart camera pairing and scan again.")
@@ -596,7 +603,7 @@ func showNetwork() {
 		if identified && network != "" && device != 0 {
 			rememberCamera(peripheralID(device))
 		}
-		startup.record(wifi)
+		startup.recordAt(time.Now(), wifi)
 	}
 	step = "ready"
 	update(radio{RAW: rawBLE, Link: link, StartHistory: startup.history, BluetoothHistory: setupBLE.history, Message: "Camera Wi-Fi is ready.", Network: network, Key: key})

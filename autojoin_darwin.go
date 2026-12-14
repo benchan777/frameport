@@ -121,6 +121,12 @@ func (a *macWiFi) choose(hits ID) bool {
 		for _, security := range []int{4, 11, 13} {
 			if objc.Send[bool](n, sel("supportsSecurity:"), security) {
 				a.network = n
+				sample := "Secure camera match · " + radioDetails(n)
+				if a.progress != nil {
+					a.progress(sample, "")
+				} else {
+					a.earlyLog = sample
+				}
 				return true
 			}
 		}
@@ -128,36 +134,7 @@ func (a *macWiFi) choose(hits ID) bool {
 	return false
 }
 
-// A saved SSID alone doesn't establish the authentication method. Refuse
-// open, enterprise and redacted profiles. No Keychain access is necessary.
-func (a *macWiFi) saved() bool {
-	if !supports(a.iface, "configuration") {
-		return false
-	}
-	config := msg(a.iface, "configuration")
-	if !supports(config, "networkProfiles") {
-		return false
-	}
-	profiles := msg(config, "networkProfiles")
-	if !supports(profiles, "objectEnumerator") {
-		return false
-	}
-	iter := msg(profiles, "objectEnumerator")
-	found := false
-	for n := msg(iter, "nextObject"); n != 0; n = msg(iter, "nextObject") {
-		if !supports(n, "ssidData") || !a.matches(n) {
-			continue
-		}
-		if !supports(n, "security") || !personalSecurity(msg(n, "security")) {
-			return false
-		}
-		found = true
-	}
-	return found
-}
-
-// Keep the original network across a stale cache, a saved-profile attempt
-// and a fresh scan, even if the interface briefly loses its SSID.
+// Keep the original network across discovery, cached association and fallback.
 func (a *macWiFi) capturePrevious() {
 	if a.prior != nil {
 		return
@@ -165,13 +142,6 @@ func (a *macWiFi) capturePrevious() {
 	start := time.Now()
 	a.prior = &priorWiFi{text(msg(a.iface, "interfaceName")), text(msg(a.iface, "ssid")), a.target}
 	a.progress.measured("Previous network lookup", start, a.prior.previous != "")
-}
-func (a *macWiFi) joinSaved(ctx context.Context) bool {
-	if a.prior == nil || ctx.Err() != nil || !wifiAllowed() {
-		return false
-	}
-	rememberNetwork(a.prior.device, a.prior.previous, a.target)
-	return selectSaved(ctx, a.prior.device, a.target)
 }
 func (a *macWiFi) associate(password string) (bool, int) {
 	if a.network == 0 {
@@ -265,4 +235,23 @@ func init() {
 		}
 		return a.join(ctx, target, progress)
 	}
+}
+
+// CWNetwork and CWInterface both expose these signal and channel values.
+// Keep SSIDs, device addresses and credentials out of the diagnostics.
+func radioDetails(source ID) string {
+	var band, number, width int
+	if ch := msg(source, "wlanChannel"); ch != 0 {
+		band = int(msg(ch, "channelBand"))
+		number = int(msg(ch, "channelNumber"))
+		width = int(msg(ch, "channelWidth"))
+	}
+	return formatRadio(band, number, width, int(msg(source, "rssiValue")), int(msg(source, "noiseMeasurement")))
+}
+
+func (a *macWiFi) linkRadio() string {
+	if !wifiAllowed() || !a.current() {
+		return "Camera radio sample unavailable"
+	}
+	return radioDetails(a.iface)
 }

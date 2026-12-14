@@ -174,14 +174,13 @@ func systemFailure(reason string, code int) joinState {
 	return manual(reason)
 }
 
-// These methods are optional. A cache miss, a redacted network profile or
-// an unverified result always leaves the fresh CoreWLAN scan available.
+// Use the exact secured camera network from discovery or CoreWLAN's
+// scan cache. A missing or stale result falls back to a fresh scan.
 type quickWiFi interface {
 	wifiAdapter
 	capturePrevious()
 	cached() bool
-	saved() bool
-	joinSaved(context.Context) bool
+	earlyMatch() bool
 }
 
 func (p joinProgress) measured(name string, start time.Time, ok bool) {
@@ -229,7 +228,10 @@ func (j joinAttempt) verify(path string, polls int) bool {
 		j.progress(fmt.Sprintf("%s · address poll %d at %s · secure %t (%s) · local subnet %t (%s)", path, i+1, preciseMS(time.Since(start)), active, preciseMS(checkTime), route, preciseMS(routeTime)), "")
 		if route && j.ctx.Err() == nil {
 			j.progress.measured(path+" · address verified", start, true)
-			return true
+			if info, ok := j.a.(interface{ linkRadio() string }); ok {
+				j.progress(path+" · connected · "+info.linkRadio(), "")
+			}
+			return j.ctx.Err() == nil
 		}
 		if i+1 < polls && !j.pause(j.ctx, 500*time.Millisecond) {
 			break
@@ -262,80 +264,16 @@ func (j joinAttempt) associate(path string) (bool, int) {
 func (j joinAttempt) quick(a quickWiFi) bool {
 	j.progress("cache", "Checking for the camera network…")
 	path := "Cache"
-	discovered, ok := a.(interface{ earlyMatch() bool })
-	early := ok && discovered.earlyMatch()
-	if early {
+	if a.earlyMatch() {
 		path = "Early discovery"
+	} else if !j.check("Secure cached match", a.cached) {
+		return false
 	}
-	triedCandidate := early || j.check("Secure cached match", a.cached)
-	if triedCandidate {
-		ok, _ := j.associate(path)
-		if ok || j.check(path+" · current after error", a.current) {
-			if j.verify(path, 13) {
-				return true
-			}
-			if j.check(path+" · still associated", a.current) {
-				return false
-			}
-		}
+	ok, _ := j.associate(path)
+	if !ok && !j.check(path+" · current after error", a.current) {
+		return false
 	}
-	if j.check("Secure saved profile", a.saved) {
-		j.progress("associate", "Joining saved camera Wi-Fi…")
-		if j.ctx.Err() != nil {
-			return false
-		}
-		a.capturePrevious()
-		if j.ctx.Err() != nil {
-			return false
-		}
-		start := time.Now()
-		request, cancel := context.WithTimeout(j.ctx, 3*time.Second)
-		ok := a.joinSaved(request)
-		timedOut := request.Err() == context.DeadlineExceeded
-		cancel()
-		j.progress.measured("Saved · networksetup", start, ok)
-		if timedOut {
-			j.progress("Saved · command timed out", "")
-		}
-		// The process may time out while macOS continues joining.
-		// Observe the secured link before rescanning or switching again.
-		if j.ctx.Err() != nil {
-			return false
-		}
-		if j.savedLink(a, start) {
-			return j.verify("Saved", 13)
-		}
-		// A cache entry already rejected by CoreWLAN can still be present.
-		if !triedCandidate && j.check("Saved · refreshed secure cache", a.cached) {
-			if j.check("Saved · joined during cache lookup", a.current) {
-				return j.verify("Saved", 13)
-			}
-			ok, _ := j.associate("Refreshed cache")
-			if ok || j.check("Refreshed cache · current after error", a.current) {
-				return j.verify("Refreshed cache", 13)
-			}
-		}
-		j.progress("Saved · no secure link after grace period", "")
-	}
-	return false
-}
-
-func (j joinAttempt) savedLink(a quickWiFi, start time.Time) bool {
-	// Cap the usual timeout plus late-link grace at about 4.5 seconds.
-	for i := 0; i <= 6 && j.ctx.Err() == nil; i++ {
-		if i > 0 && !j.pause(j.ctx, 250*time.Millisecond) {
-			return false
-		}
-		if j.ctx.Err() != nil {
-			return false
-		}
-		active := a.current()
-		j.progress(fmt.Sprintf("Saved · link poll %d at %s · secure %t", i+1, preciseMS(time.Since(start)), active), "")
-		if active {
-			return j.ctx.Err() == nil
-		}
-	}
-	return false
+	return j.verify(path, 13)
 }
 
 func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress joinProgress, pause func(context.Context, time.Duration) bool) joinState {
@@ -363,18 +301,24 @@ func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress join
 		if ctx.Err() != nil {
 			return stopped
 		}
-		progress("Fast paths unverified · using standard join", "")
+		progress("No verified discovery or cache result · checking for camera Wi-Fi", "")
 		current = j.check("Fallback · current network", a.current)
 		path = "Fallback"
 	}
 	if !current {
 		path = "Fresh scan"
 		found, code := false, 0
-		for i := 1; i <= 3; i++ {
+		// A rapid cache miss can precede the actual broadcast by several
+		// seconds. Extend only short, error-free misses on Mac. Never
+		// repeat a long hardware scan beyond the original three attempts.
+		scanStart := time.Now()
+		limit := 3
+		_, mac := a.(quickWiFi)
+		for i := 1; i <= limit; i++ {
 			if ctx.Err() != nil {
 				return stopped
 			}
-			progress("scan", fmt.Sprintf("Looking for the camera network… %d of 3", i))
+			progress("scan", fmt.Sprintf("Looking for the camera network… attempt %d", i))
 			start := time.Now()
 			found, code = a.scan()
 			progress.measured(fmt.Sprintf("Fresh scan %d · secured match (code %d)", i, code), start, found)
@@ -382,7 +326,11 @@ func joinNetwork(ctx context.Context, t joinTarget, a wifiAdapter, progress join
 			if found || current {
 				break
 			}
-			if i < 3 && !pause(ctx, 1300*time.Millisecond) {
+			if mac && i == limit && i < 8 && code == 0 && time.Since(start) < 300*time.Millisecond && time.Since(scanStart) < 8*time.Second {
+				limit++
+				progress("Brief scan miss · allowing more time for the camera to broadcast", "")
+			}
+			if i < limit && !pause(ctx, 1300*time.Millisecond) {
 				return stopped
 			}
 		}

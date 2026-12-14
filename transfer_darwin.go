@@ -6,7 +6,6 @@ import (
 	"github.com/ebitengine/purego"
 	"net"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -129,19 +128,7 @@ func init() {
 			if !ip.Equal(local.IP) {
 				continue
 			}
-			var parts []string
-			if ch := msg(iface, "wlanChannel"); ch != 0 {
-				parts = append(parts, fmt.Sprintf("channel %d", msg(ch, "channelNumber")))
-			}
-			if r := int(msg(iface, "rssiValue")); r < 0 && r > -127 {
-				parts = append(parts, fmt.Sprintf("RSSI %d dBm", r))
-			}
-			if n := int(msg(iface, "noiseMeasurement")); n < 0 && n > -127 {
-				parts = append(parts, fmt.Sprintf("noise %d dBm", n))
-			}
-			if len(parts) > 0 {
-				return strings.Join(parts, " · ")
-			}
+			return radioDetails(iface)
 		}
 		return unavailable
 	}

@@ -20,8 +20,11 @@ func cancelDiscovery() {
 // only. Do not prompt, switch networks, or handle a password here.
 func beginDiscovery(name string) string {
 	cancelDiscovery()
-	if !wifiAllowed() || !validSSID(name) {
-		return "Early discovery skipped · permission or network unavailable"
+	if !wifiAllowed() {
+		return "Early discovery skipped · location authorization unavailable"
+	}
+	if !validSSID(name) {
+		return "Early discovery skipped · network name unavailable"
 	}
 	d := newDiscovery[*macWiFi](name)
 	pendingDiscovery.Store(d)
@@ -49,7 +52,11 @@ func beginDiscovery(name string) string {
 			found, code = a.scan()
 		}
 		a.earlyAt = time.Now()
+		sample := a.earlyLog
 		a.earlyLog = fmt.Sprintf("Early discovery · cache %s · source %s · total %s · secure match %t · code %d", preciseMS(cacheTime), source, preciseMS(a.earlyAt.Sub(start)), found, code)
+		if sample != "" {
+			a.earlyLog += "\n  Early discovery · " + sample
+		}
 		if d.ctx.Err() == nil {
 			d.serve(a)
 		}

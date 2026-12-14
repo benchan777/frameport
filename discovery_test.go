@@ -52,7 +52,7 @@ func TestDiscoveryHandoff(t *testing.T) {
 
 func TestMacPage(t *testing.T) {
 	html := settingsHTML(page)
-	if !strings.Contains(html, "0.39.8</small>") || !strings.Contains(html, "Gallery diagnostics") {
+	if !strings.Contains(html, "0.39.9</small>") || !strings.Contains(html, "Gallery diagnostics") {
 		t.Fatal("wrong page")
 	}
 	if dst := os.Getenv("MAC_TEST_HTML"); dst != "" {

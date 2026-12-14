@@ -121,25 +121,21 @@ func TestJoinIsolation(t *testing.T) {
 
 type shortcutWiFi struct {
 	fakeWiFi
-	early, cacheHit, stale, profile, savedOK, silent, cancelSaved, bounded bool
-	probes, attempts                                                       int
-	abort                                                                  context.CancelFunc
+	early, cacheHit, stale bool
+	probes, links          int
+	cancelCache            context.CancelFunc
 }
 
 func (a *shortcutWiFi) earlyMatch() bool { return a.early }
 func (a *shortcutWiFi) capturePrevious() {}
-func (a *shortcutWiFi) cached() bool     { a.probes++; return a.cacheHit }
-func (a *shortcutWiFi) saved() bool      { a.probes++; return a.profile }
-func (a *shortcutWiFi) joinSaved(ctx context.Context) bool {
-	a.attempts++
-	deadline, ok := ctx.Deadline()
-	a.bounded = ok && time.Until(deadline) <= 3*time.Second
-	if a.cancelSaved {
-		a.abort()
+func (a *shortcutWiFi) cached() bool {
+	a.probes++
+	if a.cancelCache != nil {
+		a.cancelCache()
 	}
-	a.connected = a.savedOK && !a.silent
-	return a.savedOK
+	return a.cacheHit
 }
+func (a *shortcutWiFi) linkRadio() string { a.links++; return "channel 44 · RSSI -50 dBm" }
 func (a *shortcutWiFi) associate(key string) (bool, int) {
 	if a.scans == 0 && a.stale {
 		a.associations++
@@ -147,80 +143,49 @@ func (a *shortcutWiFi) associate(key string) (bool, int) {
 	}
 	return a.fakeWiFi.associate(key)
 }
+
 func TestJoinShortcuts(t *testing.T) {
 	for _, tc := range []struct {
-		name                          string
-		wifi                          shortcutWiFi
-		ok                            bool
-		scans, associations, attempts int
-		log                           string
+		label                 string
+		wifi                  shortcutWiFi
+		ok                    bool
+		scans, assocs, probes int
+		log                   string
 	}{
-		{"early match", shortcutWiFi{early: true, profile: true}, true, 0, 1, 0, "Early discovery · address verified"},
-		{"stale early match", shortcutWiFi{early: true, stale: true, profile: true}, true, 1, 2, 1, "Fresh scan · address verified"},
-		{"cached", shortcutWiFi{cacheHit: true, profile: true}, true, 0, 1, 0, "Cache · address verified"},
-		{"saved", shortcutWiFi{profile: true, savedOK: true}, true, 0, 0, 1, "Saved · address verified"},
-		{"stale cache", shortcutWiFi{cacheHit: true, stale: true, profile: true, savedOK: true}, true, 0, 1, 1, "association code -3900"},
-		{"missing profile", shortcutWiFi{}, true, 1, 1, 0, "Fresh scan · address verified"},
-		{"saved failed", shortcutWiFi{profile: true}, true, 1, 1, 1, "Saved · networksetup"},
-		{"false success", shortcutWiFi{profile: true, savedOK: true, silent: true}, true, 1, 1, 1, "Saved · no secure link"},
-		{"both failed", shortcutWiFi{cacheHit: true, stale: true, profile: true}, true, 1, 2, 1, "using standard join"},
-		{"no DHCP", shortcutWiFi{fakeWiFi: fakeWiFi{noRoute: true}, cacheHit: true}, false, 0, 1, 0, "Fallback · address verified"},
-		{"cancel", shortcutWiFi{profile: true, cancelSaved: true}, false, 0, 0, 1, "Saved · networksetup"},
-		{"permission denied", shortcutWiFi{fakeWiFi: fakeWiFi{denied: true}}, false, 0, 0, 0, "Location authorization"},
-		{"already joined", shortcutWiFi{fakeWiFi: fakeWiFi{connected: true}}, true, 0, 0, 0, "Already connected · address verified"},
+		{"early", shortcutWiFi{early: true}, true, 0, 1, 0, "Early discovery · address verified"},
+		{"cached", shortcutWiFi{cacheHit: true}, true, 0, 1, 1, "Cache · address verified"},
+		{"stale early", shortcutWiFi{early: true, stale: true}, true, 1, 2, 0, "Fresh scan · address verified"},
+		{"stale cache", shortcutWiFi{cacheHit: true, stale: true}, true, 1, 2, 1, "association code -3900"},
+		{"miss", shortcutWiFi{}, true, 1, 1, 1, "Fresh scan 1"},
+		{"late broadcast", shortcutWiFi{fakeWiFi: fakeWiFi{delay: 5}}, true, 6, 1, 1, "Brief scan miss"},
+		{"missing", shortcutWiFi{fakeWiFi: fakeWiFi{delay: 20}}, false, 8, 0, 1, "Fresh scan 8"},
+		{"address timeout", shortcutWiFi{fakeWiFi: fakeWiFi{noRoute: true}, cacheHit: true}, false, 0, 1, 1, "Fallback · address verified"},
+		{"cancel", shortcutWiFi{cacheHit: true}, false, 0, 0, 1, "Secure cached match"},
+		{"denied", shortcutWiFi{fakeWiFi: fakeWiFi{denied: true}}, false, 0, 0, 0, "Location authorization"},
+		{"already", shortcutWiFi{fakeWiFi: fakeWiFi{connected: true}}, true, 0, 0, 0, "Already connected · address verified"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.label, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			a := &tc.wifi
-			a.abort = cancel
+			if tc.label == "cancel" {
+				a.cancelCache = cancel
+			}
 			target := joinTarget{"Test-Camera", "fictional-key", "192.168.0.1"}
 			var logs strings.Builder
 			result := joinNetwork(ctx, target, a, func(stage, message string) {
 				logs.WriteString(stage + " " + message + "\n")
-			}, func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil })
-			if (result.Stage == "joined") != tc.ok || a.scans != tc.scans || a.associations != tc.associations || a.attempts != tc.attempts || a.attempts > 0 && !a.bounded ||
-				(tc.name == "already joined" || a.denied) && a.probes != 0 {
-				t.Fatalf("%+v %+v %s", result, a, logs.String())
-			}
-			log := logs.String()
-			if !strings.Contains(log, tc.log) || !strings.Contains(log, " ms") || strings.Contains(log, target.ssid) || strings.Contains(log, target.key) {
-				t.Fatal(log)
-			}
-		})
-	}
-}
-
-func TestLateSavedNetwork(t *testing.T) {
-	for _, mode := range []string{"late", "cache", "cancel", "late without route"} {
-		t.Run(mode, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			a := &shortcutWiFi{profile: true}
-			target := joinTarget{"Camera", "fictional-key", "192.168.0.1"}
-			pauses := 0
-			var log strings.Builder
-			result := joinNetwork(ctx, target, a, func(line, _ string) { log.WriteString(line + "\n") }, func(_ context.Context, d time.Duration) bool {
-				if d == 250*time.Millisecond {
-					pauses++
-					if pauses == 2 {
-						switch mode {
-						case "late":
-							a.connected = true
-						case "late without route":
-							a.connected = true
-							a.noRoute = true
-						case "cache":
-							a.cacheHit = true
-						case "cancel":
-							cancel()
-						}
-					}
+			}, func(ctx context.Context, d time.Duration) bool {
+				if d != 1300*time.Millisecond && d != 500*time.Millisecond {
+					t.Fatalf("unexpected wait %v", d)
 				}
 				return ctx.Err() == nil
 			})
-			if (result.Stage == "joined") != (mode == "late" || mode == "cache") || a.scans != 0 || a.attempts != 1 || (a.associations == 1) != (mode == "cache") || !strings.Contains(log.String(), "Saved · link poll 2") {
-				t.Fatalf("%+v %+v %s", result, a, log.String())
+			log := logs.String()
+			if (result.Stage == "joined") != tc.ok || a.scans != tc.scans || a.associations != tc.assocs || a.probes != tc.probes ||
+				(a.links == 1) != tc.ok || strings.Contains(log, "RSSI -50 dBm") != tc.ok ||
+				!strings.Contains(log, tc.log) || !strings.Contains(log, " ms") || strings.Contains(log, target.ssid) || strings.Contains(log, target.key) {
+				t.Fatalf("%+v %+v %s", result, a, log)
 			}
 		})
 	}

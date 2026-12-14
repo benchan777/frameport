@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.9 · Mac Wi-Fi startup timing (prerelease)
+
+- Remove the saved-network command when joining the X-E5. Disconnect can still restore the previous Wi-Fi network.
+- Start discovery on the first status check at least eight seconds after the launch request. If the X-E5 reports ready sooner, join right away.
+- Allow 16 seconds before retrying the first automatic Bluetooth launch while Wi-Fi remains off. Record elapsed time since the first and most recent requests.
+- Use secure cached results and targeted scans. Allow extra checks after rapid scan misses while the camera begins broadcasting.
+- Add signal strength, channel, band, primary frequency, width and noise to diagnostics when available. Android stays on 0.39.
+
 ## 0.39.8 · Mac gallery connection and disconnect (prerelease)
 
 - Open the gallery directly in playback mode. Remove camera battery monitoring, the remote-mode check, the gallery indicator and its setting. Mac Camera stats skips the optional Bluetooth charge read.
