@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41 · Mac prerelease
+
+- Automatic Connect recognizes Fujifilm startup advertisements from a remembered X-E5 and follows the Bluetooth reconnect into the gallery.
+- On disconnect, request standby only for a confirmed wake session with a fresh remote OFF switch reading. Keep wake diagnostics available after disconnect.
+- Enable CONNECT WHILE POWER OFF on the X-E5 and connect once with the switch on before testing. Hardware validation pending.
+
 ## 0.40.2 · Android
 
 - Keep the page behind Settings and other dialogs stationary during swipes. Closing the dialog restores normal scrolling.

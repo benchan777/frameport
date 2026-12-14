@@ -140,6 +140,13 @@ func settingsReady(fw string) {
 }
 func afterAppInfo() {
 	if nativeSettings == nil {
+		if wake.requested && wake.resumed && readable(powerKey) && identified {
+			step = "wakeInitial"
+			wakeNote("Reading initial F90F after registration")
+			schedule("wakeInitial", 4)
+			msg(device, "readValueForCharacteristic:", found[powerKey])
+			return
+		}
 		read(ssid)
 		return
 	}

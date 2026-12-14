@@ -81,10 +81,11 @@ func shouldQuit(_ ID, _ SEL, _ ID) uint64 {
 	if configActive() {
 		return 0
 	}
-	if !preferences().Restore {
+	needWake := wake.requested || endingWake
+	if !needWake && !preferences().Restore {
 		return 1
 	}
-	if nativeJoin.TryLock() {
+	if !needWake && nativeJoin.TryLock() {
 		empty := previousWiFi.previous == ""
 		nativeJoin.Unlock()
 		if empty {
@@ -95,10 +96,19 @@ func shouldQuit(_ ID, _ SEL, _ ID) uint64 {
 		stopJoin()
 		go func() {
 			done := make(chan struct{})
-			go func() { finishWiFi(); close(done) }()
+			go func() {
+				if needWake {
+					lock.Lock()
+					disconnect()
+					lock.Unlock()
+					stopGalleryRadio()
+				}
+				finishWiFi()
+				close(done)
+			}()
 			select {
 			case <-done:
-			case <-time.After(14 * time.Second):
+			case <-time.After(24 * time.Second):
 			}
 			bluetooth("finishQuit")
 		}()

@@ -74,7 +74,13 @@ Switch between **Use manual steps** and **Use automatic setup** before connectin
 
 Camera stats and automatic photo setup share a single CoreBluetooth identifier. After a successful stats transfer or camera Wi-Fi startup, Frameport stores it in `~/Library/Application Support/Frameport/last-camera`. Removing that file while Frameport is closed resets the shortcut. It contains no camera report, photos or Wi-Fi credentials.
 
-The first connection scans for an X-E5. Subsequent attempts ask macOS to connect directly. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
+The first connection scans for an X-E5. For automatic gallery connections on Mac, Frameport checks for startup advertisements from the remembered X-E5 for up to two seconds before trying a direct connection. If the saved peripheral is unavailable, fails to connect or takes longer than six seconds, Frameport scans again. Each connection still checks the camera services and performs the normal pairing handshake.
+
+### Mac remote wake (experimental)
+
+Enable **Network/USB Setting → Bluetooth/SMARTPHONE SETTING → CONNECT WHILE POWER OFF**. Connect once with the X-E5 switched on, then disconnect. Switch it off and choose **Connect to X-E5**. Leave competing camera apps disconnected. The Mac must recognize the same peripheral during startup and after the Bluetooth handoff. Camera stats, backup and manual pairing do not run the gallery wake sequence.
+
+Use **Disconnect** when finished. Frameport requests standby only after a confirmed remote wake and a second remote OFF reading from the same connected camera. It skips the request if the switch reads ON, the state is uncertain, or Bluetooth drops. A write acknowledgment alone cannot confirm physical shutdown. **Bluetooth wake diagnostics** remains available below the connection panel until another attempt or app exit.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 

@@ -19,7 +19,9 @@ import (
 	"time"
 )
 
-var appVersion = "0.40.1"
+var appVersion = "0.41"
+var galleryWakeLog func() string
+var stopGalleryRadio func()
 
 // Shared monotonic baseline for all attempts in a connection session.
 var galleryScan atomic.Pointer[time.Time]
@@ -159,6 +161,15 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
+	if (q.Action == "wakeReport" || q.Action == "copyWake") && galleryWakeLog != nil {
+		s := galleryWakeLog()
+		if q.Action == "wakeReport" {
+			return s, nil
+		}
+		cmd := exec.Command("/usr/bin/pbcopy")
+		cmd.Stdin = strings.NewReader(s)
+		return true, cmd.Run()
+	}
 	if q.Action == "wifiSignal" && sampleSignal != nil {
 		return currentSignal(q.Version), nil
 	}
@@ -223,7 +234,9 @@ func action(q request) (any, error) {
 		case "stop":
 			galleryScan.Store(nil)
 		}
-		if q.Action == "scan" && q.Enabled && q.Option == "fast" {
+		if q.Action == "stop" && stopGalleryRadio != nil {
+			stopGalleryRadio()
+		} else if q.Action == "scan" && q.Enabled && q.Option == "fast" {
 			bluetooth("fastscan")
 		} else if q.Action == "scan" && q.Enabled {
 			bluetooth("quickscan")
