@@ -20,9 +20,11 @@ var batteryPanel string
 var batteryJS string
 
 func init() {
-	appVersion = "0.39.1"
+	appVersion = "0.39.2"
+	testLive = macLiveTest
+	page = strings.Replace(page, `<p style="margin-top:18px"><b>RAW photos</b>`, livePanel+`<p style="margin-top:18px"><b>RAW photos</b>`, 1)
 	testBattery = macBatteryTest
-	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n</script>", 1)
+	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n"+liveJS+"\n</script>", 1)
 	page = strings.Replace(page, "0.39</small>", appVersion+"</small>", 1)
 	page = strings.Replace(page, "<summary>Gallery diagnostics</summary>", "<summary>Gallery diagnostics</summary>"+batteryPanel, 1)
 }
@@ -170,6 +172,7 @@ func macBatteryTest(c *camera) any {
 	// Single pass under the gallery lock. No writes, retries, mode changes
 	// or extra event polls. An unanswered PTP transaction ends the session.
 	received := 0
+	stopped := false
 	for _, p := range []uint32{0x5001, 0xd242, 0xd36a, 0xd36b} {
 		start := time.Now()
 		b, err := c.get(p)
@@ -193,9 +196,17 @@ func macBatteryTest(c *camera) any {
 		fmt.Fprintln(&log, line)
 		c.traceLine(line)
 		if stop {
+			stopped = true
 			fmt.Fprintln(&log, "Check ended early")
 			break
 		}
+	}
+	if !stopped {
+		found, summary := readLiveList(c)
+		if found {
+			received++
+		}
+		fmt.Fprintln(&log, summary)
 	}
 	return map[string]any{"log": strings.TrimSpace(log.String()), "offline": c.lost, "received": received}
 }

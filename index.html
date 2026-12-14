@@ -683,6 +683,7 @@ on('useManual',async()=>{
  await api('manualWiFi')
  await readRadio()
 })
+let liveProbe=null
 let openError=''
 let session=0,quickRun=true,pairSent=false,launchSent=false,openingTried=false
 let handling=false,ending=false,lastProbe=0,manualProbe=false
@@ -702,6 +703,7 @@ function connectionView(){
  $('quickStart').disabled=ending
  $('stepMode').disabled=ending
  if(!running)phase(-1)
+ liveProbe?.render(running)
 }
 function phase(n){
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
@@ -746,7 +748,7 @@ async function beginConnection(one,fast=false){
  connectionView();phase(0)
  $('note').textContent='Looking for your X-E5…'
  try{
-  await api('scan',0,{enabled:one,option:fast?'fast':''})
+  await api('scan',0,{enabled:one,option:liveProbe?.active?'liveBattery':fast?'fast':''})
   if(run!==session)return
   poll=setInterval(()=>readRadio().catch(fail),650)
   await readRadio()
@@ -766,6 +768,10 @@ async function readRadio(){
   $('note').textContent=r.Message
   $('pair').hidden=!r.CanPair
   $('alternate').hidden=$('startwifi').hidden=!r.CanStart||(quickRun&&!launchSent)
+  if(liveProbe?.active){
+   $('startwifi').hidden=true
+   if(r.Network&&r.Launch!==4)return await liveProbe.stale()
+  }
   if(quickRun&&r.CanPair&&!pairSent){
    pairSent=true
    $('pair').hidden=true
@@ -778,7 +784,7 @@ async function readRadio(){
    phase(1)
    $('alternate').hidden=$('startwifi').hidden=true
    $('note').textContent='Starting camera Wi-Fi…'
-   await api('autowifi')
+   await api(liveProbe?.active?'alternate':'autowifi')
    return
   }
   if(!r.Network){hideKey();available(false);return}
@@ -797,6 +803,7 @@ async function readRadio(){
    if(!r.Join.Stage&&$('autoJoin').checked)return await requestJoin()
   }
   renderJoin(r.Join)
+  if(liveProbe?.active&&r.Join.Stage==='joined'&&!openingTried&&!r.Join.Busy&&!$('preferences').open)return await openGallery()
   if(r.Join.Busy||openingTried||!$('autoGallery').checked||$('autoGallery').disabled||$('preferences').open)return
   if(r.Join.Stage==='joined')return await openGallery()
   if(performance.now()-lastProbe<2400||manualProbe)return
@@ -823,6 +830,7 @@ async function stop(){
   $('alternate').hidden=$('startwifi').hidden=$('stop').hidden=$('pair').hidden=true
   $('state').textContent='Gallery offline';$('note').textContent=''
   $('setup').inert=false;ending=false;quickRun=true
+  liveProbe?.reset()
   hideKey();available(false);connectionView()
  }
 }
@@ -1053,6 +1061,7 @@ function enter(x){
 }
 async function openGallery(){
  if(openingGallery||ending||gallery||$('connect').disabled)return
+ if(liveProbe?.active)return await liveProbe.read()
  openingTried=true;openingGallery=true;++radioSequence;updateBackupView()
  $('stop').disabled=$('connect').disabled=true
  $('setup').inert=true

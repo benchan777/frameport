@@ -26,6 +26,7 @@ var step string
 var link string
 var wifi wifiState
 var rawBLE rawTransfer
+var liveBLE bool
 var list []string
 var subscribed int
 var startup wifiStartup
@@ -75,6 +76,7 @@ func resetRadio() {
 	link = ""
 	wifi = wifiState{}
 	rawBLE = rawTransfer{}
+	liveBLE = false
 	list = nil
 	subscribed = 0
 	startup = wifiStartup{}
@@ -181,7 +183,10 @@ func command(self ID, _ SEL, arg ID) {
 		if step == "offer" {
 			startup = wifiStartup{automatic: action == "autowifi"}
 			request := byte(3)
-			if action == "alternate" {
+			if liveBLE {
+				startup.automatic = false
+			}
+			if liveBLE || action == "alternate" {
 				request = 4
 			}
 			startCameraWiFi(request)
@@ -231,8 +236,9 @@ func command(self ID, _ SEL, arg ID) {
 			begin("Connecting to X-E5")
 			msg(manager, "connectPeripheral:options:", device, ID(0))
 		}
-	case "scan", "quickscan":
+	case "scan", "quickscan", "livescan":
 		resetRadio()
+		liveBLE = action == "livescan"
 		if action == "quickscan" {
 			startLookup(true)
 		}
@@ -580,7 +586,7 @@ func offerLaunch(prefix string) {
 	if rawBLE.Pending {
 		return
 	}
-	if rawBLE.Diagnostic == "" {
+	if !liveBLE && rawBLE.Diagnostic == "" {
 		var service string
 		var props uint64
 		if ch := found[rafSetting]; ch != 0 {

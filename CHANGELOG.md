@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.2 · Mac live-view battery test (prerelease)
+
+- From the connection screen, open **Live-view battery test** and choose **Run battery test**. Frameport uses a fresh X-E5 remote session, reads the property list before video startup and disconnects. **Copy test log** retains only the test results in memory.
+- Gallery diagnostics also requests the same property list during a manual battery check. This lets us compare gallery and remote mode without changing modes during a gallery session.
+- Interprets recognized live-view codes using XApp’s battery icons. Readings still need confirmation on hardware. Android stays on 0.39.
+
 ## 0.39.1 · Mac battery test (prerelease)
 
 - Camera stats checks for standard Bluetooth battery readings and records battery fields from the X-E5 stats report.

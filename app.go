@@ -23,6 +23,7 @@ var appVersion = "0.39"
 
 // Only the Mac diagnostic build registers this read-only gallery action.
 var testBattery func(*camera) any
+var testLive func(*camera) any
 
 //go:embed index.html
 var page string
@@ -173,7 +174,7 @@ func action(q request) (any, error) {
 	}
 	if configActive() {
 		switch q.Action {
-		case "scan", "stop", "pair", "connect", "startwifi", "alternate", "autowifi", "joinWiFi":
+		case "scan", "stop", "pair", "connect", "liveBattery", "startwifi", "alternate", "autowifi", "joinWiFi":
 			return nil, errors.New("finish the Bluetooth transfer first")
 		}
 	}
@@ -207,7 +208,9 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		if q.Action == "scan" && q.Enabled && q.Option == "fast" {
+		if q.Action == "scan" && q.Option == "liveBattery" && testLive != nil {
+			bluetooth("livescan")
+		} else if q.Action == "scan" && q.Enabled && q.Option == "fast" {
 			bluetooth("fastscan")
 		} else if q.Action == "scan" && q.Enabled {
 			bluetooth("quickscan")
@@ -253,10 +256,15 @@ func action(q request) (any, error) {
 			disconnect()
 		}
 		return true, nil
-	case "connect":
+	case "connect", "liveBattery":
 		radioLock.Lock()
 		snap := status
 		radioLock.Unlock()
+		live := q.Action == "liveBattery"
+		mode := launchMode.Load()
+		if live && (testLive == nil || cam != nil || mode != 4 || snap.Network == "" || q.Token != snap.Epoch) {
+			return nil, errors.New("A fresh X-E5 remote connection is required. End any current Wi-Fi session on the camera and start the test again.")
+		}
 		if snap.Join.Busy {
 			return nil, errors.New("waiting for the Wi-Fi connection")
 		}
@@ -272,7 +280,11 @@ func action(q request) (any, error) {
 		if e != nil {
 			return nil, errors.New("camera unavailable. Join the camera Wi-Fi, allow Local Network access and retry")
 		}
-		c := &camera{Conn: conn, launch: launchMode.Load(), raw: snap.RAW}
+		c := &camera{Conn: conn, launch: mode, raw: snap.RAW}
+		if live {
+			defer conn.Close()
+			return testLive(c), nil
+		}
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e

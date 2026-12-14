@@ -128,9 +128,17 @@ func TestBatteryMacGallery(t *testing.T) {
 				defer close(finished)
 				defer server.Close()
 				server.SetDeadline(time.Now().Add(2 * time.Second))
-				for i, p := range []uint32{0x5001, 0xd242, 0xd36a, 0xd36b} {
+				for i, p := range []uint32{0x5001, 0xd242, 0xd36a, 0xd36b, 0} {
 					tx := uint32(i + 1)
 					q, err := frame(server)
+					if p == 0 {
+						if err != nil || !bytes.Equal(q, packet(1, 0x902b, tx, nil)) {
+							t.Errorf("missing list %x", q)
+							return
+						}
+						server.Write(packet(3, 0x2005, tx, nil))
+						return
+					}
 					if err != nil || !bytes.Equal(q, packet(1, 0x1015, tx, words(p))) {
 						t.Errorf("unexpected command %x %v", q, err)
 						return
@@ -178,7 +186,7 @@ func TestBatteryMacGallery(t *testing.T) {
 	}
 }
 func TestBatteryMacPage(t *testing.T) {
-	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.1</small>") || strings.Count(page, "api('batteryTest')") != 1 {
+	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.2</small>") || strings.Count(page, "api('batteryTest')") != 1 {
 		t.Fatal("missing test panel")
 	}
 	if dst := os.Getenv("MAC_BATTERY_TEST_HTML"); dst != "" {

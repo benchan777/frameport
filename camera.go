@@ -52,6 +52,7 @@ type camera struct {
 	lastTransfer  string
 	batteryEvents string
 	batteryChecks int
+	liveSession   bool
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -122,6 +123,9 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		}
 	}()
 	limit := 25 * time.Second
+	if testBattery != nil && code == 0x902b {
+		limit = 7 * time.Second
+	}
 	if testBattery != nil && code == 0x1015 && len(args) == 1 {
 		switch args[0] {
 		case 0x5001, 0xd242, 0xd36a, 0xd36b:
@@ -183,7 +187,7 @@ func (c *camera) set(p uint32, val uint16) error {
 	_, e := c.retry(0x1016, le.AppendUint16(nil, val), p)
 	return e
 }
-func (c *camera) setup() error {
+func (c *camera) openSession() error {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	hello := make([]byte, 82)
 	copy(hello, words(82, 1, 0x8f53e4f2, 0x5d48a5ad, 0xb7fb287, 0xd0ded5d3, 0))
@@ -237,6 +241,13 @@ func (c *camera) setup() error {
 			return errors.New("camera approval timed out")
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+	return nil
+}
+
+func (c *camera) setup() error {
+	if err := c.openSession(); err != nil {
+		return err
 	}
 	if c.xe5() && c.launch == 4 {
 		for _, p := range []uint32{0xdf22, 0xdf25, 0xdf21, 0xdf24} {
