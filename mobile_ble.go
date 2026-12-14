@@ -225,7 +225,7 @@ func (l *phoneLink) run(mode string) error {
 	if j == nil && !manual {
 		purpose = "gallery"
 	}
-	r, err := dispatch(l.ctx, 90*time.Second, deviceCall{Session: l.id, Op: method, Key: target, Text: purpose})
+	r, err := dispatch(l.ctx, 90*time.Second, deviceCall{Session: l.id, Op: method, Key: target, Text: purpose, Diagnostics: j == nil && !diagnosticsOff.Load()})
 	if err != nil {
 		return err
 	}
@@ -236,6 +236,9 @@ func (l *phoneLink) run(mode string) error {
 			return l.ctx.Err()
 		case <-l.controls:
 		}
+	}
+	if r.Text == "normal" {
+		r.Text = "no confirmed startup service"
 	}
 	if j == nil && r.Text != "" {
 		setBLESignal(r.DBM)

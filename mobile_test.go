@@ -368,3 +368,22 @@ func TestAndroidWakeSignalIsolation(t *testing.T) {
 		t.Fatal("stale signal")
 	}
 }
+
+func TestAndroidZeroMatchIntervalLog(t *testing.T) {
+	off := diagnosticsOff.Swap(true)
+	defer diagnosticsOff.Store(off)
+	mobileNotice(deviceReply{Key: "intervalBegin"})
+	for i := 0; i < 44; i++ {
+		mobileNotice(deviceReply{Key: "intervalDetail", Text: "no startup service"})
+	}
+	mobileNotice(deviceReply{Key: "intervalEnd", Text: "Measurement complete\nScan callbacks 54 · paired address 44"})
+	v := bleSnapshot(true)
+	if v.Running || v.Count != 0 || !strings.Contains(v.Details, "paired address 44") || strings.Count(v.Details, "no startup service") != 40 || !strings.Contains(v.Result, "Scan callbacks 54") {
+		t.Fatal(v)
+	}
+	mobileNotice(deviceReply{Key: "intervalBegin"})
+	mobileNotice(deviceReply{Key: "intervalEnd", Text: "Measurement complete\nScan callbacks 0"})
+	if strings.Contains(intervalLog(), "no startup service") || !strings.Contains(intervalLog(), "Scan callbacks 0") {
+		t.Fatal(intervalLog())
+	}
+}

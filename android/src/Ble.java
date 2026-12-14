@@ -23,15 +23,26 @@ final class Ble {
     private long lastSignal, observedAt;
     private String targetAddress="";
     private static final String POWER="F90F7D3A-3B64-45C6-AB21-933900184837";
-    private static final String RED="804DAA8E-FFEB-4AB3-8E75-6EDD7303208D";
-    private static final String BOOT="731893F9-744E-4899-B7E3-174106FF2B82";
-    private static String startupUUID(ScanRecord record){
-        if(record!=null&&record.getServiceUuids()!=null)
-            for(android.os.ParcelUuid u:record.getServiceUuids()){
-                String k=key(u.getUuid());
-                if(RED.equals(k)||BOOT.equals(k))return k;
-            }
-        return "";
+    private boolean diagnostics;
+    private Wake.Counts counts;
+    private long powerStart;
+    private static Wake.Record inspect(ScanRecord record){
+        Wake.Record r=new Wake.Record();
+        if(record==null)return r;
+        if(record.getServiceUuids()!=null)
+            for(android.os.ParcelUuid u:record.getServiceUuids())r.service(key(u.getUuid()),"UUID list");
+        r.data=record.getManufacturerSpecificData(1240);
+        r.parse(record.getBytes());
+        return r;
+    }
+    private void debug(String line){if(diagnostics)event("wakeDetail",line,0);}
+    private void powerResult(BluetoothGattCharacteristic c,int status,byte[] data,String callback){
+        if(!diagnostics&&!releasing)return;
+        String bytes=status==0&&data!=null&&data.length==2?
+            String.format(Locale.ROOT,"%02X %02X",data[0],data[1]):"omitted";
+        event("wakeDetail","F90F · "+callback+" · service "+Wake.label(key(c.getService().getUuid()))+
+            " · GATT "+status+" · "+(android.os.SystemClock.elapsedRealtime()-powerStart)+" ms · "+
+            (data==null?0:data.length)+" B · wire "+bytes,0);
     }
     private void event(String kind,String text,int dbm){
         send(fields("Session",session,"Key",kind,"Text",text,"DBM",dbm));
@@ -39,18 +50,19 @@ final class Ble {
     private void finishObservation(String why){
         if(!measuring&&!watching)return;
         stopScan();
-        if(measuring)event("intervalEnd",why,0);
-        else event("standbyEnd",why,0);
+        if(counts!=null)why+="\n"+counts.summary();
+        event(measuring?"intervalEnd":"standbyEnd",why,0);
+        counts=null;
         measuring=watching=false;
     }
-    void disableDiagnostics(){if(releasing)close();else if(watching)finishObservation("Standby check stopped");}
+    void disableDiagnostics(){diagnostics=false;if(releasing)close();else if(watching)finishObservation("Standby check stopped");}
     void observe(boolean measure){
         if(gatt!=null||pending!=null||(scan!=null&&!watching)){
             if(measure)event("intervalEnd","Finish the current Bluetooth task first.",0);
             return;
         }
         finishObservation("Standby check stopped");
-        measuring=measure;watching=!measure;
+        measuring=measure;watching=!measure;counts=new Wake.Counts();
         try{
             BluetoothAdapter a=app.getSystemService(BluetoothManager.class).getAdapter();
             String address=app.prefs.getString("paired","");
@@ -67,16 +79,35 @@ final class Ble {
                     if(scan==this)finishObservation("Bluetooth scan failed ("+code+").");
                 }
                 @Override public void onScanResult(int type,ScanResult result){
-                    if(scan!=this||result.getTimestampNanos()<observedAt)return;
+                    if(scan!=this)return;
+                    counts.callbacks++;
+                    long elapsed=result.getTimestampNanos()-observedAt;
+                    if(elapsed<0){counts.stale++;return;}
                     try{
-                        if(!address.equalsIgnoreCase(result.getDevice().getAddress()))return;
-                        ScanRecord record=result.getScanRecord();
-                        String service=startupUUID(record);
-                        if(service.isEmpty())return;
-                        byte[] data=record.getManufacturerSpecificData(1240);
-                        send(fields("Key",measure?"intervalAd":"standbyAd","Text",service,
-                            "Data",encode(data),"DBM",result.getRssi(),"Elapsed",result.getTimestampNanos()-observedAt));
-                        if(!measure&&Wake.off(RED.equals(service),data))finishObservation("Standby observed");
+                        if(!address.equalsIgnoreCase(result.getDevice().getAddress())){
+                            ScanRecord other=result.getScanRecord();
+                            if(other!=null&&other.getServiceUuids()!=null)
+                                for(android.os.ParcelUuid u:other.getServiceUuids()){
+                                    String id=key(u.getUuid());
+                                    if(Wake.RED.equals(id)||Wake.BOOT.equals(id)){counts.otherStartup++;break;}
+                                }
+                            return;
+                        }
+                        Wake.Record r=inspect(result.getScanRecord());
+                        counts.matched(r);
+                        if(counts.paired<=40)
+                            event(measure?"intervalDetail":"standbyDetail",
+                                String.format(Locale.ROOT,"+%.3fs · %d dBm · %s",elapsed/1e9,result.getRssi(),r.summary()),0);
+                        if(r.service.isEmpty())return;
+                        // Only the marker and switch bit are needed by the shared decoder.
+                        byte[] safe=null;
+                        if(r.valid()){
+                            int flag=Wake.RED.equals(r.service)?6:5;
+                            safe=new byte[flag+1];safe[0]=r.data[0];safe[flag]=(byte)(r.data[flag]&1);
+                        }
+                        send(fields("Key",measure?"intervalAd":"standbyAd","Text",r.service,
+                            "Data",encode(safe),"DBM",result.getRssi(),"Elapsed",elapsed));
+                        if(!measure&&Wake.off(Wake.RED.equals(r.service),safe))finishObservation("Standby observed");
                     }catch(SecurityException e){finishObservation("Allow nearby device access.");}
                 }
             };
@@ -97,13 +128,15 @@ final class Ble {
         if(!ready||pending!=null||gatt==null){close();return;}
         BluetoothGatt active=gatt;
         releasing=true;
+        powerStart=android.os.SystemClock.elapsedRealtime();
         BluetoothGattCharacteristic power=chars.get(POWER);
         try{
             if(power!=null&&(power.getProperties()&2)!=0&&active.readCharacteristic(power)){
-                ui.postDelayed(()->{if(active==gatt&&releasing)releaseAndListen();},1000);
+                ui.postDelayed(()->{if(active==gatt&&releasing){event("wakeDetail","Final F90F read timed out",0);releaseAndListen();}},1000);
                 return;
             }
         }catch(RuntimeException ignored){}
+        event("wakeDetail","Final F90F read unavailable",0);
         releaseAndListen();
     }
     private void releaseAndListen(){close();observe(false);}
@@ -150,6 +183,7 @@ final class Ble {
         session=q.optLong("Session");
         BluetoothAdapter a=app.getSystemService(BluetoothManager.class).getAdapter();
         if(a==null||!a.isEnabled()){fail(q,"Turn on Bluetooth.");return;}
+        diagnostics=q.optBoolean("Diagnostics");
         String target=q.optString("Key");
         if("findQuick".equals(q.optString("Op"))){
             String last=target.isEmpty()?app.prefs.getString("paired",""):target;
@@ -164,19 +198,20 @@ final class Ble {
     }
     private void checkStartup(BluetoothAdapter a,JSONObject q,String address){
         scanner=a.getBluetoothLeScanner();
-        if(scanner==null){reply(q);return;}
+        if(scanner==null){debug("Scanner unavailable · direct fallback");reply(q);return;}
         scan=new ScanCallback(){
             @Override public void onScanFailed(int code){
-                if(scan==this){stopScan();reply(q);}
+                if(scan==this){debug("Discovery scan failed · "+code);stopScan();reply(q);}
             }
             @Override public void onScanResult(int type,ScanResult r){
                 if(scan!=this)return;
                 try{
                     if(!address.equalsIgnoreCase(r.getDevice().getAddress()))return;
                     ScanRecord record=r.getScanRecord();
-                    String service=startupUUID(record);
-                    if(!service.isEmpty()){
-                        if(!Wake.off(RED.equals(service),record.getManufacturerSpecificData(1240)))return;
+                    Wake.Record ad=inspect(record);
+                    if(diagnostics)debug("Discovery · "+ad.summary());
+                    if(!ad.service.isEmpty()){
+                        if(!ad.valid()||!Wake.off(Wake.RED.equals(ad.service),ad.data))return;
                         startup=true;
                     }else if(record==null||record.getServiceUuids()==null&&record.getDeviceName()==null)return;
                     stopScan();
@@ -204,7 +239,7 @@ final class Ble {
                 if(scan!=this)return;
                 BluetoothDevice d=result.getDevice();
                 try{
-                    if(!startupUUID(result.getScanRecord()).isEmpty())return;
+                    if(!inspect(result.getScanRecord()).service.isEmpty())return;
                     String n=result.getScanRecord()==null?null:result.getScanRecord().getDeviceName();
                     if(n==null)n=d.getName();
                     if(!target.isEmpty()){
@@ -275,7 +310,10 @@ final class Ble {
             BluetoothGattCharacteristic c=chars.get(q.optString("Key"));
             boolean started=false;
             if(gatt!=null&&c!=null){
-                if(waiting("read"))started=gatt.readCharacteristic(c);
+                if(waiting("read")){
+                    if(POWER.equals(key(c.getUuid())))powerStart=android.os.SystemClock.elapsedRealtime();
+                    started=gatt.readCharacteristic(c);
+                }
                 else if(waiting("write")){
                     c.setWriteType((c.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0?
                         BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT:BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
@@ -349,6 +387,13 @@ final class Ble {
                 for(BluetoothGattCharacteristic c:s.getCharacteristics()){
                     String k=key(c.getUuid());
                     if(k.startsWith("98934B2C"))service=key(s.getUuid());
+                    if(gallery&&POWER.equals(k)){
+                        String parent=key(s.getUuid());
+                        if(diagnostics)debug("F90F candidate · service "+Wake.label(parent)+" · properties 0x"+Integer.toHexString(c.getProperties()));
+                        BluetoothGattCharacteristic prev=chars.get(k);
+                        if(prev!=null&&Wake.rank(parent,c.getProperties())<
+                            Wake.rank(key(prev.getService().getUuid()),prev.getProperties()))continue;
+                    }
                     chars.put(k,c);
                     props.put(k,c.getProperties());
                 }
@@ -359,9 +404,13 @@ final class Ble {
             reply(q,"Path",startup?"startup":recovering?"recovered":direct?"direct":"","Text",device.getAddress(),"Props",new JSONObject(props),"Key",service,"MTU",mtu);
         }
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int status){
-            complete(g,c,"read",status,c.getValue());
+            readResult(g,c,status,c.getValue(),"legacy callback");
         }
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] data,int status){
+            readResult(g,c,status,data,"value callback");
+        }
+        private void readResult(BluetoothGatt g,BluetoothGattCharacteristic c,int status,byte[] data,String callback){
+            if(g==gatt&&c==chars.get(POWER)&&(releasing||waiting("read")))powerResult(c,status,data,callback);
             complete(g,c,"read",status,data);
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int status){

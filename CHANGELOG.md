@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.7 · Android prerelease
+
+- Check the paired X-E5’s Android scan record and raw advertising fields for Fujifilm startup services. Keep incomplete and conflicting records separate from verified standby reports.
+- Allow copying the interval log with zero matches. Include scan counts, paired-record classifications and timestamps without device addresses, identifiers or raw advertisements.
+- Prefer readable F90F on the expected startup service when duplicate characteristics exist. With Diagnostics enabled, record service, callback, GATT status, duration and the two power bytes. Zero remains unknown.
+- Keep the existing connection and release sequence. No new permissions or power commands.
+
 ## 0.41.6 · Mac and Android prerelease
 
 - Remove the Mac 4 MB request option and use the same camera-limited original downloads on both platforms.

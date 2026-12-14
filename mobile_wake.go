@@ -5,19 +5,23 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 )
 
 var phoneIntervals struct {
 	sync.Mutex
-	run *intervalRun
+	run      *intervalRun
+	evidence []string
 }
 
 // The main looper checks the bonded address before emitting an observation.
 // Keep raw addresses out of the UI and restore the company ID omitted by ScanRecord.
 func phoneObservation(r deviceReply) bool {
 	switch r.Key {
+	case "wakeDetail", "standbyDetail":
+		wakeNote("%s", r.Text)
 	case "finalPower":
 		if !diagnosticsOff.Load() {
 			_, label := remoteSwitch(r.Data)
@@ -30,11 +34,16 @@ func phoneObservation(r deviceReply) bool {
 		}
 	case "standbyEnd":
 		wakeNote("%s", r.Text)
-	case "intervalBegin", "intervalAd", "intervalEnd":
+	case "intervalBegin", "intervalDetail", "intervalAd", "intervalEnd":
 		phoneIntervals.Lock()
 		defer phoneIntervals.Unlock()
 		switch r.Key {
+		case "intervalDetail":
+			if phoneIntervals.run != nil && len(phoneIntervals.evidence) < 40 {
+				phoneIntervals.evidence = append(phoneIntervals.evidence, r.Text)
+			}
 		case "intervalBegin":
+			phoneIntervals.evidence = nil
 			phoneIntervals.run = &intervalRun{start: time.Now()}
 			bleUI.Lock()
 			bleUI.Running = true
@@ -50,7 +59,21 @@ func phoneObservation(r deviceReply) bool {
 				bleUI.Unlock()
 			}
 		case "intervalEnd":
-			intervalDone(phoneIntervals.run, r.Text)
+			why, summary, _ := strings.Cut(r.Text, "\n")
+			intervalDone(phoneIntervals.run, why)
+			bleUI.Lock()
+			if bleUI.Details == "" {
+				bleUI.Details = "Frameport " + appVersion + " · Android interval test\n" + why
+			}
+			if summary != "" {
+				bleUI.Result += "\n" + summary
+				bleUI.Details += "\n" + summary
+			}
+			if len(phoneIntervals.evidence) > 0 {
+				bleUI.Details += "\nPaired records · first 40\n" + strings.Join(phoneIntervals.evidence, "\n")
+			}
+			bleUI.Unlock()
+			phoneIntervals.evidence = nil
 			phoneIntervals.run = nil
 		}
 	default:
@@ -85,12 +108,12 @@ func (l *phoneLink) samplePower(phase string) {
 		var err error
 		b, err = l.read(powerKey)
 		if err != nil {
-			wakeNote("%s · power state unavailable", phase)
+			wakeNote("%s · F90F read failed · %v", phase, err)
 		}
 	}
 	if !diagnosticsOff.Load() {
 		_, label := remoteSwitch(b)
-		wakeNote("%s · %s", phase, label)
+		wakeNote("%s · %s · properties 0x%X", phase, label, l.props[powerKey])
 	}
 	if len(b) == 2 {
 		l.wake.classify(phase, u16(b))

@@ -25,6 +25,8 @@ func mobileHTML() string {
 	s = s[:start] + ` const x=await nativeAction({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})
 ` + s[end:]
 	return androidLabel(strings.NewReplacer(
+		"v.Running||!v.Count", "v.Running||!v.Result",
+		"This 60-second test listens without waking the camera.", "This 60-second test listens without waking the camera. Keep Frameport open. You can copy the log even if no reports match.",
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>
 <label id="originalWifiRow" hidden><span><b>Prioritize transfer speed</b><small>Switch exclusively to the camera’s Wi-Fi network for faster photo transfers.</small></span><input type="checkbox" role="switch" class="toggle" id="originalWifi"></label>`,
 		`<div id="quickWarning"`, `<div id="speedChoice" class="singleSteps" hidden><span id="speedHint"></span><button id="fastConnect">Fast connect</button></div>

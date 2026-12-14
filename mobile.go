@@ -19,6 +19,7 @@ import (
 // Each Android request gets a separate reply channel. File-state notifications
 // are independent, and can arrive before the originating GATT write completes.
 type deviceCall struct {
+	Diagnostics         bool
 	Network             int64
 	ID, Session         int64
 	Op, Key, Text, Host string
