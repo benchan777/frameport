@@ -66,7 +66,7 @@ function showWifiChoice(){
  $('speedChoice').hidden=photoSessionActive()||(!save&&otherWifi<1)
  $('fastConnect').hidden=save
  $('speedHint').textContent=save
-  ? 'Android Save will ask to save the X-E5 network and password. If prompted, stay connected without internet.'
+  ? 'Android Save remembers your X-E5. If the Wi-Fi panel opens, select the camera and stay connected without internet.'
   : 'For faster imports, tap Fast connect, disconnect your current network and return. Leave Wi-Fi on.'
 }
 function wifiChecked(count){
@@ -80,6 +80,7 @@ function prepareCamera(fast){
  beginConnection(true,fast).catch(fail)
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ $('chooseWifi').onclick=()=>Native.openWifiSettings()
  const toggle=$('originalWifi')
  if(Native.canSaveWifi?.()){
   $('originalWifiRow').hidden=false

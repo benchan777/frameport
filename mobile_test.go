@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{"Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{"0.38</small>", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -217,8 +217,9 @@ func TestMobileSavedJoin(t *testing.T) {
 	for _, ok := range []bool{false, true} {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		done := make(chan joinState, 1)
+		var stages []string
 		go func() {
-			done <- mobileJoin(ctx, joinTarget{"camera", "password", "192.168.0.1"}, func(string, string) {})
+			done <- mobileJoin(ctx, joinTarget{"camera", "password", "192.168.0.1"}, func(stage, msg string) { stages = append(stages, stage) })
 		}()
 		select {
 		case <-ctx.Done():
@@ -227,7 +228,7 @@ func TestMobileSavedJoin(t *testing.T) {
 			if q.Op != "join" || q.Host != "192.168.0.1" || q.Text != "camera" || q.Key != "password" {
 				t.Fatal("missing join parameters")
 			}
-			r := deviceReply{ID: q.ID, Key: "saved"}
+			r := deviceReply{ID: q.ID, Key: "saved", Text: "Android Save · already saved"}
 			if ok {
 				r.Network = 234
 			} else {
@@ -237,6 +238,9 @@ func TestMobileSavedJoin(t *testing.T) {
 		}
 		s := <-done
 		cancel()
+		if len(stages) != 2 || stages[1] != "Android Save · already saved" {
+			t.Fatalf("missing Android diagnostics %v", stages)
+		}
 		if ok && (s.Stage != "joined" || mobileNetwork.Load() != 234) || !ok && (s.Stage != "manual" || mobileNetwork.Load() != 0) {
 			t.Fatal(s)
 		}

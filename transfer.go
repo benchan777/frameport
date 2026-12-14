@@ -199,7 +199,7 @@ func (d *transferTrace) report(state string, received, total uint32) string {
 		platform = runtime.GOOS
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Frameport 0.37 · X-E5 · %s/%s · last photo · %s\n", platform, runtime.GOARCH, state)
+	fmt.Fprintf(&b, "Frameport "+appVersion+" · X-E5 · %s/%s · last photo · %s\n", platform, runtime.GOARCH, state)
 	fmt.Fprintf(&b, "%d/%d B · %.2f s total · %.2f MB/s end to end\n", received, total, elapsed.Seconds(), mbps(received, elapsed))
 	fmt.Fprintf(&b, "Download loop %.2f s · %.2f MB/s (%.2f Mbps) · includes temp writes and retries\n", d.download.Seconds(), rate, 8*rate)
 	fmt.Fprintf(&b, "Setup through metadata %d ms · temp writes %d ms · verify/sync %d ms · publish %d ms (%s)\n", d.setup.Milliseconds(), d.writes.Milliseconds(), d.verify.Milliseconds(), d.publish.Milliseconds(), d.destination)

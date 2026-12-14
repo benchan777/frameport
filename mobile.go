@@ -33,6 +33,8 @@ type deviceReply struct {
 	Props            map[string]uint
 }
 
+func init() { appVersion = "0.38" }
+
 var mobileNetwork atomic.Int64
 var sequence atomic.Int64
 var outbox = make(chan deviceCall, 64)
@@ -238,12 +240,23 @@ func phoneAction(q request) (any, error) {
 		return s, nil
 	case "connect":
 		if mobileNetwork.Load() == 0 {
-			r, err := dispatch(context.Background(), 3*time.Second, deviceCall{Op: "route", Text: q.IP})
+			r, err := dispatch(context.Background(), 3*time.Second, deviceCall{Op: "route", Text: q.IP, Key: "explicit"})
 			if err != nil || r.Network == 0 {
 				return nil, errors.New("Join the camera Wi-Fi network first.")
 			}
 			mobileNetwork.Store(r.Network)
 		}
+		network := mobileNetwork.Load()
+		v, err := action(q)
+		if err != nil {
+			mobileNetwork.CompareAndSwap(network, 0)
+		} else if info, ok := v.(map[string]any); ok {
+			name, _ := info["name"].(string)
+			if network != 0 && strings.Contains(strings.ToUpper(name), "X-E5") {
+				outbox <- deviceCall{Op: "rememberCamera", Network: network}
+			}
+		}
+		return v, err
 	case "manualWiFi":
 		stopJoin()
 		mobileNetwork.Store(0)
@@ -252,9 +265,12 @@ func phoneAction(q request) (any, error) {
 	return action(q)
 }
 func mobileJoin(ctx context.Context, t joinTarget, progress joinProgress) joinState {
-	progress("scan", "Approve the X-E5 Wi-Fi connection in Android.")
+	progress("scan", "Waiting for the X-E5. If the Wi-Fi panel opens, select the camera and return.")
 	r, e := dispatch(ctx, 60*time.Second, deviceCall{Op: "join", Text: t.ssid, Key: t.key, Host: t.host})
 	if e != nil || r.Network == 0 {
+		if r.Key == "saved" && r.Text != "" {
+			progress(r.Text, "Checking camera Wi-Fi…")
+		}
 		if ctx.Err() == nil && r.Key != "saved" {
 			outbox <- deviceCall{Op: "release"}
 		}

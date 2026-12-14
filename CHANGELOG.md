@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.38 · Android
+
+- Check for a camera network that connected during Bluetooth setup or stayed connected across an app restart. Reuse a recent Android network handle only after the gallery has identified an X-E5.
+- Handle an already-saved profile separately. If Android does not switch, request the X-E5 directly with no other Wi-Fi active or open the Wi-Fi panel once for selection. The original concurrent connection method remains optional.
+- Add a Wi-Fi settings shortcut and report Save results, route selection and fallback activity in Wi-Fi diagnostics. No new permissions.
+
 ## 0.37
 
 - Android Save is now the default on Android 11 and later. **Use original automatic connection** in Settings restores the previous app-requested Wi-Fi method. Android 10 retains that method.

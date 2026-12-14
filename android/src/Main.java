@@ -109,6 +109,9 @@ public final class Main extends Activity {
     @Override protected void onPause(){wifi.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();wifi.onResume();}
     private final class Bridge {
+        @JavascriptInterface public void openWifiSettings(){
+            ui.post(()->{if(current==Main.this)wifi.showPanel();});
+        }
         @JavascriptInterface public boolean canSaveWifi(){return Build.VERSION.SDK_INT>=30;}
         @JavascriptInterface public boolean useOriginalWifi(){return !wifi.useSave();}
         @JavascriptInterface public void chooseOriginalWifi(boolean enabled){
@@ -170,7 +173,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(code==Wifi.SAVE){wifi.saveResult(result,data);return;}
+        if(code>=7400&&code<=7999){wifi.saveResult(code,result,data);return;}
         files.result(code,result,data);
     }
     private void handle(JSONObject q){
@@ -192,6 +195,7 @@ public final class Main extends Activity {
                 case "join":
                     if(api>=33?permits(q,NEARBY_WIFI_DEVICES):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))wifi.join(q);
                     break;
+                case "rememberCamera":wifi.remember(q.optLong("Network"));break;
                 case "route":wifi.route(q);break;
                 case "release":
                     if(permission!=null&&"join".equals(permission.optString("Op")))permission=null;
@@ -201,7 +205,7 @@ public final class Main extends Activity {
                     break;
                 case "close":
                     wifi.cancelSetup(q.optLong("Session"));
-                    if(ble.session==q.optLong("Session"))wifi.performance(false);
+                    if(ble.session==q.optLong("Session")){wifi.stopPending();wifi.performance(false);}
                     if(permission!=null&&permission.optLong("Session")==q.optLong("Session"))permission=null;
                     if(ble.session==q.optLong("Session"))ble.close();
                     break;

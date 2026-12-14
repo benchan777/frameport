@@ -10,6 +10,7 @@ import android.net.wifi.WifiManager;
 import android.content.Intent;
 import android.provider.Settings;
 import android.os.Build;
+import android.os.SystemClock;
 import android.os.PowerManager;
 import org.json.JSONObject;
 import static app.frameport.Main.*;
@@ -25,7 +26,36 @@ final class Wifi {
     private volatile String performanceStatus="off";
     private long heldSince;
     private volatile String beforeJoin="unknown";
-    static final int SAVE=74;
+    private int saveCode=7400;
+    private boolean resumed,baseline,assisted,existing;
+    private String target="",screen="",reason="";
+    private long started;
+    private Network requested;
+    private Runnable poll;
+    private int boot(){
+        try{return Settings.Global.getInt(app.getContentResolver(),Settings.Global.BOOT_COUNT,-1);}
+        catch(RuntimeException e){return -1;}
+    }
+    // A handle is specific to the live Android network. Only remember it
+    // after the camera protocol has identified the X-E5. No SSID or key.
+    void remember(long handle){
+        if(handle==0||!savedRoute||camera==null||camera.getNetworkHandle()!=handle)return;
+        app.prefs.edit().putLong("verifiedRoute",handle).putInt("verifiedBoot",boot())
+            .putLong("verifiedAt",SystemClock.elapsedRealtime()).apply();
+    }
+    private boolean verified(Network n){
+        long saved=app.prefs.getLong("verifiedRoute",0);
+        return saved==n.getNetworkHandle()&&SavedJoin.recent(n.getNetworkHandle(),saved,
+            boot(),app.prefs.getInt("verifiedBoot",-1),
+            SystemClock.elapsedRealtime()-app.prefs.getLong("verifiedAt",0));
+    }
+    private void snapshot(){
+        if(baseline)return;
+        try{
+            for(Network n:manager.getAllNetworks())previous.add(n);
+            baseline=true;
+        }catch(RuntimeException ignored){}
+    }
     private boolean savedRoute;
     // 0.36 had two independent opt-ins. Use one new preference so both
     // upgrades and fresh installs default to Android Save on Android 11+.
@@ -80,6 +110,7 @@ final class Wifi {
         prepared=session;
         setup="no other Wi-Fi";
         if(useSave()){
+            snapshot(); // Before Bluetooth starts the access point.
             setup="Android Save dialog selected";
             return;
         }
@@ -99,9 +130,11 @@ final class Wifi {
         reply(q,"Text",setup+" · other Wi-Fi "+count(otherConnections()));
     }
     void onPause(){
+        resumed=false;
         if(inSettings)paused=true;
     }
     void onResume(){
+        resumed=true;
         if(!paused)return;
         paused=false;
         inSettings=false;
@@ -192,12 +225,25 @@ final class Wifi {
         });
     }
 
+    void stopPending(){
+        if(saving!=null)release();
+    }
     void release(){
+        previous.clear();
+        baseline=false;
+        target="";
+        clearRequest();
+    }
+    private void clearRequest(){
         cancelSetup(prepared);
         if(saving!=null)fail(saving,"Camera Wi-Fi setup canceled.");
         saving=null;
         savedRoute=false;
-        previous.clear();
+        if(poll!=null)ui.removeCallbacks(poll);
+        poll=null;
+        assisted=existing=false;
+        requested=null;
+        screen=reason="";
         performance(false);
         if(request!=null){
             try{manager.unregisterNetworkCallback(request);}catch(IllegalArgumentException ignored){}
@@ -210,55 +256,139 @@ final class Wifi {
     // alone is never taken as evidence that the switch actually happened.
     private void saveNetwork(JSONObject q){
         try{
-            for(Network n:manager.getAllNetworks())previous.add(n);
             WifiNetworkSuggestion.Builder spec=new WifiNetworkSuggestion.Builder().setSsid(q.optString("Text"));
             if(!q.optString("Key").isEmpty())spec.setWpa2Passphrase(q.optString("Key"));
             ArrayList<WifiNetworkSuggestion> list=new ArrayList<>();
             list.add(spec.build());
-            saving=q;
+            saveCode=saveCode==7999?7400:saveCode+1;
             app.startActivityForResult(new Intent(Settings.ACTION_WIFI_ADD_NETWORKS)
-                .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST,list),SAVE);
+                .putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST,list),saveCode);
         }catch(RuntimeException e){
             saving=null;
             reply(q,"Key","saved","Error","Android’s Save dialog is unavailable. Choose the X-E5 in Wi-Fi settings.");
         }
     }
-    void saveResult(int result,Intent data){
+    void saveResult(int code,int result,Intent data){
         JSONObject q=saving;
-        if(q==null)return;
+        if(code!=saveCode||q==null||poll!=null)return;
         ArrayList<Integer> codes=data==null?null:data.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST);
         if(result!=android.app.Activity.RESULT_OK||codes==null||codes.size()!=1||
            (codes.get(0)!=Settings.ADD_WIFI_RESULT_SUCCESS&&codes.get(0)!=Settings.ADD_WIFI_RESULT_ALREADY_EXISTS)){
             saving=null;
-            reply(q,"Key","saved","Error","Camera Wi-Fi wasn’t saved. Choose the X-E5 in Wi-Fi settings to continue.");
+            reply(q,"Key","saved","Text","Android Save · canceled or declined","Error","Camera Wi-Fi wasn’t saved. Choose the X-E5 in Wi-Fi settings to continue.");
             return;
         }
-        String host=q.optString("Host");
-        checkSaved(q,host,48);
+        existing=codes.get(0)==Settings.ADD_WIFI_RESULT_ALREADY_EXISTS;
+        screen=existing?"already saved":"newly saved";
+        started=SystemClock.elapsedRealtime();
+        poll=()->checkSaved(q);
+        checkSaved(q);
     }
-    private void checkSaved(JSONObject q,String host,int remaining){
-        if(saving!=q)return;
+
+    boolean showPanel(){
+        if(!resumed)return false;
+        try{app.startActivity(new Intent(Settings.Panel.ACTION_WIFI));return true;}
+        catch(RuntimeException ignored){
+            try{app.startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));return true;}
+            catch(RuntimeException unavailable){return false;}
+        }
+    }
+
+    private Network candidate(String host,boolean explicit){
         Network n=localRoute(host);
-        // Never reuse the home router (it can have the camera's IP) or
-        // silently fall back to a concurrent local-only network request.
-        if(n!=null&&!previous.contains(n)&&others(n)==0){
-            saving=null;
-            savedRoute=true;
-            camera=n;
-            warmup();
-            reply(q,"Network",n.getNetworkHandle(),"Text","Android Save · new local route · other Wi-Fi 0");
-        }else if(remaining==0){
-            saving=null;
-            reply(q,"Key","saved","Error","Android hasn’t switched to the X-E5 alone. Select it in Wi-Fi settings, then return.");
-        }else ui.postDelayed(()->checkSaved(q,host,remaining-1),250);
+        reason="no local route";
+        if(n==null)return null;
+        try{
+            NetworkCapabilities c=manager.getNetworkCapabilities(n);
+            if(c==null)return null;
+            boolean validated=c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            String ssid=c.getTransportInfo() instanceof WifiInfo?((WifiInfo)c.getTransportInfo()).getSSID():null;
+            String match=SavedJoin.identify(ssid,target,validated,verified(n),baseline&&!previous.contains(n),explicit);
+            if(match==null){
+                reason=validated?"internet Wi-Fi":"unconfirmed route";
+                return null;
+            }
+            reason=match;
+            return n;
+        }catch(RuntimeException ignored){return null;}
+    }
+    private void connected(JSONObject q,Network n){
+        saving=null;
+        poll=null;
+        savedRoute=true;
+        camera=n;
+        warmup();
+        reply(q,"Network",n.getNetworkHandle(),"Text","Android Save · "+screen+" · "+reason+" · other Wi-Fi 0");
+    }
+    private void manual(JSONObject q,String detail){
+        if(q!=saving)return;
+        saving=null;
+        poll=null;
+        if(request!=null){
+            try{manager.unregisterNetworkCallback(request);}catch(IllegalArgumentException ignored){}
+            request=null;
+        }
+        requested=null;
+        reply(q,"Key","saved","Text","Android Save · "+screen+" · "+detail,
+            "Error","Select the X-E5 in Wi-Fi settings, then return to Frameport.");
+    }
+    private void checkSaved(JSONObject q){
+        if(saving!=q)return;
+        Network n=candidate(q.optString("Host"),false);
+        if(request!=null){
+            // The exact-SSID request may be the first time Android exposes
+            // this network. Require its callback AND a usable local route.
+            if(requested==null||!requested.equals(n))n=null;
+            else reason="requested route";
+        }
+        int other=others(n);
+        if(request!=null&&requested!=null&&others(requested)>0){
+            manual(q,"another Wi-Fi became active");
+            return;
+        }
+        long elapsed=SystemClock.elapsedRealtime()-started;
+        switch(SavedJoin.next(n!=null,other,existing,assisted,elapsed)){
+            case CONNECT:
+                connected(q,n);
+                return;
+            case REQUEST:
+                // No Wi-Fi is active. Target only the paired X-E5, once.
+                assisted=true;
+                screen+=" · direct request";
+                try{requestCamera(q,true);}
+                catch(RuntimeException e){manual(q,"request unavailable");return;}
+                break;
+            case PANEL:
+                if(!resumed)break;
+                assisted=true;
+                screen+=showPanel()?" · Wi-Fi panel":" · panel unavailable";
+                break;
+            case MANUAL:
+                manual(q,reason+" · other Wi-Fi "+count(other));
+                return;
+            default:break;
+        }
+        if(saving==q)ui.postDelayed(poll,300);
     }
     void join(JSONObject q){
-        release();
+        clearRequest();
         beforeJoin=count(others(null));
         if(useSave()){
+            snapshot();
+            target=q.optString("Text");
+            saving=q;
+            screen="before dialog";
+            Network n=candidate(q.optString("Host"),false);
+            if(n!=null&&others(n)==0){connected(q,n);return;}
             saveNetwork(q);
             return;
         }
+        previous.clear();
+        baseline=false;
+        target="";
+        requestCamera(q,false);
+    }
+    private void requestCamera(JSONObject q,boolean single){
         WifiNetworkSpecifier.Builder spec=new WifiNetworkSpecifier.Builder().setSsid(q.optString("Text"));
         String key=q.optString("Key");
         if(!key.isEmpty())spec.setWpa2Passphrase(key);
@@ -269,22 +399,26 @@ final class Wifi {
         request=new ConnectivityManager.NetworkCallback(){
             @Override public void onAvailable(Network n){
                 if(this!=request||camera!=null)return;
+                if(single){if(saving==q)requested=n;return;}
                 camera=n;
                 warmup();
                 reply(q,"Network",n.getNetworkHandle(),"Text","Other Wi-Fi before join "+beforeJoin+" · at join "+count(others(n)));
             }
             @Override public void onLost(Network n){
-                if(this!=request||!n.equals(camera))return;
+                if(this!=request)return;
+                if(single&&saving==q&&n.equals(requested)){manual(q,"request lost");return;}
+                if(!n.equals(camera))return;
                 release();
                 send(fields("Key","networkLost","Network",n.getNetworkHandle()));
             }
             @Override public void onUnavailable(){
                 if(this!=request)return;
                 request=null;
+                if(single){manual(q,"request declined or unavailable");return;}
                 fail(q,"Couldn’t join the X-E5. Check Wi-Fi and approve the Android connection prompt, or join manually.");
             }
         };
-        manager.requestNetwork(r,request,ui,55000);
+        manager.requestNetwork(r,request,ui,single?12500:55000);
     }
     private Network localRoute(String host){
         // Only return a local Wi-Fi route, never cellular or a VPN.
@@ -302,8 +436,14 @@ final class Wifi {
         return null;
     }
     void route(JSONObject q){
-        Network n=localRoute(q.optString("Text"));
-        if(n==null||previous.contains(n)||(!previous.isEmpty()&&others(n)!=0))fail(q,"No local camera Wi-Fi route.");
-        else reply(q,"Network",n.getNetworkHandle());
+        boolean saved=!target.isEmpty();
+        Network n=saved?candidate(q.optString("Text"),"explicit".equals(q.optString("Key"))):localRoute(q.optString("Text"));
+        if(n==null||(saved&&others(n)!=0)){fail(q,"No local camera Wi-Fi route.");return;}
+        if(saved){
+            camera=n;
+            savedRoute=true;
+            warmup();
+        }
+        reply(q,"Network",n.getNetworkHandle());
     }
 }
