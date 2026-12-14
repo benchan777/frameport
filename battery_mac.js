@@ -23,7 +23,7 @@
    if(gallery!==session)return
    text.textContent=result.log
    copy.hidden=text.hidden=false
-   message.textContent=result.offline?'Session ended. Copy the log before reconnecting.':result.received?'Check complete. Values are uncalibrated.':'No Wi-Fi readings returned.'
+   message.textContent=result.offline?'Session ended. Copy the log before reconnecting.':result.result
    logs().catch(()=>{})
   }catch(e){if(session===gallery)message.textContent=e.message}
   finally{testing=false;syncBattery()}

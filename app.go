@@ -286,6 +286,9 @@ func action(q request) (any, error) {
 			defer conn.Close()
 			return testLive(c), nil
 		}
+		if newMonitor != nil {
+			c.battery = newMonitor(q.Option == "batteryBeforeGallery" && q.Token == snap.Epoch && snap.Network != "")
+		}
 		if e = c.setup(); e != nil {
 			conn.Close()
 			return nil, e
@@ -331,7 +334,16 @@ func action(q request) (any, error) {
 		}
 		activeScan.Store(&scanningConn{cam.Conn, version})
 		defer activeScan.Store(nil)
+		if cam.battery != nil {
+			cam.battery.phase("Idle heartbeat")
+		}
 		_, err := cam.get(0xd212)
+		if cam.battery != nil {
+			cam.battery.phase("Browsing")
+			if err == nil {
+				return map[string]any{"battery": cam.battery.label()}, nil
+			}
+		}
 		var rejectedCode rejected
 		if errors.As(err, &rejectedCode) {
 			return false, nil

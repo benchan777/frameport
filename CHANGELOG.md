@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.4 · Mac gallery battery investigation (prerelease)
+
+- Separate battery events at Wi-Fi connection, gallery startup, browsing and idle time. The gallery shows the timestamp and source of a possible reading. The live-view test recognizes battery events even when the property list omits them.
+- **Gallery diagnostics → Check battery** summarizes existing status replies locally. Removed the extra gallery property requests, including the one that timed out on the X-E5.
+- **Battery tests → Check battery before opening the gallery** optionally negotiates remote mode once on the next fresh RAW-enabled connection. It requests no capture or stream. Reconnect normally if the X-E5 cannot switch back to playback.
+- Gallery readings and the optional mode transition still need verification on the camera. Android stays on 0.39.
+
 ## 0.39.3 · Mac remote Wi-Fi startup (prerelease)
 
 - The live-view battery test now makes up to four remote Wi-Fi requests when the X-E5 continues to report Wi-Fi off. It waits during startup and stops retrying when the network is ready.

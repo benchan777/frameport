@@ -111,82 +111,145 @@ func TestBatteryMacGallery(t *testing.T) {
 			t.Fatal(s)
 		}
 	}
-	for _, mode := range []string{"data", "rejected", "busy", "lost"} {
+	m := newMonitor(false).(*macMonitor)
+	c := &camera{name: "X-E5", launch: 3, ids: []uint32{17}, battery: m}
+	prior := cam
+	cam = c
+	defer func() { cam = prior }()
+	if _, err := action(request{Action: "batteryTest", Version: version + 1}); err == nil {
+		t.Fatal("stale session")
+	}
+	check := func() string {
+		x, err := action(request{Action: "batteryTest", Version: version})
+		if err != nil || c.tx != 0 {
+			t.Fatal("log must not send commands", err, c.tx)
+		}
+		return x.(map[string]any)["log"].(string)
+	}
+	record := func(b []byte) { c.record(time.Now(), 0x1015, []uint32{0xd212}, nil, b, nil) }
+	record(words(0xdf000001, 6))
+	m.phase("Opening gallery")
+	record(words(0xd2420001, 0))
+	m.phase("Browsing")
+	record([]byte{1, 0, 0x2f, 0xd2, 1, 0, 0})
+	record([]byte{0, 0})
+	record([]byte{1, 0, 0x42, 0xd2, 11})
+	record(append(words(0xd2420001, 11), 0))
+	if s := check(); m.label() != "" || !strings.Contains(s, "short D22F 1 · invalid 2") || !strings.Contains(s, "No battery level received during browsing") {
+		t.Fatal(s)
+	}
+	list := make([]byte, 2+65*6)
+	list[0] = 65
+	copy(list[len(list)-6:], words(0xd242, 0))
+	list[len(list)-4] = 11
+	record(list)
+	if s := check(); !strings.Contains(s, "Browsing · Event D242 = 0x0000000B") || !strings.Contains(m.label(), "5/5 bars") || strings.Contains(s, "%") {
+		t.Fatal(s)
+	}
+	for i := 0; i < 30; i++ {
+		record(words(0xd2420001, 10))
+	}
+	if !strings.Contains(m.label(), "4/5 bars") || len(m.recent) > 24 || newMonitor(false).label() != "" {
+		t.Fatal("stale reading")
+	}
+}
+func TestGalleryBatterySetup(t *testing.T) {
+	for _, mode := range []string{"normal", "snapshot", "declined", "no RAW", "lost", "no event"} {
 		t.Run(mode, func(t *testing.T) {
-			client, server := net.Pipe()
+			client, srv := net.Pipe()
 			defer client.Close()
-			c := &camera{Conn: client, name: "X-E5", ids: []uint32{17}}
-			prior := cam
-			cam = c
-			defer func() { cam = prior }()
-			if _, err := action(request{Action: "batteryTest", Version: version + 1}); err == nil {
-				t.Fatal("stale session")
-			}
-			c.record(time.Now(), 0x1015, []uint32{0xd212}, nil, []byte{1, 0, 0x42, 0xd2, 8, 0, 0, 0}, nil)
-			finished := make(chan struct{})
-			go func() {
-				defer close(finished)
-				defer server.Close()
-				server.SetDeadline(time.Now().Add(2 * time.Second))
-				for i, p := range []uint32{0x5001, 0xd242, 0xd36a, 0xd36b, 0} {
-					tx := uint32(i + 1)
-					q, err := frame(server)
-					if p == 0 {
-						if err != nil || !bytes.Equal(q, packet(1, 0x902b, tx, nil)) {
-							t.Errorf("missing list %x", q)
-							return
-						}
-						server.Write(packet(3, 0x2005, tx, nil))
-						return
-					}
-					if err != nil || !bytes.Equal(q, packet(1, 0x1015, tx, words(p))) {
-						t.Errorf("unexpected command %x %v", q, err)
-						return
-					}
-					switch mode {
-					case "lost":
-						return
-					case "busy":
-						server.Write(packet(3, 0x2019, tx, nil))
-						return
-					case "rejected":
-						server.Write(packet(3, 0x200a, tx, nil))
-					default:
-						b := [][]byte{{3}, {10, 0}, {6, 0, 0, 0}, ratioPacket("78,0,0,0")}[i]
-						server.Write(packet(2, 0x1015, tx, b))
-						server.Write(packet(3, 0x2001, tx, nil))
-					}
-				}
-			}()
-			x, e := action(request{Action: "batteryTest", Version: version})
-			<-finished
-			if e != nil {
+			defer srv.Close()
+			srv.SetDeadline(time.Now().Add(4 * time.Second))
+			c := &camera{Conn: client, launch: 3, raw: rawTransfer{Confirmed: mode != "no RAW"}, battery: newMonitor(mode != "normal")}
+			done := make(chan error, 1)
+			go func() { done <- c.setup() }()
+			if q, e := frame(srv); e != nil || len(q) != 82 {
 				t.Fatal(e)
 			}
-			r := x.(map[string]any)
-			log := r["log"].(string)
-			if !strings.Contains(log, "Event D242") || strings.Contains(log, "%") || r["offline"] != (mode == "lost") {
-				t.Fatal(log)
+			b := make([]byte, 82)
+			copy(b, words(82, 2))
+			copy(b[28:], ratioPacket("X-E5")[1:])
+			srv.Write(b)
+			tx := uint32(0)
+			expect := func(op uint16, arg uint32, write, read []byte, rc uint16) {
+				t.Helper()
+				tx++
+				q, e := frame(srv)
+				if e != nil || !bytes.Equal(q, packet(1, op, tx, words(arg))) {
+					t.Fatalf("request %d · expected %X %X got %x %v", tx, op, arg, q, e)
+				}
+				if write != nil {
+					data, e := frame(srv)
+					if e != nil || !bytes.Equal(data, packet(2, op, tx, write)) {
+						t.Fatal("bad write")
+					}
+				}
+				if rc == 0 {
+					srv.Close()
+					return
+				}
+				if read != nil {
+					srv.Write(packet(2, op, tx, read))
+				}
+				srv.Write(packet(3, rc, tx, nil))
 			}
+			expect(0x1002, 1, nil, nil, 0x2001)
+			expect(0x1015, 0xd212, nil, words(0xdf000001, 6), 0x2001)
 			switch mode {
-			case "data":
-				if r["received"] != 4 || !strings.Contains(log, "78,0,0,0") || !strings.Contains(log, "6, 0, 0, 0") {
-					t.Fatal(log)
+			case "declined":
+				expect(0x1016, 0xdf01, []byte{22, 0}, nil, 0x2005)
+			case "snapshot", "lost", "no event":
+				expect(0x1016, 0xdf01, []byte{22, 0}, nil, 0x2001)
+				expect(0x1015, 0xdf2a, nil, words(3), 0x2001)
+				expect(0x1016, 0xdf2a, words(3), nil, 0x2001)
+				if mode == "lost" {
+					expect(0x1015, 0xd212, nil, nil, 0)
+					if e := <-done; e == nil || !strings.Contains(e.Error(), "reconnect normally") {
+						t.Fatal(e)
+					}
+					return
 				}
-			case "rejected":
-				if strings.Count(log, "200A") != 4 {
-					t.Fatal(log)
+				if mode == "snapshot" {
+					expect(0x1015, 0xd212, nil, words(0xd2420001, 11), 0x2001)
+				} else {
+					for i := 0; i < 3; i++ {
+						expect(0x1015, 0xd212, nil, []byte{0, 0}, 0x2001)
+					}
 				}
-			default:
-				if c.tx != 1 {
-					t.Fatal("continued after failure")
-				}
+				expect(0x1016, 0xdf00, []byte{6, 0}, nil, 0x2001)
+			}
+			expect(0x1016, 0xdf01, []byte{20, 0}, nil, 0x2001)
+			expect(0x1015, 0xdf28, nil, words(3), 0x2001)
+			expect(0x1016, 0xdf28, words(3), nil, 0x2001)
+			for _, p := range []uint32{0xd226, 0xd227} {
+				expect(0x1016, p, []byte{0, 0}, nil, 0x2001)
+			}
+			expect(0x1015, 0xd244, nil, []byte{0}, 0x2001)
+			expect(0x1015, 0xd212, nil, words(0xdf000001, 20), 0x2001)
+			if e := <-done; e != nil {
+				t.Fatal(e)
+			}
+			if strings.Contains(c.battery.label(), "before gallery · 5/5 bars") != (mode == "snapshot") {
+				t.Fatal(c.battery.label())
+			}
+			m := c.battery.(*macMonitor)
+			if m.current != "Browsing" || c.details[0xdf00] != "20" {
+				t.Fatal(m.report())
+			}
+			c.ids = []uint32{17}
+			old := cam
+			cam = c
+			defer func() { cam = old }()
+			go func() { _, e := action(request{Action: "keepAlive", Version: version}); done <- e }()
+			expect(0x1015, 0xd212, nil, words(0xd2420001, 10), 0x2001)
+			if e := <-done; e != nil || !strings.Contains(m.report(), "Idle heartbeat · Event D242") || !strings.Contains(m.label(), "4/5 bars") {
+				t.Fatal(e, m.report())
 			}
 		})
 	}
 }
 func TestBatteryMacPage(t *testing.T) {
-	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.3</small>") || strings.Count(page, "api('batteryTest')") != 1 {
+	if !strings.Contains(page, `id="checkBattery"`) || !strings.Contains(page, "0.39.4</small>") || strings.Count(page, "api('batteryTest')") != 1 {
 		t.Fatal("missing test panel")
 	}
 	if dst := os.Getenv("MAC_BATTERY_TEST_HTML"); dst != "" {

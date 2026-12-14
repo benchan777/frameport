@@ -17,6 +17,7 @@
   },
   render(running){
    start.disabled=running||ending||openingGallery
+   $('beforeGallery').disabled=start.disabled
    if(!this.active)return
    $('quickHeading').textContent='Live-view battery test'
    $('galleryStep').textContent='Read battery information and disconnect'
@@ -39,7 +40,7 @@
    $('joinMessage').textContent=message.textContent='Reading live-view properties… Approve access on the camera if asked.'
    try{
     const x=await api('liveBattery',0,{token:readyEpoch})
-    show(x.log,x.found?'Battery data returned. Compare with the camera display.':'No confirmed battery level. Copy the log for review.')
+    show(x.log,x.battery||(x.found?'Battery data returned. Compare with the camera display.':'No confirmed battery level. Copy the log for review.'))
    }catch(e){show(e.message,'Test interrupted.')}
    finally{
     openingGallery=false
@@ -50,6 +51,7 @@
  }
  start.onclick=async()=>{
   if(gallery||ending||openingGallery||!$('stop').hidden||liveProbe.active)return
+  $('beforeGallery').checked=false
   liveProbe.active=true;liveProbe.finished=false;liveProbe.trace=''
   text.textContent='';copy.hidden=text.hidden=true
   message.textContent='Follow the connection steps above.'

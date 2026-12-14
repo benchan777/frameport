@@ -39,7 +39,7 @@ func TestLiveBatteryList(t *testing.T) {
 }
 
 func TestLiveBatteryWire(t *testing.T) {
-	for _, scenario := range []string{"ok", "unknown version", "wrong camera", "no access", "unsupported", "drop"} {
+	for _, scenario := range []string{"ok", "event only", "unknown version", "wrong camera", "no access", "unsupported", "drop"} {
 		t.Run(scenario, func(t *testing.T) {
 			client, srv := net.Pipe()
 			defer client.Close()
@@ -47,7 +47,14 @@ func TestLiveBatteryWire(t *testing.T) {
 			srv.SetDeadline(time.Now().Add(4 * time.Second))
 			c := &camera{Conn: client, launch: 4}
 			done := make(chan string, 1)
-			go func() { defer client.Close(); done <- macLiveTest(c).(map[string]any)["log"].(string) }()
+			go func() {
+				defer client.Close()
+				result := macLiveTest(c).(map[string]any)
+				if scenario == "event only" && result["found"] != true {
+					t.Error("event not detected")
+				}
+				done <- result["log"].(string)
+			}()
 			if q, e := frame(srv); e != nil || len(q) != 82 {
 				t.Fatal(e)
 			}
@@ -100,6 +107,14 @@ func TestLiveBatteryWire(t *testing.T) {
 					expect(0x1016, words(0xdf2a), words(ver), nil, 0x2001)
 					data := append(words(1), liveRecord(0xd242, 2, 0, 0, 10, 0)...)
 					reply := uint16(0x2001)
+					level := uint32(10)
+					if scenario == "event only" {
+						data = words(11)
+						for i := 0; i < 11; i++ {
+							data = append(data, liveRecord(uint16(0xd800+i), 2, 0, 0, 1, 0)...)
+						}
+						level = 11
+					}
 					if scenario == "unsupported" {
 						reply = 0x2005
 						data = nil
@@ -109,7 +124,7 @@ func TestLiveBatteryWire(t *testing.T) {
 					}
 					expect(0x902b, nil, nil, data, reply)
 					if scenario != "drop" {
-						expect(0x1015, words(0xd212), nil, words(0xd2420001, 10), 0x2001)
+						expect(0x1015, words(0xd212), nil, words(0xd2420001, level), 0x2001)
 					}
 				}
 			}
@@ -118,7 +133,7 @@ func TestLiveBatteryWire(t *testing.T) {
 			}
 			select {
 			case s := <-done:
-				want := map[string]string{"ok": "4/5 bars", "unknown version": "unsupported remote version", "no access": "did not grant", "wrong camera": "identity mismatch", "unsupported": "2005", "drop": "transport interrupted"}[scenario]
+				want := map[string]string{"event only": "Remote after 902B · Event D242 = 0x0000000B · XApp icon 5/5 bars", "ok": "4/5 bars", "unknown version": "unsupported remote version", "no access": "did not grant", "wrong camera": "identity mismatch", "unsupported": "2005", "drop": "transport interrupted"}[scenario]
 				if !strings.Contains(s, want) || strings.Contains(s, "%") {
 					t.Fatal(s)
 				}

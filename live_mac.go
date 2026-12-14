@@ -143,6 +143,8 @@ func readLiveList(c *camera) (bool, string) {
 // Never send InitiateOpenCapture, request a video stream or touch the card.
 func macLiveTest(c *camera) any {
 	c.liveSession = true
+	monitor := &macMonitor{current: "Remote session open"}
+	c.battery = monitor
 	var log strings.Builder
 	fmt.Fprintf(&log, "Frameport %s · X-E5 · live-view battery test\nBluetooth launch %d · no capture\n", appVersion, c.launch)
 	// Bound the entire test, including the initial access/approval loop.
@@ -168,29 +170,10 @@ func macLiveTest(c *camera) any {
 		}
 		// On a fresh connection DF00 is already 6. XApp also resets it
 		// to 6 when switching from an existing viewer session.
-		step = "Set DF01=22"
-		if e := c.set(0xdf01, 22); e != nil {
+		if e := remoteMode(c, &log, &step); e != nil {
 			return e
 		}
-		fmt.Fprintln(&log, step+" · accepted")
-		step = "Read DF2A"
-		b, e := c.query(0x1015, 0xdf2a)
-		if e != nil {
-			return e
-		}
-		if len(b) != 4 {
-			return fmt.Errorf("expected a 4-byte version, received %d B", len(b))
-		}
-		v := u32(b)
-		fmt.Fprintf(&log, "DF2A · remote version %d\n", v)
-		if v < 1 || v > 4 {
-			return errors.New("unsupported remote version")
-		}
-		step = "Confirm DF2A"
-		if _, e = c.retry(0x1016, b, 0xdf2a); e != nil {
-			return e
-		}
-		fmt.Fprintln(&log, "Remote version accepted")
+		monitor.phase("Remote after 902B")
 		var detail string
 		found, detail = readLiveList(c)
 		fmt.Fprintln(&log, detail)
@@ -198,7 +181,7 @@ func macLiveTest(c *camera) any {
 			return nil
 		}
 		step = "Read status events"
-		if _, e = c.get(0xd212); e != nil {
+		if _, e := c.get(0xd212); e != nil {
 			return e
 		}
 		fmt.Fprintf(&log, "Last DF00 · %s\n", c.details[0xdf00])
@@ -215,7 +198,8 @@ func macLiveTest(c *camera) any {
 			fmt.Fprintln(&log, step+" · "+err.Error())
 		}
 	}
-	log.WriteString(c.batteryEvents)
+	log.WriteString(monitor.report())
+	found = found || monitor.label() != ""
 	if opened && !c.lost {
 		if _, e := c.call(0x1003, nil); e != nil {
 			fmt.Fprintln(&log, "Session close not confirmed")
@@ -223,5 +207,32 @@ func macLiveTest(c *camera) any {
 			fmt.Fprintln(&log, "Remote session closed")
 		}
 	}
-	return map[string]any{"log": strings.TrimSpace(log.String()), "found": found}
+	return map[string]any{"log": strings.TrimSpace(log.String()), "found": found, "battery": monitor.label()}
+}
+
+func remoteMode(c *camera, log *strings.Builder, step *string) error {
+	*step = "Set DF01=22"
+	if e := c.set(0xdf01, 22); e != nil {
+		return e
+	}
+	fmt.Fprintln(log, *step+" · accepted")
+	*step = "Read DF2A"
+	b, e := c.query(0x1015, 0xdf2a)
+	if e != nil {
+		return e
+	}
+	if len(b) != 4 {
+		return fmt.Errorf("expected a 4-byte version, received %d B", len(b))
+	}
+	v := u32(b)
+	fmt.Fprintf(log, "DF2A · remote version %d\n", v)
+	if v < 1 || v > 4 {
+		return errors.New("unsupported remote version")
+	}
+	*step = "Confirm DF2A"
+	if _, e = c.retry(0x1016, b, 0xdf2a); e != nil {
+		return e
+	}
+	fmt.Fprintln(log, "Remote version accepted")
+	return nil
 }

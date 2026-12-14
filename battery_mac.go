@@ -5,7 +5,6 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -20,10 +19,11 @@ var batteryPanel string
 var batteryJS string
 
 func init() {
-	appVersion = "0.39.3"
+	appVersion = "0.39.4"
 	testLive = macLiveTest
 	page = strings.Replace(page, `<p style="margin-top:18px"><b>RAW photos</b>`, livePanel+`<p style="margin-top:18px"><b>RAW photos</b>`, 1)
 	testBattery = macBatteryTest
+	newMonitor = func(opt bool) batteryMonitor { return &macMonitor{opt: opt, current: "Session open"} }
 	page = strings.Replace(page, "</script>", "\n"+batteryJS+"\n"+liveJS+"\n</script>", 1)
 	page = strings.Replace(page, "0.39</small>", appVersion+"</small>", 1)
 	page = strings.Replace(page, "<summary>Gallery diagnostics</summary>", "<summary>Gallery diagnostics</summary>"+batteryPanel, 1)
@@ -152,61 +152,165 @@ func batteryValue(prop uint32, b []byte) string {
 	return "unexpected length · contents omitted"
 }
 
+// D212 is a change list, so an empty reply does not refresh a previous
+// reading. Keep the source and original time even after entering playback.
+type eventCounts struct {
+	name                                           string
+	polls, empty, shortD22F, invalid, hits, levels int
+}
+
+type macMonitor struct {
+	opt                 bool
+	current, last, note string
+	counts              []eventCounts
+	recent              []string
+	checks              int
+}
+
+func (m *macMonitor) phase(name string) { m.current = name }
+func (m *macMonitor) label() string     { return m.last }
+func (m *macMonitor) stats() *eventCounts {
+	for i := range m.counts {
+		if m.counts[i].name == m.current {
+			return &m.counts[i]
+		}
+	}
+	m.counts = append(m.counts, eventCounts{name: m.current})
+	return &m.counts[len(m.counts)-1]
+}
+func (m *macMonitor) events(b []byte) {
+	s := m.stats()
+	s.polls++
+	if len(b) == 7 && u16(b) == 1 && u16(b[2:]) == 0xd22f {
+		s.shortD22F++
+		return
+	}
+	if len(b) < 2 || len(b) != 2+6*int(u16(b)) {
+		s.invalid++
+		return
+	}
+	if len(b) == 2 {
+		s.empty++
+		return
+	}
+	for p := b[2:]; len(p) > 0; p = p[6:] {
+		k, v := u16(p), u32(p[2:])
+		switch k {
+		case 0x5001, 0xd242, 0xd36a, 0xd36b:
+		default:
+			continue
+		}
+		s.hits++
+		at := time.Now().Format("15:04:05")
+		line := fmt.Sprintf("%s · %s · Event %04X", at, m.current, k)
+		if k != 0xd36b {
+			line += fmt.Sprintf(" = 0x%08X", v)
+		}
+		if level := iconLevel(k, v); level != "" {
+			s.levels++
+			line += " · XApp icon " + level
+			// D242 has multiple meanings across camera profiles. A match
+			// outside the remote session is a candidate until tested on hardware.
+			source := "Possible battery level"
+			if m.current == "Before gallery" {
+				source = "Battery before gallery"
+			}
+			if strings.HasPrefix(m.current, "Remote") {
+				source = "Battery"
+			}
+			m.last = fmt.Sprintf("%s · %s · %s", source, level, at)
+		}
+		if len(m.recent) >= 24 {
+			m.recent = m.recent[1:]
+		}
+		m.recent = append(m.recent, line)
+	}
+}
+func (m *macMonitor) report() string {
+	var b strings.Builder
+	if m.note != "" {
+		fmt.Fprintln(&b, m.note)
+	}
+	for _, s := range m.counts {
+		fmt.Fprintf(&b, "%s · D212 polls %d · empty %d · short D22F %d · invalid %d · battery events %d · icon matches %d\n", s.name, s.polls, s.empty, s.shortD22F, s.invalid, s.hits, s.levels)
+	}
+	for _, line := range m.recent {
+		fmt.Fprintln(&b, line)
+	}
+	return b.String()
+}
+
+// Opt-in experiment only, after opening the session and before viewer
+// setup. Never run on a refresh, active gallery or reused Wi-Fi connection.
+// XApp's remote-to-viewer transition restores DF00 to 6 before DF01=20.
+func (m *macMonitor) beforeViewer(c *camera) error {
+	if !m.opt {
+		return nil
+	}
+	m.opt = false
+	if !c.xe5() || c.launch != 3 || c.raw.AlreadyOn || !c.raw.Confirmed || c.details[0xdf00] != "6" || m.last != "" {
+		m.note = "Optional remote check skipped · requires fresh gallery launch 3, RAW acknowledgement, DF00=6 and no existing level"
+		return nil
+	}
+	m.phase("Before gallery")
+	var log strings.Builder
+	defer func() { m.note = strings.TrimSpace(log.String()); c.traceLine(m.note) }()
+	step := ""
+	err := remoteMode(c, &log, &step)
+	if err != nil {
+		if c.lost {
+			return err
+		}
+		fmt.Fprintf(&log, "Before gallery · %s failed · %v\n", step, err)
+		if step == "Set DF01=22" {
+			return nil
+		}
+	} else {
+		for i := 0; i < 3 && m.last == ""; i++ {
+			if i > 0 {
+				time.Sleep(180 * time.Millisecond)
+			}
+			if _, err = c.get(0xd212); err != nil {
+				if c.lost {
+					return err
+				}
+				fmt.Fprintln(&log, "Before gallery · status unavailable")
+				break
+			}
+		}
+	}
+	if err = c.set(0xdf00, 6); err != nil {
+		return err
+	}
+	fmt.Fprintln(&log, "Returned to DF00=6 · continuing to gallery")
+	return nil
+}
+
+// This button takes a local snapshot. No Wi-Fi request, profile switch,
+// gallery refresh or remote-only 902B command is sent while browsing.
 func macBatteryTest(c *camera) any {
 	config.Lock()
 	prev := config.lastReport
 	config.Unlock()
+	m, ok := c.battery.(*macMonitor)
+	if !ok {
+		return map[string]any{"log": "No monitor in this session."}
+	}
 	var log strings.Builder
-	c.batteryChecks++
-	fmt.Fprintf(&log, "Frameport %s · X-E5 · battery check %d\n", appVersion, c.batteryChecks)
+	m.checks++
+	fmt.Fprintf(&log, "Frameport %s · X-E5 · battery check %d\n", appVersion, m.checks)
 	if prev != nil && prev.batteryLog != "" {
 		fmt.Fprintln(&log, "Last Bluetooth snapshot in this app session")
 		fmt.Fprintln(&log, prev.batteryLog)
-	} else {
-		fmt.Fprintln(&log, "No Bluetooth snapshot · run Camera stats first to include one")
 	}
-	fmt.Fprintf(&log, "Wi-Fi gallery · %s · mode %d\n", time.Now().Format("15:04:05"), c.launch)
-	if c.batteryEvents != "" {
-		log.WriteString(c.batteryEvents)
-	}
-	// Single pass under the gallery lock. No writes, retries, mode changes
-	// or extra event polls. An unanswered PTP transaction ends the session.
-	received := 0
-	stopped := false
-	for _, p := range []uint32{0x5001, 0xd242, 0xd36a, 0xd36b} {
-		start := time.Now()
-		b, err := c.get(p)
-		var rc rejected
-		var detail string
-		stop := false
-		switch {
-		case err == nil:
-			detail = fmt.Sprintf("2001 · %d B · %s", len(b), batteryValue(p, b))
-			if len(b) > 0 {
-				received++
-			}
-		case errors.As(err, &rc):
-			detail = fmt.Sprintf("camera reply %04X", uint16(rc))
-			stop = rc == 0x2019 || rc == 0x2003 || rc == 0x2005
-		default:
-			detail = "transport interrupted · reconnect before continuing"
-			stop = true
-		}
-		line := fmt.Sprintf("Battery %04X · %s · %d ms", p, detail, time.Since(start).Milliseconds())
-		fmt.Fprintln(&log, line)
-		c.traceLine(line)
-		if stop {
-			stopped = true
-			fmt.Fprintln(&log, "Check ended early")
-			break
+	fmt.Fprintf(&log, "Wi-Fi gallery · %s · launch %d · last DF00 %s · %d items\n", time.Now().Format("15:04:05"), c.launch, c.details[0xdf00], len(c.ids))
+	log.WriteString(m.report())
+	result := "No battery level received during browsing."
+	for _, s := range m.counts {
+		if (s.name == "Browsing" || s.name == "Idle heartbeat") && s.levels > 0 {
+			result = "Possible battery level received during browsing."
 		}
 	}
-	if !stopped {
-		found, summary := readLiveList(c)
-		if found {
-			received++
-		}
-		fmt.Fprintln(&log, summary)
-	}
-	return map[string]any{"log": strings.TrimSpace(log.String()), "offline": c.lost, "received": received}
+	fmt.Fprintln(&log, result)
+	return map[string]any{"log": strings.TrimSpace(log.String()), "battery": m.label(), "result": result}
 }

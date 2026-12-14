@@ -39,20 +39,30 @@ func (r idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// Installed only on macOS. The monitor belongs to a single Wi-Fi session
+// and observes status packets under the same lock as gallery requests.
+type batteryMonitor interface {
+	events([]byte)
+	beforeViewer(*camera) error
+	phase(string)
+	label() string
+}
+
+var newMonitor func(bool) batteryMonitor
+
 type camera struct {
 	net.Conn
 	scanState
-	launch        uint32
-	raw           rawTransfer
-	tx            uint32
-	name          string
-	ids           []uint32
-	meter         *importMeter
-	job           *photoJob
-	lastTransfer  string
-	batteryEvents string
-	batteryChecks int
-	liveSession   bool
+	launch       uint32
+	raw          rawTransfer
+	tx           uint32
+	name         string
+	ids          []uint32
+	meter        *importMeter
+	job          *photoJob
+	lastTransfer string
+	battery      batteryMonitor
+	liveSession  bool
 }
 
 func words(xs ...uint32) (b []byte) {
@@ -125,12 +135,6 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 	limit := 25 * time.Second
 	if testBattery != nil && code == 0x902b {
 		limit = 7 * time.Second
-	}
-	if testBattery != nil && code == 0x1015 && len(args) == 1 {
-		switch args[0] {
-		case 0x5001, 0xd242, 0xd36a, 0xd36b:
-			limit = 5 * time.Second
-		}
 	}
 	if code == 0x1003 {
 		limit = 2 * time.Second
@@ -260,7 +264,17 @@ func (c *camera) setup() error {
 			}
 		}
 	}
-	return c.viewer()
+	if c.battery != nil {
+		if err := c.battery.beforeViewer(c); err != nil {
+			return fmt.Errorf("battery check before gallery failed · reconnect normally without the optional check · %w", err)
+		}
+		c.battery.phase("Opening gallery")
+	}
+	err := c.viewer()
+	if err == nil && c.battery != nil {
+		c.battery.phase("Browsing")
+	}
+	return err
 }
 func (c *camera) viewer() error {
 	var e error
