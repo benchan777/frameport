@@ -140,7 +140,7 @@ func settingsReady(fw string) {
 }
 func afterAppInfo() {
 	if nativeSettings == nil {
-		if wake.requested && wake.resumed && readable(powerKey) && identified {
+		if setupBLE.quickPhoto && readable(powerKey) && identified {
 			step = "wakeInitial"
 			wakeNote("Reading initial F90F after registration")
 			schedule("wakeInitial", 4)

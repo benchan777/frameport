@@ -39,13 +39,21 @@ func startupMatch(service string, data []byte, target, seen string) (bool, strin
 }
 
 type wakeSession struct {
+	direct                                        bool // A connection to the remembered peripheral was actually issued.
 	target                                        string
 	checking, requested, resumed, confirmed, lost bool
 	ignored                                       bool
 }
 
 func (s wakeSession) canEnd(id string, ack bool) bool {
-	return s.requested && s.resumed && s.confirmed && !s.lost && ack && s.target != "" && s.target == id
+	return ((s.requested && s.resumed) || (!s.requested && s.direct)) && s.confirmed && !s.lost && ack && s.target != "" && s.target == id
+}
+
+// A failed initial direct connection may be followed by a remote boot.
+// Preserve only the attempted route and target, never previous permission
+// to end a session. Require new identity and power reads on the new link.
+func (s wakeSession) fallback() wakeSession {
+	return wakeSession{target: s.target, direct: s.direct}
 }
 func remoteSwitch(b []byte) (bool, string) {
 	if len(b) != 2 {

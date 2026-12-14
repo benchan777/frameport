@@ -54,3 +54,24 @@ func TestWakePowerGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectWakeFallback(t *testing.T) {
+	before := wakeSession{target: "saved", direct: true, lost: true, confirmed: true}
+	s := before.fallback()
+	if s.canEnd("saved", true) || s.confirmed || s.lost {
+		t.Fatal("stale authorization or loss state")
+	}
+	s.confirmed = true
+	if !s.canEnd("saved", true) || s.canEnd("other", true) || s.canEnd("saved", false) {
+		t.Fatal("direct wake guard")
+	}
+	s.lost = true
+	if s.canEnd("saved", true) {
+		t.Fatal("lost link")
+	}
+	s.lost = false
+	s.requested = true
+	if s.canEnd("saved", true) {
+		t.Fatal("incomplete explicit handoff")
+	}
+}

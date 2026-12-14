@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.41.1 · Mac prerelease
+
+- Keep the remembered X-E5 identity across direct connection failure and fallback scanning. Check the camera's remote power state after registration and again on disconnect.
+- After a standby request, listen briefly for a matching startup signal without reconnecting. Report the result separately from the write acknowledgment.
+
 ## 0.41 · Mac prerelease
 
 - Automatic Connect recognizes Fujifilm startup advertisements from a remembered X-E5 and follows the Bluetooth reconnect into the gallery.

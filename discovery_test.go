@@ -22,7 +22,7 @@ func TestMacJoinRequiresReadyNetwork(t *testing.T) {
 
 func TestMacPage(t *testing.T) {
 	html := settingsHTML(page)
-	if !strings.Contains(html, "0.41</small>") || !strings.Contains(html, "Gallery diagnostics") {
+	if !strings.Contains(html, "0.41.1</small>") || !strings.Contains(html, "Gallery diagnostics") {
 		t.Fatal("wrong page")
 	}
 	for _, needle := range []string{`id="wifiMeter"`, "startMeter(gallery)", "gallery.offline=true;stopMeter()", "gallery=null;stopMeter()", "api('wifiSignal')"} {

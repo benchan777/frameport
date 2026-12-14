@@ -34,7 +34,18 @@ func startWakeScan(m ID) {
 	msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 	schedule("wakeCheck", 2)
 }
-func wakeCommand(action string) bool {
+func wakeCommand(self ID, action string) bool {
+	if action == fmt.Sprintf("wakeListen:%d", wait.serial) && step == "standbyDelay" {
+		step = "verifyStandby"
+		schedule("wakeVerify", 10)
+		manager = msg(msg(cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", self, ID(0))
+		return true
+	}
+	if action == fmt.Sprintf("wakeVerify:%d", wait.serial) && step == "verifyStandby" {
+		wakeNote("Standby unconfirmed · no matching startup advertisement in 10 s")
+		resetRadio()
+		return true
+	}
 	if action == "endGallery" {
 		if endingWake {
 			return true
@@ -45,7 +56,7 @@ func wakeCommand(action string) bool {
 			wakeDone <- struct{}{}
 			return true
 		}
-		wakeNote("End session · wake requested %t · reconnected %t · initial remote OFF %t · link lost %t · identity verified %t", wake.requested, wake.resumed, wake.confirmed, wake.lost, identified)
+		wakeNote("End session · direct attempted %t · startup requested %t · reconnected %t · initial remote OFF %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.confirmed, wake.lost, identified)
 		if !canRequestOff() || !readable(powerKey) || found[powerControl] == 0 || msg(found[powerControl], "properties")&8 == 0 {
 			finishWake("No shutdown · no confirmed remote OFF session or required service unavailable")
 			return true
@@ -92,9 +103,38 @@ func canRequestOff() bool {
 }
 func finishWake(reason string) {
 	wakeNote("%s · releasing Bluetooth", reason)
+	target := wake.target
+	check := step == "wakeEndWrite" && target != "" && !quitting.Load()
 	resetRadio()
+	if check {
+		wake.target = target
+		step = "standbyDelay"
+		wakeNote("Listening for standby for up to 10 s after release · no reconnection")
+		schedule("wakeListen", 1)
+	}
 	endingWake = false
 	wakeDone <- struct{}{}
+}
+
+// No connects or writes during this scan. A new session cancels it via
+// resetRadio, invalidating both its manager and its timer tokens.
+func observeStandby(p, adv ID) {
+	if peripheralID(p) != wake.target {
+		return
+	}
+	service := startupUUID(adv)
+	if service == "" {
+		wakeNote("Same peripheral seen without startup service · still checking")
+		return
+	}
+	d := wakeData(msg(adv, "objectForKey:", str("kCBAdvDataManufacturerData")))
+	ok, why := startupMatch(service, d, wake.target, peripheralID(p))
+	if !ok {
+		wakeNote("Post-disconnect startup %.4s · %s", service, why)
+		return
+	}
+	wakeNote("Standby observed · matched startup %.4s · physical switch OFF", service)
+	resetRadio()
 }
 func startupUUID(adv ID) string {
 	a := msg(adv, "objectForKey:", str("kCBAdvDataServiceUUIDs"))
@@ -189,6 +229,7 @@ func wakeRead(c, e ID) {
 	wakeNote("%s · %s", step, label)
 	if initial {
 		wake.confirmed = off
+		wakeNote("Automatic standby eligible %t · same peripheral %t · direct attempted %t", canRequestOff(), peripheralID(device) == wake.target, wake.direct)
 		read(ssid)
 		return
 	}

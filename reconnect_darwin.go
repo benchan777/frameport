@@ -48,6 +48,10 @@ func tryDirect(m ID) bool {
 	}
 	device = msg(p, "retain")
 	step = "direct"
+	if setupBLE.quickPhoto && id == wake.target {
+		wake.direct = true
+		wakeNote("Direct connection issued to remembered peripheral")
+	}
 	phase = "Connecting to the remembered X-E5"
 	lookupLog("Direct connection requested")
 	report(phase + "…")
@@ -63,9 +67,14 @@ func tryDirect(m ID) bool {
 // central cannot interfere with a scan, even when the peer is the same.
 func fallbackScan(self ID, reason string) {
 	route := setupBLE
+	previous := wake.fallback()
 	route.directID = ""
 	resetRadio()
 	setupBLE = route
+	if route.quickPhoto {
+		wake = previous
+		wakeNote("%s · fallback scan · target retained %t · direct attempted %t", reason, wake.target != "", wake.direct)
+	}
 	lookupLog(reason + " · scanning")
 	step = "scan"
 	phase = "Looking for the camera"

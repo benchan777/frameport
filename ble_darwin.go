@@ -175,7 +175,7 @@ func pollCameraWiFi(action string) {
 }
 func command(self ID, _ SEL, arg ID) {
 	action := text(arg)
-	if wakeCommand(action) {
+	if wakeCommand(self, action) {
 		return
 	}
 	if endingWake && (action == "scan" || action == "quickscan" || action == "stop" || action == "settingsConnect" || action == "startwifi" || action == "alternate" || action == "autowifi") {
@@ -269,6 +269,12 @@ func changed(_ ID, _ SEL, m ID) {
 	if manager != m {
 		return
 	}
+	if step == "verifyStandby" {
+		if msg(m, "state") == 5 {
+			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
+		}
+		return
+	}
 	if nativeSettings != nil {
 		switch msg(m, "state") {
 		case 2, 3, 4:
@@ -304,6 +310,10 @@ func changed(_ ID, _ SEL, m ID) {
 	}
 }
 func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
+	if m == manager && step == "verifyStandby" {
+		observeStandby(p, adv)
+		return
+	}
 	if m != manager || step != "scan" {
 		return
 	}
@@ -314,7 +324,7 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if n == "" {
 		n = text(msg(p, "name"))
 	}
-	if !xe5Name(n) && !(wake.resumed && peripheralID(p) == wake.target && n == "") {
+	if !xe5Name(n) && !((wake.resumed || wake.direct) && peripheralID(p) == wake.target && n == "") {
 		return
 	}
 	if nativeSettings != nil && nativeSettings.stats {
@@ -384,7 +394,7 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if setupBLE.quickPhoto {
-		wakeNote("BLE disconnected at %s · code %d", step, msg(e, "code"))
+		wakeNote("BLE disconnected at %s · %s code %d", step, text(msg(e, "domain")), msg(e, "code"))
 		wake.lost = true
 	}
 	if step == "direct" {
