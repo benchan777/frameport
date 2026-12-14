@@ -547,3 +547,26 @@ func TestWakeRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestAndroidBluetoothDialogs(t *testing.T) {
+	html := mobileHTML()
+	// Check the Android bindings against the shared template, including the
+	// existing cancellation boundary and ticketed restore confirmation.
+	for _, binding := range []string{
+		"renderDeviceTask('backup',s)", "renderDeviceTask('stats',s)",
+		"setDeviceBusy('backup',on)", "setDeviceBusy('stats',on)",
+		"$('cameraLogs').append($('backupDebug'),$('statsDetails'))",
+		"$('statsStop').hidden=s.Stage!=='Connecting'",
+		"$('backupStop').hidden=s.Stage!=='Connecting'",
+		"await api(id,0,{ticket})",
+	} {
+		if !strings.Contains(html, binding) {
+			t.Errorf("missing Android dialog binding %q", binding)
+		}
+	}
+	for _, old := range []string{"$('backupAmount').textContent=s.Bytes", "$('backupNote').textContent=s.Message", "$('backupLog').textContent=s.Stats?"} {
+		if strings.Contains(html, old) {
+			t.Errorf("shared renderer overwrites Android task state: %s", old)
+		}
+	}
+}

@@ -166,3 +166,48 @@ document.addEventListener('DOMContentLoaded',()=>{
  new MutationObserver(tick).observe($('preferences'),{attributes:true,attributeFilter:['open']})
  if(typeof Native.geo==='function')send('status')
 })
+
+// Both Bluetooth tools use the same stage and byte counters. Keep cancellation
+// and the final restore decision under the existing session handlers.
+document.addEventListener('DOMContentLoaded',()=>{
+ const work=document.createElement('section')
+ work.id='statsWork'
+ work.innerHTML='<b id="statsStage"></b><p id="statsNote" role="status"></p><progress id="statsBar" max="1" aria-label="Camera stats transfer"></progress><div id="statsAmount"></div>'
+ work.append($('statsStop'))
+ $('statsMessage').before(work)
+ $('backupManage').before($('backupNotice'))
+ for(const key of ['backup','stats']){
+  const panel=$(key+'Work')
+  panel.classList.add('deviceWork')
+  const badge=document.createElement('div')
+  badge.className='deviceBadge'
+  badge.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12-6 5V1l6 5L6 18"/></svg>'
+  panel.prepend(badge)
+  $(key+'Stop').textContent='Cancel'
+  $(key+'Stage').setAttribute('role','status')
+ }
+})
+function setDeviceBusy(key,on){
+ const modal=$(key==='backup'?'backups':'stats')
+ if(on!==modal.hasAttribute('data-working')){
+  modal.scrollTop=0
+  modal.toggleAttribute('data-working',on)
+  if(on)renderDeviceTask(key,{Stage:'Connecting'})
+ }
+}
+function renderDeviceTask(key,s){
+ const connecting=s.Stage==='Connecting',bar=$(key+'Bar')
+ if(key==='stats'&&$('statsMessage').dataset.error!=='true')$('statsMessage').textContent=''
+ const update=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text}
+ $(key+'Work').toggleAttribute('data-connecting',connecting)
+ update(key+'Stage',connecting?'Connecting to X-E5':s.Stage+(s.Confirm&&s.Name?' · '+s.Name:''))
+ update(key+'Note',connecting&&(!s.Message||s.Message.startsWith('Looking for'))?
+  'Keep your camera nearby. Only confirm pairing codes if they match.':s.Message||'')
+ const bytes=s.Bytes||0
+ // The compressed download has no known length. Only uploads supply a total.
+ update(key+'Amount',s.Total?Math.floor(100*bytes/s.Total)+'% · '+bytes.toLocaleString()+' / '+s.Total.toLocaleString()+' bytes':
+  bytes?bytes.toLocaleString()+' bytes received':'')
+ if(s.Total)bar.value=bytes/s.Total
+ else bar.removeAttribute('value')
+ bar.hidden=!!s.Confirm
+}

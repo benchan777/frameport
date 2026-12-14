@@ -35,6 +35,20 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('logGroup').append(logging)
  $('wakeGroup').append($('wakeDetails'))
  logs.append($('geoLogs'))
+ $('backupDebug').querySelector('summary').textContent='Backup & Restore diagnostics'
+ $('cameraLogs').append($('backupDebug'),$('statsDetails'))
+ // Discard both in-memory views after a successful opt-out.
+ const loggingSwitch=$('diagnosticLogging'),saveLogging=loggingSwitch.onchange
+ loggingSwitch.onchange=async()=>{
+  await saveLogging()
+  if(!loggingSwitch.checked){
+   for(const id of ['backupDebug','statsDetails']){
+    const item=$(id)
+    item.open=false;item.hidden=true
+    item.querySelector('pre').textContent=''
+   }
+  }
+ }
  for(const [id,name] of [['originalWifi','wifi'],['restore','link_off'],['autoGallery','photo_library'],['diagnosticLogging','bug_report']]){
   const label=$(id).closest('label')
   label.classList.add('prefItem')

@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.1 · Android
+
+- Backup & Restore and Camera stats now share a Material 3–style layout with a Bluetooth connection indicator and a bottom-right Cancel action during connection.
+- Track bytes received during backup and the percentage sent during restore. Frameport still saves a safety backup and asks before replacing settings.
+- Find both tools’ latest logs under Settings → Advanced → Diagnostics when recording is enabled.
+
 ## 0.43.0 · Mac
 
 - Open a separate native Settings window with **⌘,**. Its toolbar remembers the last section. **⌘W** closes the focused window.

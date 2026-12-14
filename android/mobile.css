@@ -96,3 +96,48 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
 .sharing-location #geoBrief{color:var(--ink);font-weight:600}
 #locationPrefs{scroll-margin-top:56px}
 #locationPrefs [hidden],#geoLive[hidden],main:has(#setup[hidden]) #geoBanner,main:has(#stop:not([hidden])) #geoBanner,.sharing-location #statsLaunch,.sharing-location #backupLaunch{display:none!important}
+
+/* Match the rounded controls and tonal surfaces in Android Settings. */
+:is(#backups,#stats){
+ width:min(520px,calc(100vw - 32px));max-height:90dvh;padding:20px;
+ border:0;border-radius:28px;overscroll-behavior:contain;
+ color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow-wrap:anywhere
+}
+:is(#backups,#stats)>.row:first-child{flex-wrap:nowrap;top:-20px;gap:4px}
+:is(#backups,#stats) h2{margin:0;font:500 23px/1.25 system-ui,sans-serif;letter-spacing:-.6px}
+:is(#backups,#stats) button{min-height:48px;font:500 14px/1.3 system-ui,sans-serif;border-radius:30px;padding:10px 16px}
+:is(#backups,#stats) :is(#backupClose,#statsClose){flex:none;width:48px;font-size:24px;padding:0;margin-right:-8px}
+:is(#backups,#stats) :is(#backupHelp,#statsHelp,#backupNote,#statsNote){color:var(--muted);font-size:14px;margin:8px 0 18px}
+:is(#backups,#stats) :is(#newBackup,#backupChoice,#backupItems article,.statHead,#statMain div,.reportBox){border:0;border-radius:20px;background:var(--soft);padding:16px}
+#backups #backupName{width:100%;flex:1 0 100%;background:var(--panel);color:var(--ink);font-size:16px;min-height:48px;border-radius:12px}
+#backups :is(#newBackup,#backupChoice,#backupConfirmBox) .row{justify-content:flex-end;gap:8px}
+#backups #backupItems article{margin:6px 0;gap:12px}
+#backups #backupItems article>.row{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px}
+#backups #backupItems button{padding:6px 8px}
+#backups #backupItems article>div:first-child{min-width:0;flex-basis:100%}
+#backups #backupFolder{padding:6px}
+#stats .statHead{gap:12px}
+#stats #readStats{flex:auto}
+#stats #statRows summary{min-height:48px}
+#stats #statsMessage,#backups #backupNotice{border-radius:16px;background:var(--soft);padding:12px 16px;margin:12px 0;font-size:14px}
+#stats #statsWork,#stats[data-working] :is(.statHead,#statsHelp,#statsClose),#backups[data-working] :is(#backupHelp,#backupClose){display:none}
+#stats[data-working] #statsWork{display:block}
+:is(#backups,#stats)[data-working]>.row:first-child{position:static;justify-content:center}
+:is(#backups,#stats)[data-working] h2{font-size:15px;letter-spacing:0;color:var(--muted)}
+:is(#backups,#stats) .deviceWork{padding:0 4px 4px;background:transparent;text-align:center;margin:20px 0 0}
+.deviceWork>b{font:500 22px/1.25 system-ui,sans-serif;letter-spacing:-.5px}
+.deviceBadge{display:none}
+[data-connecting] .deviceBadge{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--soft);color:var(--accent);margin:0 auto 18px;animation:devicePulse 1.8s infinite ease-in-out}
+.deviceBadge svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@keyframes devicePulse{50%{box-shadow:0 0 0 7px var(--track);transform:scale(1.04)}}
+.deviceWork progress{height:6px;margin:20px 0 12px}
+.deviceWork progress:indeterminate::-webkit-progress-bar{background:transparent}
+.deviceWork progress:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent) 48% 52%,var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.6s infinite linear}
+.deviceWork :is(#statsAmount,#backupAmount){font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+:is(#backups,#stats) :is(#backupStop,#statsStop){display:block;margin:18px 0 -4px auto;color:var(--accent);border:none;background:var(--soft);padding:10px 24px}
+:is(#backups,#stats) [hidden]{display:none!important}
+#backups #backupConfirmBox{text-align:left}
+#backups #backupConfirmBox p{background:var(--soft);padding:14px;border-radius:16px}
+@media(prefers-reduced-motion:reduce){
+ .deviceBadge,.deviceWork #backupBar:indeterminate,.deviceWork progress:indeterminate{animation:none;background-position:50% 0}
+}
