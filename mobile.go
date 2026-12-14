@@ -139,6 +139,11 @@ func mobileRPC(op int, b []byte) []byte {
 
 func phoneAction(q request) (any, error) {
 	switch q.Action {
+	case "import":
+		// Queue before the transfer so an unavailable lock never delays
+		// camera I/O. Both operations run in order on the Android UI thread.
+		outbox <- deviceCall{Op: "wifiPerformance", Session: 1}
+		defer func() { outbox <- deviceCall{Op: "wifiPerformance"} }()
 	case "choose", "destination", "show":
 		return phone(q.Action, "", "")
 	case "compare":
@@ -262,6 +267,9 @@ func mobileJoin(ctx context.Context, t joinTarget, progress joinProgress) joinSt
 		return manual("Wi-Fi connection canceled.")
 	}
 	mobileNetwork.Store(r.Network)
+	if r.Text != "" {
+		progress(r.Text, "Connected to camera Wi-Fi.")
+	}
 	return joined()
 }
 func androidLabel(s string) string {

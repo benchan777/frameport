@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.34
+
+Android keeps automatic setup and offers Fast connect when another Wi-Fi connection is active. The optional Prefer fast connect setting opens Wi-Fi settings before pairing in that case. Imports request low-latency Wi-Fi and report other active Wi-Fi connections and frequencies when available.
+
+Both apps now allow 30 seconds of inactivity per photo read. Transfers that keep making progress can take longer than 30 seconds per request.
+
 ## 0.33
 
 Add a live download average and a copyable transfer log to both apps. Compare camera response times, gaps during data delivery, retries, Wi-Fi conditions, verification and saving. Camera commands and transfer sizes are unchanged.

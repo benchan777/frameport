@@ -103,7 +103,21 @@ public final class Main extends Activity {
         getWindow().setNavigationBarColor(color);
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
+    void resumeSetup(int token,boolean ok){
+        if(current==this)web.evaluateJavascript("wifiPrepared("+token+","+ok+")",null);
+    }
     private final class Bridge {
+        @JavascriptInterface public boolean preferFast(){return prefs.getBoolean("preferFast",false);}
+        @JavascriptInterface public void saveFast(boolean value){prefs.edit().putBoolean("preferFast",value).apply();}
+        @JavascriptInterface public void checkWifi(){
+            workers.execute(()->{
+                int count=wifi.otherConnections();
+                ui.post(()->{if(current==Main.this)web.evaluateJavascript("wifiChecked("+count+")",null);});
+            });
+        }
+        @JavascriptInterface public void prepareWifi(int token,boolean fast){
+            ui.post(()->{if(current==Main.this)wifi.prepare(token,fast);});
+        }
         @JavascriptInterface public void appearance(boolean darkMode){
             ui.post(()->{if(current==Main.this)theme(darkMode);});
         }
@@ -154,7 +168,7 @@ public final class Main extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        files.result(code,result,data);
+        if(!wifi.returned(code))files.result(code,result,data);
     }
     private void handle(JSONObject q){
         int api=Build.VERSION.SDK_INT;
@@ -164,6 +178,8 @@ public final class Main extends Activity {
                 case "copy":
                     getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Frameport",q.optString("Text")));
                     reply(q);break;
+                case "wifiPerformance":
+                    wifi.performance(q.optLong("Session")!=0);reply(q);break;
                 case "linkSample":
                     wifi.sample(q);break;
                 case "join":

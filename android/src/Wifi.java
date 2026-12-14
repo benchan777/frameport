@@ -3,6 +3,9 @@ package app.frameport;
 import android.net.*;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.content.Intent;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.PowerManager;
 import org.json.JSONObject;
@@ -12,11 +15,90 @@ final class Wifi {
     private final ConnectivityManager manager;
     private final PowerManager power;
     private ConnectivityManager.NetworkCallback request;
-    private Network camera;
+    private volatile Network camera;
+    private final Main app;
+    private final WifiManager wifi;
+    private WifiManager.WifiLock performance;
+    private volatile String performanceStatus="off";
+    private volatile String beforeJoin="unknown";
+    private int waiting;
+    private static final int PREPARE_WIFI=734;
 
     Wifi(Main app){
+        this.app=app;
+        wifi=app.getApplicationContext().getSystemService(WifiManager.class);
         manager=app.getSystemService(ConnectivityManager.class);
         power=app.getSystemService(PowerManager.class);
+    }
+
+    // Snapshot only visible, associated Wi-Fi networks. A non-default
+    // camera route alone does not indicate another Wi-Fi connection.
+    int otherConnections(){return others(camera);}
+    private int others(Network exclude){return others(exclude,null);}
+    private int others(Network exclude,StringBuilder frequencies){
+        try{
+            int count=0;
+            for(Network n:manager.getAllNetworks()){
+                if(n.equals(exclude))continue;
+                NetworkCapabilities c=manager.getNetworkCapabilities(n);
+                if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        &&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                        &&manager.getLinkProperties(n)!=null){
+                    count++;
+                    // Only log channel frequencies. Never include addresses or SSIDs.
+                    if(frequencies!=null&&c.getTransportInfo() instanceof WifiInfo){
+                        int mhz=((WifiInfo)c.getTransportInfo()).getFrequency();
+                        if(mhz>0)frequencies.append(" · other Wi-Fi ").append(mhz).append(" MHz");
+                    }
+                }
+            }
+            return count;
+        }catch(RuntimeException e){return -1;}
+    }
+    private static String count(int n){return n<0?"unknown":String.valueOf(n);}
+
+    // Start Settings before BLE discovery, so camera readiness and network
+    // request timers never run while the user is switching networks.
+    void prepare(int token, boolean preferFast){
+        if(waiting!=0)return;
+        if(preferFast&&others(camera)>0){
+            waiting=token;
+            try{
+                app.startActivityForResult(new Intent(Settings.ACTION_WIFI_SETTINGS),PREPARE_WIFI);
+                return;
+            }catch(RuntimeException ignored){
+                waiting=0;
+                app.resumeSetup(token,false);
+                return;
+            }
+        }
+        app.resumeSetup(token,true);
+    }
+    boolean returned(int code){
+        if(code!=PREPARE_WIFI)return false;
+        int token=waiting;
+        waiting=0;
+        if(token!=0)app.resumeSetup(token,true);
+        return true;
+    }
+
+    // Android can ignore low latency requests, especially on a secondary
+    // interface. Report the request separately from measured throughput.
+    void performance(boolean on){
+        if(!on){
+            try{if(performance!=null&&performance.isHeld())performance.release();}
+            catch(RuntimeException ignored){}
+            performanceStatus="off";
+            return;
+        }
+        try{
+            if(performance==null){
+                performance=wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY,"Frameport:Import");
+                performance.setReferenceCounted(false);
+            }
+            if(!performance.isHeld())performance.acquire();
+            performanceStatus=performance.isHeld()?"held":"unavailable";
+        }catch(RuntimeException e){performanceStatus="unavailable";}
     }
 
     // Inspect the same Network used by android_setsocknetwork. The default
@@ -24,6 +106,8 @@ final class Wifi {
     void sample(JSONObject q){
         Network n=Network.fromNetworkHandle(q.optLong("Network"));
         boolean automatic=n.equals(camera);
+        String before=automatic?beforeJoin:"manual";
+        String lock=performanceStatus;
         workers.execute(()->{
             StringBuilder s=new StringBuilder("API ").append(Build.VERSION.SDK_INT);
             s.append(automatic?" · automatic":" · manual");
@@ -36,13 +120,18 @@ final class Wifi {
                     return;
                 }
                 s.append(n.equals(manager.getActiveNetwork())?" · default route":" · dedicated route");
+                StringBuilder frequencies=new StringBuilder();
+                int other=others(n,frequencies);
+                s.append(" · other Wi-Fi before join ").append(before)
+                    .append(" · other Wi-Fi now ").append(count(other)).append(frequencies)
+                    .append(" · low-latency lock ").append(lock);
                 LinkProperties props=manager.getLinkProperties(n);
                 if(props!=null&&props.getMtu()>0)s.append(" · MTU ").append(props.getMtu());
                 int dbm=caps.getSignalStrength();
                 if(caps.getTransportInfo() instanceof WifiInfo){
                     WifiInfo w=(WifiInfo)caps.getTransportInfo();
                     if(w.getRssi()>-127&&w.getRssi()<0)dbm=w.getRssi();
-                    if(w.getFrequency()>0)s.append(" · ").append(w.getFrequency()).append(" MHz");
+                    if(w.getFrequency()>0)s.append(" · camera ").append(w.getFrequency()).append(" MHz");
                     if(Build.VERSION.SDK_INT>=30&&w.getWifiStandard()>0)s.append(" · Wi-Fi standard code ").append(w.getWifiStandard());
                     if(w.getRxLinkSpeedMbps()>0)s.append(" · RX link ").append(w.getRxLinkSpeedMbps()).append(" Mbps");
                     if(w.getTxLinkSpeedMbps()>0)s.append(" · TX link ").append(w.getTxLinkSpeedMbps()).append(" Mbps");
@@ -57,6 +146,7 @@ final class Wifi {
     }
 
     void release(){
+        performance(false);
         if(request!=null){
             try{manager.unregisterNetworkCallback(request);}catch(IllegalArgumentException ignored){}
         }
@@ -65,6 +155,7 @@ final class Wifi {
     }
     void join(JSONObject q){
         release();
+        beforeJoin=count(others(null));
         WifiNetworkSpecifier.Builder spec=new WifiNetworkSpecifier.Builder().setSsid(q.optString("Text"));
         String key=q.optString("Key");
         if(!key.isEmpty())spec.setWpa2Passphrase(key);
@@ -76,7 +167,7 @@ final class Wifi {
             @Override public void onAvailable(Network n){
                 if(this!=request||camera!=null)return;
                 camera=n;
-                reply(q,"Network",n.getNetworkHandle());
+                reply(q,"Network",n.getNetworkHandle(),"Text","Other Wi-Fi before join "+beforeJoin+" · at join "+count(others(n)));
             }
             @Override public void onLost(Network n){
                 if(this!=request||!n.equals(camera))return;

@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{"Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{"Fast connect", "Prefer fast connect", "Native.prepareWifi(", "wifiPrepared(", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -160,6 +160,25 @@ func TestMobileSettingsNotifications(t *testing.T) {
 					postDevice(t, deviceReply{ID: q.ID, Data: e.data})
 				}
 			}
+		}
+	}
+}
+
+func TestAndroidImportReleasesLockOnError(t *testing.T) {
+	old := cam
+	cam = nil
+	defer func() { cam = old }()
+	if _, err := phoneAction(request{Action: "import"}); err == nil {
+		t.Fatal("expected disconnected import to fail")
+	}
+	for _, state := range []int64{1, 0} {
+		select {
+		case c := <-outbox:
+			if c.Op != "wifiPerformance" || c.Session != state {
+				t.Fatalf("expected performance state %d, got %s %d", state, c.Op, c.Session)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing performance request")
 		}
 	}
 }

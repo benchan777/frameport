@@ -4,9 +4,13 @@ Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac
 
 ## Android
 
-The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. The interface runs locally in Android System WebView. Use an up-to-date WebView. This first Android build still needs physical X-E5 testing.
+The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. The interface runs locally in Android System WebView. Use an up-to-date WebView.
 
 Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
+
+**Connect to X-E5** keeps the usual automatic flow. If another Wi-Fi connection is active, **Fast connect** opens Android Wi-Fi settings. Disconnect the current network, keep Wi-Fi enabled and return. Frameport continues automatically even if you choose to stay connected. Enable **Settings → Prefer fast connect** to take this route from the main button whenever another network is detected. Frameport cannot force the phone to use a single radio connection or change saved networks.
+
+During imports Frameport requests low-latency Wi-Fi. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
 Tap individual photos to select them. For a range, tap the first photo and hold the last. Keep Frameport in the foreground during transfers. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 

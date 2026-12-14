@@ -57,3 +57,5 @@ dialog{max-height:90vh;overflow:auto}
  #meters{gap:15px}
  #stats>.row:first-child{top:-16px}
 }
+#speedChoice{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;font-size:13px;line-height:1.45;color:var(--muted)}
+#fastConnect{display:block;width:100%;margin-top:10px}

@@ -15,6 +15,22 @@ var le = binary.LittleEndian
 var u32 = le.Uint32
 var u16 = le.Uint16
 
+const photoIdleTimeout = 30 * time.Second
+
+// Each read, including a fragmented header or the final PTP reply, gets
+// its own idle window. A large object may take much longer in total.
+type idleReader struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (r idleReader) Read(p []byte) (int, error) {
+	if err := r.SetReadDeadline(time.Now().Add(r.timeout)); err != nil {
+		return 0, err
+	}
+	return r.Conn.Read(p)
+}
+
 type camera struct {
 	net.Conn
 	scanState
@@ -91,8 +107,10 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 	if code == 0x1003 {
 		limit = 2 * time.Second
 	}
+	var reader io.Reader = c
 	if code == 0x101b {
-		limit = 30 * time.Second
+		limit = photoIdleTimeout
+		reader = idleReader{c.Conn, limit}
 	}
 	c.SetDeadline(time.Now().Add(limit))
 	c.tx++
@@ -108,9 +126,9 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 		var b []byte
 		var e error
 		if c.meter != nil && code == 0x101b && len(args) == 3 {
-			b, e = readPacket(c, c.meter, c.tx, args[1], args[2])
+			b, e = readPacket(reader, c.meter, c.tx, args[1], args[2])
 		} else {
-			b, e = frame(c)
+			b, e = frame(reader)
 		}
 		if e != nil {
 			return nil, e

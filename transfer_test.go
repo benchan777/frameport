@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -143,4 +145,65 @@ func TestTransferReport(t *testing.T) {
 	if _, err := action(request{Action: "transferLog", Version: version + 1}); err == nil {
 		t.Fatal("stale transfer")
 	}
+}
+
+func TestPhotoIdleDeadline(t *testing.T) {
+	left, right := net.Pipe()
+	defer left.Close()
+	defer right.Close()
+	// Deliberately exceed one window while making progress.
+	const idle = 250 * time.Millisecond
+	r := idleReader{left, idle}
+	go func() {
+		for i := 0; i < 5; i++ {
+			time.Sleep(80 * time.Millisecond)
+			if _, err := right.Write([]byte{byte(i)}); err != nil {
+				return
+			}
+		}
+	}()
+	b := make([]byte, 5)
+	if _, err := io.ReadFull(r, b); err != nil || !bytes.Equal(b, []byte{0, 1, 2, 3, 4}) {
+		t.Fatalf("%x: %v", b, err)
+	}
+	if _, err := r.Read(b); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("expected idle timeout, got %v", err)
+	}
+}
+
+func TestImportDeadlineIsScoped(t *testing.T) {
+	left, right := net.Pipe()
+	defer left.Close()
+	defer right.Close()
+	spy := &readDeadlineSpy{Conn: left}
+	c := &camera{Conn: spy, meter: &importMeter{total: 4}}
+	go func() {
+		for _, code := range []uint16{0x101b, 0x1015} {
+			q, e := frame(right)
+			if e != nil {
+				return
+			}
+			tx := u32(q[8:])
+			right.Write(packet(2, code, tx, words(33)))
+			right.Write(packet(3, 0x2001, tx, nil))
+		}
+	}()
+	b, err := c.call(0x101b, nil, 1, 0, 4)
+	if err != nil || len(b) != 4 || spy.count < 5 {
+		t.Fatalf("photo %x, %v, resets %d", b, err, spy.count)
+	}
+	n := spy.count
+	if _, err = c.get(0xd235); err != nil || spy.count != n {
+		t.Fatalf("metadata deadline changed: %v", err)
+	}
+}
+
+type readDeadlineSpy struct {
+	net.Conn
+	count int
+}
+
+func (s *readDeadlineSpy) SetReadDeadline(t time.Time) error {
+	s.count++
+	return s.Conn.SetReadDeadline(t)
 }

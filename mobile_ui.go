@@ -25,6 +25,10 @@ func mobileHTML() string {
 	s = s[:start] + ` const x=await nativeAction({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})
 ` + s[end:]
 	return androidLabel(strings.NewReplacer(
+		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>
+<label><span><b>Prefer fast connect</b><small>If another Wi-Fi network is connected, open Android Wi-Fi settings first. Disconnect that network, leave Wi-Fi on and return to continue automatically.</small></span><input type="checkbox" role="switch" class="toggle" id="preferFast"></label>`,
+		`<div id="quickWarning"`, `<div id="speedChoice" class="singleSteps" hidden><span id="speedHint"></span><button id="fastConnect">Fast connect</button></div>
+<div id="quickWarning"`,
 		"<title>", `<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>`,
 		"</style>", deviceCSS+"</style>",
 		"<script>", "<script>\n"+deviceJS+"\n",
