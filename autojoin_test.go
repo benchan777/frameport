@@ -121,12 +121,11 @@ func TestJoinIsolation(t *testing.T) {
 
 type shortcutWiFi struct {
 	fakeWiFi
-	early, cacheHit, stale bool
-	probes, links          int
-	cancelCache            context.CancelFunc
+	cacheHit, stale bool
+	probes, links   int
+	cancelCache     context.CancelFunc
 }
 
-func (a *shortcutWiFi) earlyMatch() bool { return a.early }
 func (a *shortcutWiFi) capturePrevious() {}
 func (a *shortcutWiFi) cached() bool {
 	a.probes++
@@ -152,9 +151,7 @@ func TestJoinShortcuts(t *testing.T) {
 		scans, assocs, probes int
 		log                   string
 	}{
-		{"early", shortcutWiFi{early: true}, true, 0, 1, 0, "Early discovery · address verified"},
 		{"cached", shortcutWiFi{cacheHit: true}, true, 0, 1, 1, "Cache · address verified"},
-		{"stale early", shortcutWiFi{early: true, stale: true}, true, 1, 2, 0, "Fresh scan · address verified"},
 		{"stale cache", shortcutWiFi{cacheHit: true, stale: true}, true, 1, 2, 1, "association code -3900"},
 		{"miss", shortcutWiFi{}, true, 1, 1, 1, "Fresh scan 1"},
 		{"late broadcast", shortcutWiFi{fakeWiFi: fakeWiFi{delay: 5}}, true, 6, 1, 1, "Brief scan miss"},

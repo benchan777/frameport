@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.39.11 · Mac and Android (prerelease)
+
+- Wait until the X-E5 reports Wi-Fi ready before checking for its network. Remove the background scan during hotspot startup.
+- Keep the secured network cache check and direct all fresh scans to the camera’s network name.
+- Mac keeps automatic retry for transient join failures and diagnostic history across attempts. Bluetooth retry timing is unchanged.
+- Android shows the live X-E5 Wi-Fi signal in the gallery using the network selected for the camera. No new permissions.
+- Android keeps connection diagnostics across join retries and logs Bluetooth, Wi-Fi, gallery and first thumbnail timings. The saved-network and concurrent connection flows are unchanged.
+
 ## 0.39.10 · Mac Wi-Fi recovery and live signal (prerelease)
 
 - Retry the first Bluetooth hotspot request after eight seconds if Wi-Fi still reports off. Begin discovery when startup is reported or five seconds into a retry. A ready camera can join immediately.

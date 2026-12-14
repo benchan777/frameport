@@ -39,14 +39,20 @@ func checkLocation(self ID, ask bool) {
 }
 
 type macWiFi struct {
-	directed             bool
-	earlyAt              time.Time
-	earlyLog             string
 	iface, ssid, network ID
 	ctx                  context.Context
 	target               string
 	prior                *priorWiFi
 	progress             joinProgress
+}
+
+func adapterFor(name string) *macWiFi {
+	iface := msg(msg(cls("CWWiFiClient"), "sharedWiFiClient"), "interface")
+	data := msg(str(name), "dataUsingEncoding:", 4)
+	if iface == 0 || data == 0 {
+		return nil
+	}
+	return &macWiFi{iface: iface, ssid: data, target: name}
 }
 
 func (a macWiFi) power() bool { return objc.Send[bool](a.iface, sel("powerOn")) }
@@ -93,20 +99,12 @@ func personalSecurity(security ID) bool {
 func (a *macWiFi) scan() (bool, int) {
 	a.network = 0
 	var e ID
-	// A nil probe SSID asks CoreWLAN for broadcasting networks. The
-	// original directed scan remains the fallback. choose always checks
-	// the exact SSID bytes and personal security before association.
-	probe := a.ssid
-	method := "directed"
-	if !a.directed {
-		probe = 0
-		method = "broadcast"
+	// Never pass a nil SSID, which would request a broadcast scan.
+	if a.ssid == 0 || a.ctx.Err() != nil {
+		return false, 0
 	}
-	a.directed = true
-	if a.progress != nil {
-		a.progress("CoreWLAN scan · "+method, "")
-	}
-	hits := msg(a.iface, "scanForNetworksWithSSID:error:", probe, unsafe.Pointer(&e))
+	a.progress("CoreWLAN scan · directed", "")
+	hits := msg(a.iface, "scanForNetworksWithSSID:error:", a.ssid, unsafe.Pointer(&e))
 	if hits == 0 {
 		return false, int(msg(e, "code"))
 	}
@@ -135,12 +133,7 @@ func (a *macWiFi) choose(hits ID) bool {
 		for _, security := range []int{4, 11, 13} {
 			if objc.Send[bool](n, sel("supportsSecurity:"), security) {
 				a.network = n
-				sample := "Secure camera match · " + radioDetails(n)
-				if a.progress != nil {
-					a.progress(sample, "")
-				} else {
-					a.earlyLog = sample
-				}
+				a.progress("Secure camera match · "+radioDetails(n), "")
 				return true
 			}
 		}
@@ -148,7 +141,7 @@ func (a *macWiFi) choose(hits ID) bool {
 	return false
 }
 
-// Keep the original network across discovery, cached association and fallback.
+// Keep the original network across cached association and fallback.
 func (a *macWiFi) capturePrevious() {
 	if a.prior != nil {
 		return
@@ -232,9 +225,6 @@ func macJoin(ctx context.Context, target joinTarget, progress joinProgress, atte
 			progress("Wi-Fi preparation still running", "")
 		}
 	}
-	if state, used := takeDiscovery(ctx, target, progress); used {
-		return state
-	}
 	if ctx.Err() != nil {
 		return manual("Wi-Fi setup interrupted.")
 	}
@@ -253,8 +243,8 @@ func macJoin(ctx context.Context, target joinTarget, progress joinProgress, atte
 	if a == nil {
 		return manual("No Mac Wi-Fi adapter was found.")
 	}
-	a.directed = attempt > 1
-	return a.join(ctx, target, progress)
+	a.ctx, a.progress = ctx, progress
+	return joinNetwork(ctx, target, a, progress, pauseJoin)
 }
 
 // CWNetwork and CWInterface both expose these signal and channel values.

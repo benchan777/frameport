@@ -397,6 +397,7 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 	var startup wifiStartup
 	r := radio{Link: "Bluetooth connected", RAW: raw}
 	ready := func() error {
+		l.trace.note("Camera reports Wi-Fi ready")
 		if fast {
 			r.CanStart = false
 			r.Message = "Camera ready. Return to Frameport to join camera Wi-Fi."
@@ -408,7 +409,7 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 			l.trace.note("Fast connect · " + result.Text)
 		}
 		startup.record(wifi)
-		l.trace.note("Wi-Fi ready")
+		l.trace.note("Ready to join camera Wi-Fi")
 		r.CanStart = false
 		r.Message = "Camera Wi-Fi is ready."
 		r.Network = name
@@ -457,11 +458,13 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 		r.CanStart = false
 		for {
 			startup.sent()
+			l.trace.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
 			r.Message = startup.label()
 			l.show(r)
 			if e = l.write(launch, []byte{code, 0}); e != nil {
 				return e
 			}
+			l.trace.note(fmt.Sprintf("Wi-Fi request #%d acknowledged", startup.attempt))
 			launchMode.Store(uint32(code))
 			tick := time.NewTicker(time.Second)
 			for startup.ticks < wifiStatusLimit && !wifi.ready() {

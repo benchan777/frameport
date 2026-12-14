@@ -8,17 +8,13 @@ import (
 	"time"
 )
 
-const (
-	discoveryDelay  = 5 * time.Second
-	firstRetryDelay = 8 * time.Second
-)
+const firstRetryDelay = 8 * time.Second
 
 // Track elapsed time independently from the shared Android retry policy.
 // CoreBluetooth invokes the launch, status and poll callbacks on its main queue.
 type macStartup struct {
 	wifiStartup
-	first, last    time.Time
-	discoveryTried bool
+	first, last time.Time
 }
 
 func (s *macStartup) sentAt(now time.Time) {
@@ -27,24 +23,6 @@ func (s *macStartup) sentAt(now time.Time) {
 		s.first = now
 	}
 	s.last = now
-}
-
-// Called only on a live poll with the current timer token. If Wi-Fi
-// becomes ready before this point the normal join runs immediately.
-func (s *macStartup) startDiscovery(now time.Time, w wifiState) bool {
-	if !s.automatic || s.attempt == 0 || s.discoveryTried || !w.valid {
-		return false
-	}
-	// An off status on the first launch often persists until the retry.
-	// Avoid scanning a silent channel then. On a retry the X-E5 can go
-	// straight from off to ready, about 7.6 s after the latest request.
-	starting := w.state == 0x8002
-	retryWindow := s.attempt > 1 && w.state == 0x8000 && now.Sub(s.last) >= discoveryDelay
-	if !starting && !retryWindow {
-		return false
-	}
-	s.discoveryTried = true
-	return true
 }
 
 func (s *macStartup) retryAt(now time.Time, w wifiState) bool {

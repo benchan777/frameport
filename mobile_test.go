@@ -14,7 +14,7 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{appVersion + "</small>", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{appVersion + "</small>", "id=\"wifiMeter\"", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Use original automatic connection", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}
@@ -264,5 +264,80 @@ func TestImportAndDiagnosticControls(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMobileSignalUsesCameraRoute(t *testing.T) {
+	old := mobileNetwork.Swap(234)
+	defer mobileNetwork.Store(old)
+	s := &signalTarget{route: 234, version: 24}
+	for _, changed := range []bool{false, true} {
+		done := make(chan signalReading, 1)
+		go func() { done <- mobileSignal(s) }()
+		select {
+		case q := <-outbox:
+			if q.Op != "wifiSignal" || q.Network != 234 || q.Key != "" || q.Text != "" {
+				t.Fatal("wrong signal target")
+			}
+			if changed {
+				mobileNetwork.Store(456)
+			}
+			postDevice(t, deviceReply{ID: q.ID, DBM: -63, Text: "RSSI -63 dBm"})
+		case <-time.After(2 * time.Second):
+			t.Fatal("signal request missing")
+		}
+		got := <-done
+		if changed && got.DBM != 0 || !changed && got.DBM != -63 {
+			t.Fatal(got)
+		}
+	}
+	if mobileSignal(s).DBM != 0 || len(outbox) != 0 {
+		t.Fatal("sampled a different network")
+	}
+}
+
+func TestMobileJoinHistory(t *testing.T) {
+	oldDriver, oldNet := joinDriver, mobileNetwork.Swap(0)
+	start := time.Now()
+	oldScan := galleryScan.Swap(&start)
+	defer func() {
+		joinDriver = oldDriver
+		mobileNetwork.Store(oldNet)
+		galleryScan.Store(oldScan)
+		update(radio{})
+	}()
+	joinDriver = mobileJoin
+	update(radio{Network: "Test-camera", Key: "fictional-key"})
+	for _, success := range []bool{false, true} {
+		if _, err := phoneAction(request{Action: "joinWiFi", Token: status.Epoch, IP: "192.168.0.1"}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case q := <-outbox:
+			if q.Op != "join" {
+				t.Fatal(q.Op)
+			}
+			r := deviceReply{ID: q.ID, Key: "saved", Text: "Android Save · already saved"}
+			if !success {
+				r.Error = "Select camera manually."
+			} else {
+				r.Network = 234
+				r.Text = "verified session"
+			}
+			postDevice(t, r)
+		case <-time.After(2 * time.Second):
+			t.Fatal("join not requested")
+		}
+		nativeJoin.Lock()
+		nativeJoin.Unlock()
+	}
+	log := status.Join.Log
+	for _, want := range []string{"Android Save", "Select camera manually.", "manual retry", "verified session", "since Bluetooth scan", "Wi-Fi total · joined"} {
+		if !strings.Contains(log, want) {
+			t.Fatal(log)
+		}
+	}
+	if strings.Contains(log, "fictional-key") || strings.Contains(log, "Test-camera") {
+		t.Fatal("logged credentials")
 	}
 }

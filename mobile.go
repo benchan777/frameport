@@ -25,6 +25,7 @@ type deviceCall struct {
 	Data                []byte
 }
 type deviceReply struct {
+	DBM              int
 	MTU              int
 	ID, Session      int64
 	Key, Error, Text string
@@ -95,6 +96,7 @@ func mobileRPC(op int, b []byte) []byte {
 				return r.Text, e
 			}
 			joinDriver = mobileJoin
+			sampleSignal = mobileSignal
 			manualReady = func(_, host string) bool {
 				r, err := dispatch(context.Background(), time.Second*2, deviceCall{Op: "route", Text: host})
 				if err == nil && r.Network != 0 {
@@ -226,6 +228,7 @@ func phoneAction(q request) (any, error) {
 			mobileNetwork.Store(r.Network)
 		}
 		network := mobileNetwork.Load()
+		q.cameraRoute = network
 		v, err := action(q)
 		if err != nil {
 			mobileNetwork.CompareAndSwap(network, 0)
@@ -243,6 +246,20 @@ func phoneAction(q request) (any, error) {
 	}
 	return action(q)
 }
+
+// Bind readings to the gallery's Android Network, even while another
+// Wi-Fi network or cellular connection is the system default.
+func mobileSignal(s *signalTarget) signalReading {
+	if s.route == 0 || mobileNetwork.Load() != s.route {
+		return signalReading{}
+	}
+	r, err := dispatch(context.Background(), 1500*time.Millisecond, deviceCall{Op: "wifiSignal", Network: s.route})
+	if err != nil || mobileNetwork.Load() != s.route {
+		return signalReading{}
+	}
+	return signalReading{DBM: r.DBM, Details: r.Text}
+}
+
 func mobileJoin(ctx context.Context, t joinTarget, progress joinProgress) joinState {
 	progress("scan", "Waiting for the X-E5. If the Wi-Fi panel opens, select the camera and return.")
 	r, e := dispatch(ctx, 60*time.Second, deviceCall{Op: "join", Text: t.ssid, Key: t.key, Host: t.host})

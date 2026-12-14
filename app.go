@@ -19,9 +19,9 @@ import (
 	"time"
 )
 
-var appVersion = "0.39"
+const appVersion = "0.39.11"
 
-// Only macOS measures time from the start of a Bluetooth scan.
+// Shared monotonic baseline for all attempts in a connection session.
 var galleryScan atomic.Pointer[time.Time]
 
 //go:embed index.html
@@ -139,6 +139,7 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 }
 
 type request struct {
+	cameraRoute           int64 // Set by Android after it selects the camera network.
 	ID, Name, Ticket      string
 	Option                string
 	Enabled               bool
@@ -212,15 +213,15 @@ func action(q request) (any, error) {
 		if q.Action == "stop" || q.Action == "scan" {
 			stopJoin()
 		}
-		if prepareWiFi != nil {
-			switch q.Action {
-			case "scan":
-				start := time.Now()
-				galleryScan.Store(&start)
+		switch q.Action {
+		case "scan":
+			start := time.Now()
+			galleryScan.Store(&start)
+			if prepareWiFi != nil {
 				prepareWiFi()
-			case "stop":
-				galleryScan.Store(nil)
 			}
+		case "stop":
+			galleryScan.Store(nil)
 		}
 		if q.Action == "scan" && q.Enabled && q.Option == "fast" {
 			bluetooth("fastscan")
@@ -284,12 +285,9 @@ func action(q request) (any, error) {
 			return nil, errors.New("enter the camera’s private IPv4 address")
 		}
 		disconnect()
-		var timing *galleryTiming
-		if prepareWiFi != nil {
-			timing = &galleryTiming{start: time.Now()}
-			if start := galleryScan.Load(); start != nil {
-				timing.scan = *start
-			}
+		timing := &galleryTiming{start: time.Now()}
+		if start := galleryScan.Load(); start != nil {
+			timing.scan = *start
 		}
 		conn, e := dialCamera("tcp", ip.String()+":55740", 6*time.Second)
 		if e != nil {
@@ -313,7 +311,7 @@ func action(q request) (any, error) {
 		version++
 		if sampleSignal != nil && c.xe5() {
 			if addr, ok := conn.LocalAddr().(*net.TCPAddr); ok && addr.IP.To4() != nil {
-				activeSignal.Store(&signalTarget{version: version, local: addr.IP, ssid: snap.Network})
+				activeSignal.Store(&signalTarget{version: version, local: addr.IP, ssid: snap.Network, route: q.cameraRoute})
 			}
 		}
 		return c.summary(), nil

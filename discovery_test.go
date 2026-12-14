@@ -3,56 +3,26 @@
 package main
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
-func TestDiscoveryHandoff(t *testing.T) {
-	for _, mode := range []string{"ready", "wrong name", "stop", "cancel join", "failed scan"} {
-		t.Run(mode, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			name := "Test-Camera"
-			d := newDiscovery[int](name)
-			defer d.cancel()
-			if mode == "wrong name" {
-				name = "Other"
-			}
-			if mode == "stop" {
-				d.cancel()
-			}
-			if mode == "cancel join" {
-				cancel()
-			}
-			go func() {
-				defer close(d.done)
-				if mode != "failed scan" {
-					d.serve(42)
-				}
-			}()
-			seen := 0
-			used := d.use(ctx, name, func(v int) { seen = v })
-			if used != (mode == "ready") || (seen == 42) != used {
-				t.Fatalf("%v %d", used, seen)
-			}
-			select {
-			case <-d.done:
-			case <-time.After(time.Second):
-				t.Fatal("worker left running")
-			}
-			if d.use(ctx, name, func(int) {}) {
-				t.Fatal("stale handoff")
-			}
-		})
+// On macOS, only showNetwork publishes the credentials. Until the
+// camera reports ready, even a request with the current token must wait.
+func TestMacJoinRequiresReadyNetwork(t *testing.T) {
+	defer update(radio{})
+	for _, w := range []wifiState{{}, {0x8000, true}, {0x8002, true}, {0x8003, true}} {
+		update(radio{Message: w.label(), Link: "Bluetooth connected"})
+		if _, err := startJoin(request{Token: status.Epoch}); err == nil {
+			t.Fatalf("join accepted without a ready network for %v", w)
+		}
 	}
 }
 
 func TestMacPage(t *testing.T) {
 	html := settingsHTML(page)
-	if !strings.Contains(html, "0.39.10</small>") || !strings.Contains(html, "Gallery diagnostics") {
+	if !strings.Contains(html, "0.39.11</small>") || !strings.Contains(html, "Gallery diagnostics") {
 		t.Fatal("wrong page")
 	}
 	for _, needle := range []string{`id="wifiMeter"`, "startMeter(gallery)", "gallery.offline=true;stopMeter()", "gallery=null;stopMeter()", "api('wifiSignal')"} {

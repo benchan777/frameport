@@ -57,7 +57,6 @@ func retryIdentity() {
 	schedule("retry", 1)
 }
 func failPair(reason string) {
-	cancelDiscovery()
 	if nativeSettings != nil {
 		wait.advance()
 		step = "failed"
@@ -69,7 +68,6 @@ func failPair(reason string) {
 	report(reason + " Choose Stop and restart pairing.")
 }
 func resetRadio() {
-	cancelDiscovery()
 	setupBLE = bluetoothSetup{}
 	launchMode.Store(0)
 	wait.advance()
@@ -121,7 +119,7 @@ func startCameraWiFi(request byte) {
 	setupBLE.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
 	write(launch, []byte{request, 0})
 	if startup.automatic && setupBLE.quickPhoto && startup.attempt == 1 {
-		setupBLE.note(fmt.Sprintf("Discovery on starting or %s into a retry · first retry after %s if still off", discoveryDelay, firstRetryDelay))
+		setupBLE.note(fmt.Sprintf("Waiting for Wi-Fi ready before scanning · first retry after %s if still off", firstRetryDelay))
 	}
 }
 func waitingForWiFi() {
@@ -142,16 +140,12 @@ func pollCameraWiFi(action string) {
 	startup.ticks++
 	setupBLE.note(fmt.Sprintf("Wi-Fi #%d poll %d · status %04X valid %t", startup.attempt, startup.ticks, wifi.state, wifi.valid))
 	now := time.Now()
-	if setupBLE.quickPhoto && startup.startDiscovery(now, wifi) {
-		setupBLE.note(fmt.Sprintf("%s · %s after request #%d", beginDiscovery(network), preciseMS(now.Sub(startup.last)), startup.attempt))
-	}
 	if startup.retryAt(now, wifi) {
 		startup.recordAt(time.Now(), wifi)
 		startCameraWiFi(3)
 		return
 	}
 	if startup.ticks >= wifiStatusLimit {
-		cancelDiscovery()
 		startup.recordAt(time.Now(), wifi)
 		wait.advance()
 		launchMode.Store(0)
@@ -184,7 +178,6 @@ func command(self ID, _ SEL, arg ID) {
 	}
 	if action == "autowifi" || action == "startwifi" || action == "alternate" {
 		if step == "offer" {
-			cancelDiscovery()
 			startup = macStartup{wifiStartup: wifiStartup{automatic: action == "autowifi"}}
 			request := byte(3)
 			if action == "alternate" {
@@ -366,7 +359,6 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if step != "" {
-		cancelDiscovery()
 		wait.advance()
 		step = ""
 		report("Disconnected · " + phase + ". Restart camera pairing and scan again.")

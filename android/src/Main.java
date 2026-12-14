@@ -190,6 +190,7 @@ public final class Main extends Activity {
                 case "wifiReturn":wifi.awaitReturn(q);break;
                 case "wifiPerformance":
                     wifi.performance(q.optLong("Session")!=0);reply(q);break;
+                case "wifiSignal":wifi.signal(q);break;
                 case "linkSample":
                     wifi.sample(q);break;
                 case "join":

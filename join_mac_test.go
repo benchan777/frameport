@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestColdDiscovery(t *testing.T) {
+func TestColdLaunchTiming(t *testing.T) {
 	now := time.Unix(100, 0)
 	s := macStartup{wifiStartup: wifiStartup{automatic: true}}
 	s.sentAt(now)
@@ -20,16 +20,8 @@ func TestColdDiscovery(t *testing.T) {
 	}
 	second := now.Add(8100 * time.Millisecond)
 	s.sentAt(second)
-	if s.startDiscovery(second, off) || s.startDiscovery(second.Add(4999*time.Millisecond), off) || !s.startDiscovery(second.Add(5100*time.Millisecond), off) || s.startDiscovery(second.Add(6100*time.Millisecond), off) {
-		t.Fatal("discovery window")
-	}
 	if s.retryAt(second.Add(7650*time.Millisecond), wifiState{0x8001, true}) {
 		t.Fatal("retried ready AP")
-	}
-	s = macStartup{wifiStartup: wifiStartup{automatic: true}}
-	s.sentAt(now)
-	if s.startDiscovery(now, wifiState{}) || s.startDiscovery(now, wifiState{0x8003, true}) || !s.startDiscovery(now.Add(time.Second), wifiState{0x8002, true}) {
-		t.Fatal("explicit starting status")
 	}
 }
 

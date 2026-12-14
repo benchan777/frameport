@@ -19,12 +19,12 @@ func TestMacDelayedStartup(t *testing.T) {
 		for tick := 1; time.Duration(tick)*time.Second < delay; tick++ {
 			s.ticks = tick
 			now := t0.Add(time.Duration(tick) * time.Second)
-			if s.startDiscovery(now, off) || s.retryAt(now, off) {
-				t.Fatalf("unexpected discovery or retry at %d", tick)
+			if s.retryAt(now, off) {
+				t.Fatalf("unexpected retry at %d", tick)
 			}
 		}
 		at := t0.Add(delay)
-		if s.retryAt(at, ready) || s.startDiscovery(at, ready) {
+		if s.retryAt(at, ready) {
 			t.Fatal("delayed ready camera")
 		}
 		s.recordAt(at, ready)
@@ -44,9 +44,6 @@ func TestMacStartupFallback(t *testing.T) {
 			for tick := 1; tick <= limit; tick++ {
 				s.ticks = tick
 				now = now.Add(time.Second)
-				if s.startDiscovery(now, off) != (automatic && attempt == 1 && tick == 5) {
-					t.Fatal("duplicate or missed discovery")
-				}
 				if s.retryAt(now, off) != (automatic && attempt < 3 && tick == limit) {
 					t.Fatalf("attempt %d poll %d", attempt, tick)
 				}

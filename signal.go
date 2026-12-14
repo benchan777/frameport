@@ -9,6 +9,7 @@ import (
 // Only the socket's local address and the expected camera network are
 // needed. Sampling must not wait on the gallery or import command lock.
 type signalTarget struct {
+	route   int64
 	version int
 	local   net.IP
 	ssid    string

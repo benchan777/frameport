@@ -180,6 +180,40 @@ final class Wifi {
         }catch(RuntimeException e){performanceStatus="unavailable";}
     }
 
+    private static int rssi(NetworkCapabilities caps){
+        if(caps.getTransportInfo() instanceof WifiInfo){
+            int value=((WifiInfo)caps.getTransportInfo()).getRssi();
+            if(value>-127&&value<0)return value;
+        }
+        int value=caps.getSignalStrength();
+        return value>-127&&value<0?value:0;
+    }
+
+    // Read the existing camera connection without requesting a network
+    // or a scan. Never fall back to the phone's default connection.
+    void signal(JSONObject q){
+        final long handle=q.optLong("Network");
+        workers.execute(()->{
+            try{
+                NetworkCapabilities caps=manager.getNetworkCapabilities(Network.fromNetworkHandle(handle));
+                if(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)){
+                    int dbm=rssi(caps);
+                    if(dbm!=0){
+                        String detail="RSSI "+dbm+" dBm";
+                        if(caps.getTransportInfo() instanceof WifiInfo){
+                            WifiInfo info=(WifiInfo)caps.getTransportInfo();
+                            if(info.getFrequency()>0)detail+=" · "+info.getFrequency()+" MHz";
+                            if(info.getRxLinkSpeedMbps()>0)detail+=" · RX "+info.getRxLinkSpeedMbps()+" Mbps";
+                        }
+                        reply(q,"DBM",dbm,"Text",detail);
+                        return;
+                    }
+                }
+            }catch(RuntimeException ignored){}
+            reply(q);
+        });
+    }
+
     // Inspect the same Network used by android_setsocknetwork. The default
     // route can still be cellular, a VPN or the phone's normal Wi-Fi.
     void sample(JSONObject q){
@@ -207,10 +241,9 @@ final class Wifi {
                     .append(" · low-latency lock ").append(lock);
                 LinkProperties props=manager.getLinkProperties(n);
                 if(props!=null&&props.getMtu()>0)s.append(" · MTU ").append(props.getMtu());
-                int dbm=caps.getSignalStrength();
+                int dbm=rssi(caps);
                 if(caps.getTransportInfo() instanceof WifiInfo){
                     WifiInfo w=(WifiInfo)caps.getTransportInfo();
-                    if(w.getRssi()>-127&&w.getRssi()<0)dbm=w.getRssi();
                     if(w.getFrequency()>0)s.append(" · camera ").append(w.getFrequency()).append(" MHz");
                     if(Build.VERSION.SDK_INT>=30&&w.getWifiStandard()>0)s.append(" · Wi-Fi standard code ").append(w.getWifiStandard());
                     if(w.getRxLinkSpeedMbps()>0)s.append(" · RX link ").append(w.getRxLinkSpeedMbps()).append(" Mbps");
@@ -279,7 +312,7 @@ final class Wifi {
             return;
         }
         existing=codes.get(0)==Settings.ADD_WIFI_RESULT_ALREADY_EXISTS;
-        screen=existing?"already saved":"newly saved";
+        screen=(existing?"already saved":"newly saved")+joinTime();
         started=SystemClock.elapsedRealtime();
         poll=()->checkSaved(q);
         checkSaved(q);
@@ -318,7 +351,7 @@ final class Wifi {
         savedRoute=true;
         camera=n;
         warmup();
-        reply(q,"Network",n.getNetworkHandle(),"Text","Android Save · "+screen+" · "+reason+" · other Wi-Fi 0");
+        reply(q,"Network",n.getNetworkHandle(),"Text","Android Save · "+screen+" · "+reason+joinTime()+" · other Wi-Fi 0");
     }
     private void manual(JSONObject q,String detail){
         if(q!=saving)return;
@@ -329,7 +362,7 @@ final class Wifi {
             request=null;
         }
         requested=null;
-        reply(q,"Key","saved","Text","Android Save · "+screen+" · "+detail,
+        reply(q,"Key","saved","Text","Android Save · "+screen+" · "+detail+joinTime(),
             "Error","Select the X-E5 in Wi-Fi settings, then return to Frameport.");
     }
     private void checkSaved(JSONObject q){
@@ -354,14 +387,14 @@ final class Wifi {
             case REQUEST:
                 // No Wi-Fi is active. Target only the paired X-E5, once.
                 assisted=true;
-                screen+=" · direct request";
+                screen+=" · direct request"+joinTime();
                 try{requestCamera(q,true);}
                 catch(RuntimeException e){manual(q,"request unavailable");return;}
                 break;
             case PANEL:
                 if(!resumed)break;
                 assisted=true;
-                screen+=showPanel()?" · Wi-Fi panel":" · panel unavailable";
+                screen+=(showPanel()?" · Wi-Fi panel":" · panel unavailable")+joinTime();
                 break;
             case MANUAL:
                 manual(q,reason+" · other Wi-Fi "+count(other));
@@ -370,7 +403,11 @@ final class Wifi {
         }
         if(saving==q)ui.postDelayed(poll,300);
     }
+    private long joinStart;
+    private String joinTime(){return " at "+(SystemClock.elapsedRealtime()-joinStart)+" ms";}
+
     void join(JSONObject q){
+        joinStart=SystemClock.elapsedRealtime();
         clearRequest();
         beforeJoin=count(others(null));
         if(useSave()){
