@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.42.2 · Android
+
+- Organize full-screen Settings into grouped cards with separate Location sharing and Diagnostics pages. Choose an optional wallpaper accent on Android 12 and later.
+- Change the import folder, check cache usage and view the app version in Settings.
+- Remove the Quick Settings tile. Use the home switch or notification Stop action.
+
 ## 0.42.1 · Android
 
 - Start or stop location sharing from the home screen or the Frameport GPS Quick Settings tile. Long-press the tile to configure sharing.

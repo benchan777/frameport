@@ -126,13 +126,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(state.active&&!document.hidden){age();timer=setInterval(age,1000)}
  }
  const toggle=$('geoSwitch')
- window.openGeo=()=>{
-  window.openSettings()
-  $('geoTitle').focus({preventScroll:true})
-  $('locationPrefs').scrollIntoView({block:'start'})
- }
- $('geoGear').onclick=window.openGeo
- window.startGeo=()=>{
+ const startGeo=()=>{
   if(state.active||state.pending)return
   if(photoSessionActive()||$('stats').open||$('backups').open){
    Native.geo('busy',0,false,false)
@@ -141,7 +135,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   send('start')
  }
  window.releaseGeoForGallery=()=>send('gallery')
- toggle.onchange=()=>toggle.checked?window.startGeo():send('stop')
+ toggle.onchange=()=>toggle.checked?startGeo():send('stop')
  window.showGeo=s=>{
   state=s
   $('geoLogs').hidden=!s.report
@@ -159,6 +153,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   toggle.disabled=s.pending
   const label=s.fixed?seconds.selectedOptions[0].textContent:'Adaptive'
   const summary=label+' · '+(s.background?'Background enabled':'Only while open')
+  $('locationSummary').textContent=s.active?s.message:summary
   $('geoState').textContent=s.message
   $('geoDetail').hidden=$('geoLive').hidden=!s.active
   $('geoBrief').textContent=s.pending?'Waiting for permission…':s.active?s.message+' · '+label:
@@ -171,7 +166,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  fixed.onclick=()=>{choice(false);send('save')}
  seconds.onchange=()=>send('save')
  bg.onchange=()=>send(state.active?'disableBackground':'save')
- action.onclick=()=>state.active?send('stop'):window.startGeo()
+ action.onclick=()=>state.active?send('stop'):startGeo()
  document.addEventListener('visibilitychange',tick)
  new MutationObserver(tick).observe($('preferences'),{attributes:true,attributeFilter:['open']})
  if(typeof Native.geo==='function')send('status')

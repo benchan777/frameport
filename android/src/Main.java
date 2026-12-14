@@ -50,7 +50,8 @@ public final class Main extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         current=this;
-        tileIntent(getIntent());
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
         prefs=getSharedPreferences("Frameport",MODE_PRIVATE);
         ble=new Ble(this);
         wifi=new Wifi(this);
@@ -107,28 +108,8 @@ public final class Main extends Activity {
     void fastConnect(long session){
         if(current==this&&ble.session==session)wifi.prepare(session);
     }
-    private boolean pageReady,tileStart,tileSettings;
-    private void tileIntent(Intent i){
-        tileStart=LocationTile.consume(i);
-        tileSettings=android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES.equals(i.getAction());
-    }
-    @Override protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);
-        tileIntent(intent);
-    }
-    private void handleTile(){
-        if(!pageReady||!visible)return;
-        if(tileSettings){
-            tileSettings=false;
-            web.evaluateJavascript("window.openGeo()",null);
-        }
-        if(tileStart){
-            tileStart=false;
-            web.evaluateJavascript("window.startGeo()",null);
-        }
-    }
     @Override protected void onPause(){wifi.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();wifi.onResume();handleTile();
+    @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;}
@@ -138,7 +119,6 @@ public final class Main extends Activity {
         super.onStop();
     }
     static void geoChanged(){
-        LocationTile.refresh();
         if(current!=null)current.renderGeo();
     }
     private void renderGeo(){
@@ -187,12 +167,19 @@ public final class Main extends Activity {
         }catch(RuntimeException e){LocationShare.active=false;geoError("Could not start. Check app permissions.");}
     }
     private final class Bridge {
+        @JavascriptInterface public String accentPalette(){
+            if(Build.VERSION.SDK_INT<31)return "";
+            return String.format(java.util.Locale.ROOT,"%06x,%06x,%b",
+                getColor(android.R.color.system_accent1_700)&0xffffff,
+                getColor(android.R.color.system_accent1_200)&0xffffff,
+                prefs.getBoolean("wallpaperAccent",false));
+        }
+        @JavascriptInterface public void wallpaperAccent(boolean enabled){
+            prefs.edit().putBoolean("wallpaperAccent",enabled).apply();
+        }
         @JavascriptInterface public void geo(String action,int fixed,boolean background,boolean diagnostics){
             ui.post(()->{
                 if(current!=Main.this)return;
-                if("status".equals(action)){
-                    pageReady=true;renderGeo();handleTile();return;
-                }
                 if("busy".equals(action)){
                     android.widget.Toast.makeText(Main.this,"Finish the current camera task first.",android.widget.Toast.LENGTH_SHORT).show();
                     renderGeo();return;

@@ -25,6 +25,10 @@ go test -race -tags mobiletest ./...
 bash android/build.sh
 ```
 
+### Settings on Android
+
+Use **Appearance** for light or dark mode. **Wallpaper colors** uses Android’s system accent on Android 12 and later. Under **Storage**, change the import folder or clear cached previews without deleting original photos. The back arrow and Android Back return to the previous screen.
+
 ### Location sharing on Android
 
 1. Pair the X-E5 once in Frameport, disconnect the gallery and close XApp. Turn on the camera and enable **Smartphone Location Sync** in its Bluetooth/smartphone settings.
@@ -32,15 +36,15 @@ bash android/build.sh
 3. Turn on **Location sharing** on the home screen or tap **Start sharing** in Settings. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut. Android does not require an always-on location grant for this user-started session.
 4. Wait for the first location, take a photo and check its GPS metadata. A Bluetooth acknowledgement alone cannot confirm the camera geotagged a photo.
 
-For one-tap access, swipe down twice, edit Quick Settings and add **Frameport GPS**. Tap to bring Frameport forward and start with your saved preferences. Tap again to stop directly. Long-press for location settings. Android may require unlocking the phone. Adaptive timing and background sharing are on by default. Sharing starts only when you request it.
+Adaptive timing and background sharing are on by default. Sharing starts only when you request it.
 
 Adaptive uses estimated speed. It requests updates every 2 minutes when stationary, 30 seconds when walking, 15 seconds when running or cycling and 5 seconds when driving. Speed changes take effect at the next fix. Fixed options are 5, 10, 15, 30, 60, 120 and 300 seconds. These are target intervals. Android power management and GPS reception can delay updates. Frameport skips fixes older than 15 seconds or less accurate than 100 metres.
 
-Switching off the home control or tile, tapping **Stop sharing** in Settings or choosing **Stop** in the notification ends GPS requests, Bluetooth, reconnection and the foreground service. Disabling background sharing during a session also stops it immediately. With that option off, leaving the app ends sharing. Removing the app from Recents ends the session. Your preferences persist but sharing always starts manually.
+Switching off the home control, tapping **Stop sharing** in Settings or choosing **Stop** in the notification ends GPS requests, Bluetooth, reconnection and the foreground service. Disabling background sharing during a session also stops it immediately. With that option off, leaving the app ends sharing. Removing the app from Recents ends the session. Your preferences persist but sharing always starts manually.
 
 Sharing uses the paired camera's Bluetooth connection exclusively. It does not start camera Wi-Fi or request a remote wake. GPS pauses on disconnect. Frameport looks for the camera for up to 15 minutes and can stop earlier after repeated errors. Starting a gallery connection stops sharing automatically. Restart it manually after disconnecting. Stop sharing before checking stats or using Backup & Restore.
 
-The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Settings → Diagnostics** before starting for an in-memory log under Location sharing.
+The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Record diagnostics** in **Settings → Advanced → Diagnostics** before starting. Open **Location diagnostics** on that page to copy the in-memory log.
 
 ## Mac camera connection
 
@@ -66,7 +70,7 @@ The script creates a locally ad hoc signed app. It does not notarize it. The opt
 
 ## Diagnostics
 
-Starting with Mac 0.41.5 and Android 0.41.6, **Settings → Diagnostics** is off by default. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+Diagnostics is off by default. On Mac, use **Settings → Diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
 
 ## Transfer diagnostics
 
@@ -111,7 +115,7 @@ Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 
-**Bluetooth interval test** below the connection panel includes **Measure interval**. With Diagnostics enabled, it also shows the wake log. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
+**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and below the connection panel on Mac) includes **Measure interval**. With Diagnostics enabled, it also shows the wake log. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 

@@ -10,6 +10,15 @@ import (
 //go:embed android/mobile.js
 var deviceJS string
 
+//go:embed android/settings.html
+var mobileSettings string
+
+//go:embed android/settings.css
+var settingsCSS string
+
+//go:embed android/settings.js
+var settingsJS string
+
 //go:embed android/location.html
 var locationHTML string
 
@@ -28,13 +37,14 @@ func mobileHTML() string {
 	s = s[:start] + ` const x=await nativeAction({action,index,version,ip:$('ip').value.trim()||'192.168.0.1',...extra})
 ` + s[end:]
 	return androidLabel(strings.NewReplacer(
-		`<section id="connectionPrefs"`, locationHTML+`<section id="connectionPrefs"`,
+		`<section id="connectionPrefs"`, mobileSettings+locationHTML+`<section id="connectionPrefs"`,
 		`<main>`, `<main><section id="geoBanner">
 <label for="geoSwitch"><span>Location sharing</span><input id="geoSwitch" type="checkbox" role="switch" class="toggle" disabled></label>
 <button id="geoGear" aria-label="Location sharing settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
 <div id="geoBrief" role="status"></div><div id="geoLive" hidden></div>
 </section>`,
 		`clearBLE();const run=++session`, `window.releaseGeoForGallery?.();clearBLE();const run=++session`,
+		`$('intervalStart').disabled=photoSessionActive()`, `$('intervalStart').disabled=photoSessionActive()||$('geoSwitch').checked`,
 		"v.Running||!v.Count", "v.Running||!v.Result",
 		"This 60-second test listens without waking the camera.", "This 60-second test listens without waking the camera. Keep Frameport open. You can copy the log even if no reports match.",
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>
@@ -45,8 +55,8 @@ func mobileHTML() string {
 <button id="chooseWifi" class="primary">Open Wi-Fi settings</button>`,
 		"Choose this network in the Mac Wi-Fi menu, then open the gallery. Stay connected if macOS reports no internet.", "Stay connected if Android reports no internet. If the gallery doesn’t open when you return, tap Open gallery.",
 		"<title>", `<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>`,
-		"</style>", deviceCSS+"</style>",
-		"<script>", "<script>\n"+deviceJS+"\n",
+		"</style>", deviceCSS+"\n"+settingsCSS+"</style>",
+		"<script>", "<script>\n"+deviceJS+"\n"+settingsJS+"\n",
 		"Disconnect your phone from the camera before pairing.", "Close XApp before pairing.",
 		"disconnect any phone using the camera", "close XApp",
 		"Restore previous Wi-Fi", "Release camera Wi-Fi",

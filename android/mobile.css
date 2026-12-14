@@ -38,7 +38,7 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
  #scanbar{height:auto;flex-wrap:wrap}
  #rangeHint{width:100%;order:4}
  #gallery #pages{font-size:12px}
- #preferences,#stats,#backups{padding:16px;width:95vw;max-width:95vw}
+ #stats,#backups{padding:16px;width:95vw;max-width:95vw}
  dialog .row{gap:7px}
  #backupItems{max-height:none}
  #backupItems button{padding:6px}
@@ -95,4 +95,4 @@ dialog{max-height:90vh;overflow:auto;overscroll-behavior:contain}
 #geoBrief,#geoLive{grid-column:1/-1;margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.45;font-weight:400}
 .sharing-location #geoBrief{color:var(--ink);font-weight:600}
 #locationPrefs{scroll-margin-top:56px}
-#locationPrefs [hidden],#geoLive[hidden],main:has(#setup[hidden]) #geoBanner,main:has(#stop:not([hidden])) #geoBanner,.sharing-location #wakeDetails,.sharing-location #statsLaunch,.sharing-location #backupLaunch{display:none!important}
+#locationPrefs [hidden],#geoLive[hidden],main:has(#setup[hidden]) #geoBanner,main:has(#stop:not([hidden])) #geoBanner,.sharing-location #statsLaunch,.sharing-location #backupLaunch{display:none!important}

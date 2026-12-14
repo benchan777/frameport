@@ -31,6 +31,26 @@ func TestMobilePage(t *testing.T) {
 	}
 }
 
+func TestAndroidSettings(t *testing.T) {
+	html := mobileHTML()
+	for _, id := range []string{"settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
+		if strings.Count(html, `id="`+id+`"`) != 1 {
+			t.Errorf("missing or duplicate settings control %s", id)
+		}
+	}
+	for _, file := range []string{"android/AndroidManifest.xml", "android/src/Main.java", "android/location.html"} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, removed := range []string{"LocationTile", "QS_TILE", "Quick Settings tile", "handleTile"} {
+			if bytes.Contains(data, []byte(removed)) {
+				t.Errorf("unexpected %s in %s", removed, file)
+			}
+		}
+	}
+}
+
 func postDevice(t *testing.T, r deviceReply) {
 	data, err := json.Marshal(r)
 	if err != nil {
