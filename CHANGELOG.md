@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.4 · Android
+
+- Expandable sections now use a centered 24 px Material Symbols Rounded chevron. It points up in the accent color when open and respects reduced motion.
+- Tap anywhere on the heading to expand a section. A divider separates the nested license from the app description in About.
+
 ## 0.43.3 · Android
 
 - Location sharing, Camera stats and Backup & Restore share a 60 px minimum height, 16 px corners and 12 px spacing. Camera shortcuts use 20 px icons.

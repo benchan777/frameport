@@ -44,10 +44,11 @@
 #preferences #clearThumbs,#preferences details button{background:var(--soft);color:var(--accent);border:0}
 #preferences #aboutApp,#preferences #wakeDetails,#preferences #geoLogs,#preferences #cameraLogs details,#preferences #locationPrefs details{display:block;padding:0 16px;background:var(--panel);border-radius:22px;color:var(--ink);font-size:14px;margin-top:12px}
 #preferences details[open]{padding-bottom:16px!important}
-#preferences summary{display:flex;align-items:center;gap:5px;padding:12px 0;flex-wrap:wrap}
-#preferences summary:after{content:'⌄';margin-left:auto}
-#preferences details[open]>summary:after{transform:rotate(180deg)}
-#preferences #aboutApp>summary{gap:14px;padding:16px 0}
+#preferences summary{padding-block:12px}
+#preferences .prefPage>details>summary,#preferences :is(#wakeDetails,#cameraLogs details,#locationPrefs details)>summary{margin-inline:-16px;padding-inline:16px}
+#preferences #aboutApp>summary{gap:14px;padding-block:16px}
+#preferences #aboutApp details{border-top:1px solid var(--line);margin-top:12px}
+#preferences #aboutApp details summary{font-size:14px}
 #preferences #aboutApp pre{max-height:210px;overflow:auto}
 #preferences .geoCard{margin:6px 0 14px;border-radius:24px;padding:18px;font-size:16px;background:var(--panel)}
 #preferences #geoAction{margin-top:16px}
