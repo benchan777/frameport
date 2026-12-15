@@ -1,7 +1,9 @@
-Mac 0.50.9 for Apple silicon and macOS Tahoe 26 or later.
+Mac 0.50.10 for Apple silicon and macOS Tahoe 26 or later.
 
-Shortened the Bluetooth signal icon in the gallery toolbar and connection screen, with more space at the left of the toolbar.
-
-Removed the optional Bluetooth read for camera Wi-Fi function versions and its diagnostic output. Existing Bluetooth wake diagnostics and transfer estimates remain available.
+- Reuse verified thumbnail metadata during the current gallery session. Refresh and reconnect verify it again.
+- Pass image bytes directly to Swift and update individual gallery tiles as previews arrive.
+- Reduce cache timestamp writes and repeated storage scans.
+- Pause thumbnail loading and signal monitoring when the window is hidden, minimized or fully covered. Imports continue with less frequent progress updates.
+- Calculate batch time remaining from running totals.
 
 This prerelease is ad hoc signed and has no Apple notarization.

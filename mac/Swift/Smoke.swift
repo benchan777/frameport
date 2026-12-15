@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.9")
+    precondition(prefs["version"].string == "0.50.10")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -40,7 +40,15 @@ import SwiftUI
     test.stopped = false
     test.offline = false
     precondition(test.completePhoto(Value(["name":"sample.RAF","size":100]),index:2) && test.done == 1 && !test.selection.contains(2))
-    test.batchSizes = [3:8000000,4:2000000]
+    test.batch = PendingBatch([8000000,2000000])
+    test.batch.begin(8000000)
+    var pending = PendingBatch([0,200,0])
+    pending.begin(0)
+    precondition(pending.bytes(size:100,average:50) == 350)
+    pending.begin(200)
+    precondition(pending.bytes(size:0,average:50) == 250)
+    pending.begin(0)
+    precondition(pending.bytes(size:0,average:50) == 50)
     test.recentPhotos = [(4000000,1.0),(6000000,4.0)]
     precondition(test.remainingSeconds(size:0,received:0,rate:0) == 5)
     precondition(test.remainingSeconds(size:8000000,received:4000000,rate:7) == 2)
@@ -127,16 +135,26 @@ import SwiftUI
     let session = Session()
     session.summary = Value(["count": 160])
     let data = NSImage(named:"XE5")!.tiffRepresentation!
-    let thumbnail = await Preview.decode(data.base64EncodedString(), limit: 100)
+    let thumbnail = await Preview.decode(data, limit: 100)
     let image = try unwrapPreview(thumbnail)
     precondition(max(image.width, image.height) <= 100)
     let item = Preview(name:"test.RAF",photo:true,image:image)
     precondition(item.cost > 0)
     session.cache(item,at:0)
-    let revision = session.visibleRevision
+    let revision = session.tileUpdates[0].revision
+    session.cache(item,at:1)
+    precondition(session.tileUpdates[1].revision == 1)
+    session.previews.removeValue(forKey:1)
+    session.windowHidden = true
+    precondition(session.progressInterval == 1000)
+    session.stopped = true
+    precondition(session.progressInterval == 100)
+    session.stopped = false
+    session.windowHidden = false
+    precondition(session.progressInterval == 160)
     session.cache(item,at:24)
     session.cache(item,at:100)
-    precondition(session.visibleRevision == revision)
+    precondition(session.tileUpdates[0].revision == revision)
     session.trimPreviews(budget:2 * item.cost)
     precondition(session.thumbnail(100) == nil && session.thumbnail(24) != nil)
     session.underPressure = true

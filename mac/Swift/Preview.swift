@@ -1,6 +1,8 @@
 import SwiftUI
 import ImageIO
 
+@Observable final class TileUpdate { var revision = 0 }
+
 struct Preview {
     let name: String
     let photo: Bool
@@ -10,9 +12,8 @@ struct Preview {
 
     // Decode eagerly on the generic executor. Only immutable pixels cross
     // back to SwiftUI. The camera engine has already applied orientation.
-    static func decode(_ encoded: String, limit: Int = 512) async -> CGImage? {
-        guard !Task.isCancelled, !encoded.isEmpty,
-              let data = Data(base64Encoded: encoded),
+    static func decode(_ data: Data?, limit: Int = 512) async -> CGImage? {
+        guard !Task.isCancelled, let data, !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString:Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -25,7 +26,7 @@ struct Preview {
 
 extension Session {
     func thumbnail(_ index: Int) -> Preview? {
-        _ = visibleRevision
+        _ = tileUpdates[index % 24].revision
         return previews[index]
     }
 
@@ -47,7 +48,7 @@ extension Session {
     func cache(_ item: Preview, at index: Int) {
         previews[index] = item
         trimPreviews()
-        if visible.contains(index) { visibleRevision &+= 1 }
+        if visible.contains(index) { tileUpdates[index % 24].revision &+= 1 }
     }
 
     func watchMemory() {
@@ -64,15 +65,15 @@ extension Session {
 }
 
 struct GalleryCover: View {
-    let encoded: String
+    let imageData: Data?
     @State private var image: CGImage?
     var body: some View {
         Group {
             if let image {
                 Image(decorative:image,scale:1).resizable().scaledToFit().frame(maxHeight:160)
             } else { Color.clear.frame(height:0) }
-        }.task(id:encoded) {
-            let result = await Preview.decode(encoded,limit:1024)
+        }.task(id:imageData) {
+            let result = await Preview.decode(imageData,limit:1024)
             if !Task.isCancelled { image = result }
         }
     }

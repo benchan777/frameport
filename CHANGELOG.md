@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.10 · Mac prerelease
+
+Reuse verified thumbnail metadata within a gallery session, send image bytes directly to Swift, update individual tiles and reduce cache maintenance. Hidden windows pause thumbnail and signal work while imports continue with fewer progress updates. Batch estimates use running totals.
+
 ## 0.50.9 · Mac prerelease
 
 Reduced the height of the Bluetooth glyph in both signal meters and increased the toolbar’s leading inset.

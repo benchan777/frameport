@@ -33,25 +33,28 @@ enum Tool: String, Identifiable {
     var stats = Value()
     @ObservationIgnored var galleryWait: Task<Void,Never>?
     @ObservationIgnored var pressureSource: DispatchSourceMemoryPressure?
-    var minimized = false {
-        didSet { if oldValue != minimized { updateMeters(); galleryWait?.cancel() } }
+    var windowHidden = false {
+        didSet { if oldValue != windowHidden { updateMeters(); galleryWait?.cancel(); progressWait?.cancel() } }
     }
     var page = 0 { didSet { if oldValue != page { galleryWait?.cancel() } } }
     var selection = Set<Int>()
     var anchor: Int?
     var base = Set<Int>()
     @ObservationIgnored var previews = [Int: Preview]()
-    var visibleRevision = 0
+    // One observable per position on a 24-item page, independent of library size.
+    let tileUpdates = (0..<24).map { _ in TileUpdate() }
     var underPressure = false { didSet { galleryWait?.cancel() } }
     var observed = [String:Int]()
     var importing = false { didSet { galleryWait?.cancel() } }
-    var stopped = false
+    @ObservationIgnored var progressWait: Task<Void,Never>?
+    var stopped = false { didSet { if stopped { progressWait?.cancel() } } }
+    var progressInterval: Int { stopped ? 100 : (windowHidden ? 1000 : 160) }
     var token = 0
     var progress = Value()
     var done = 0
     var total = 0
     var recentPhotos: [(bytes:Int,seconds:Double)] = []
-    var batchSizes: [Int:Int] = [:]
+    var batch = PendingBatch()
     var savedBytes = 0
     var offline = false { didSet { if offline { galleryWait?.cancel() } } }
     var refresh = "" { didSet { galleryWait?.cancel() } }
@@ -132,7 +135,7 @@ enum Tool: String, Identifiable {
                 _ = try await request("scan", ["Enabled": quick])
                 while id == generation && phase == .connecting {
                     let r = try await request("radio")
-                    let reading = minimized ? signal : try await request("wakeSignal")
+                    let reading = windowHidden ? signal : try await request("wakeSignal")
                     guard id == generation, phase == .connecting else { return }
                     if !signal.matches(reading) { signal = reading }
                     if !radio.matches(r) { radio = r }

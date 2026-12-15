@@ -19,8 +19,10 @@ struct WindowSizing: NSViewRepresentable {
 
     final class Anchor: NSView {
         weak var session: Session?
-        @objc private func visibility(_ note: Notification) {
-            session?.minimized = window?.isMiniaturized == true
+        @objc private func visibility(_ note: Notification) { updateVisibility() }
+        private func updateVisibility() {
+            guard let window else { return }
+            session?.windowHidden = window.isMiniaturized || !window.occlusionState.contains(.visible)
         }
         private var target = false
         private var current: Bool?
@@ -30,8 +32,11 @@ struct WindowSizing: NSViewRepresentable {
             NotificationCenter.default.removeObserver(self)
             guard let window else { return }
             NotificationCenter.default.addObserver(self,selector:#selector(resized(_:)),name:NSWindow.didEndLiveResizeNotification,object:window)
-            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
                 NotificationCenter.default.addObserver(self,selector:#selector(visibility(_:)),name:name,object:window)
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.updateVisibility()
             }
             show(target)
         }

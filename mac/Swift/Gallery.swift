@@ -1,5 +1,27 @@
 import SwiftUI
 
+// Consume estimates in selection order. The live progress calculation
+// only needs the current file, total known bytes and unknown file count.
+struct PendingBatch {
+    private var known = 0
+    private var unknown = 0
+    private var current = 0
+
+    init(_ sizes: [Int] = []) {
+        for size in sizes {
+            if size > 0 { known += size } else { unknown += 1 }
+        }
+    }
+    mutating func begin(_ estimate: Int) {
+        current = estimate
+        if estimate > 0 { known -= estimate } else { unknown -= 1 }
+    }
+    func bytes(size: Int, average: Double) -> Double {
+        let actual = size > 0 ? size : current
+        return Double(known) + Double(unknown) * average + (actual > 0 ? Double(actual) : average)
+    }
+}
+
 extension Session {
     var count: Int { summary["count"].int }
     var pages: Int { max(1, (count + 23) / 24) }
@@ -28,7 +50,7 @@ extension Session {
 
     func updateMeters() {
         meters?.cancel()
-        guard phase == .gallery, !minimized else { return }
+        guard phase == .gallery, !windowHidden else { return }
         let id = generation
         let args = ["Version":version]
         meters = Task {
@@ -62,7 +84,7 @@ extension Session {
                     if scanning != busy { scanning = busy }
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
-                        if !refresh.isEmpty { previews.removeAll(); visibleRevision &+= 1 }
+                        if !refresh.isEmpty { previews.removeAll(); tileUpdates.forEach { $0.revision &+= 1 } }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
@@ -72,7 +94,7 @@ extension Session {
                         if page >= pages { page = pages-1 }
                         if !data["opening"].flag { rounds += 1 }
                         next = Date().addingTimeInterval(data["opening"].flag ? 0.01 : data["direct"].flag ? 0.12 : 0.85)
-                    } else if let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure || minimized ? 0 : 24))).first(where: { previews[$0] == nil }) {
+                    } else if !windowHidden, let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure ? 0 : 24))).first(where: { previews[$0] == nil }) {
                         let v: Value
                         do {
                             v = try await request("preview",["Version":version,"Index":i,"Option":visible.contains(i) ? "" : "preload"])
@@ -84,7 +106,7 @@ extension Session {
                             continue
                         }
                         guard id == generation else { return }
-                        let image = await Preview.decode(v["image"].string)
+                        let image = await Preview.decode(v.imageData)
                         guard id == generation, !Task.isCancelled else { return }
                         cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int),at:i)
                         let day = v["day"].string
@@ -133,12 +155,7 @@ extension Session {
         let speed = recent > 0 && live > 0 ? recent*0.8 + live*0.2 : max(recent,live)
         guard speed > 0 else { return 0 }
         let average = done > 0 ? Double(savedBytes)/Double(done) : Double(size)
-        let first = batchSizes.keys.min()
-        var pending = 0.0
-        for (index, estimate) in batchSizes {
-            let length = index == first && size > 0 ? size : estimate
-            pending += length > 0 ? Double(length) : average
-        }
+        let pending = batch.bytes(size:size,average:average)
         return max(0,pending-Double(received))/speed
     }
 
@@ -149,16 +166,18 @@ extension Session {
         stopped = false
         recentPhotos = []
         savedBytes = 0
-        batchSizes = Dictionary(uniqueKeysWithValues:items.map { ($0, previews[$0]?.bytes ?? 0) })
+        let sizes = items.map { previews[$0]?.bytes ?? 0 }
+        batch = PendingBatch(sizes)
         problem = ""
         message = ""
         done = 0
         total = items.count
         anchor = nil
         Task {
-            for i in items {
+            for (i, estimate) in zip(items,sizes) {
                 if stopped { break }
                 let start = ProcessInfo.processInfo.systemUptime
+                batch.begin(estimate)
                 token += 1
                 let args = ["Index":i,"Token":token,"Version":version]
                 progress = Value(["name":previews[i]?.name ?? "Preparing photo…"])
@@ -168,20 +187,23 @@ extension Session {
                         if let sample = try? await request("importProgress",args), !Task.isCancelled, sample["size"].int > 0 {
                             if !progress.matches(sample) { progress = sample }
                         }
-                        await pause(160)
+                        guard !Task.isCancelled else { return }
+                        let interval = progressInterval
+                        let sleeper = Task { await pause(interval) }
+                        progressWait = sleeper
+                        await sleeper.value
                     }
                 }
-                defer { monitor.cancel() }
+                defer { monitor.cancel(); progressWait?.cancel(); progressWait = nil }
                 do {
                     if previews[i]?.photo != true {
                         let check = try await request("photoType",args)
-                        if !check.flag { selection.remove(i); batchSizes[i] = nil; total -= 1; continue }
+                        if !check.flag { selection.remove(i); total -= 1; continue }
                     }
                     guard !stopped else { break }
                     let saved = try await request("import",args)
                     guard completePhoto(saved,index:i) else { break }
                     savedBytes += saved["size"].int
-                    batchSizes[i] = nil
                     recentPhotos.append((saved["size"].int,max(0.001,ProcessInfo.processInfo.systemUptime-start)))
                     if recentPhotos.count > 5 { recentPhotos.removeFirst() }
                 } catch {
@@ -241,32 +263,13 @@ struct Gallery: View {
             }.disabled(model.importing || model.offline)
             if model.importing { ImportPanel(model:model) }
             if model.count == 0 {
-                GalleryCover(encoded:model.summary["cover"].string)
+                GalleryCover(imageData:model.summary.imageData)
                 ContentUnavailableView(model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:186),spacing:12)],spacing:14) {
                     ForEach(model.visible,id:\.self) { i in
-                        let thumb = model.thumbnail(i)
-                        let selected = model.selection.contains(i)
-                        Button {
-                            model.select(i,shift:NSEvent.modifierFlags.contains(.shift))
-                        } label: {
-                            VStack {
-                                ZStack {
-                                    Color(nsColor:.controlBackgroundColor)
-                                    if let image = thumb?.image { Image(decorative:image,scale:1).resizable().scaledToFit() }
-                                    else if thumb == nil { ProgressView().controlSize(.small) }
-                                    else { Image(systemName:"photo") }
-                                }.frame(height:146).clipShape(.rect(cornerRadius:10))
-                                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.caption.monospaced())
-                            }.padding(5)
-                            .overlay { RoundedRectangle(cornerRadius:14).stroke(selected ? Color.accentColor : .clear,lineWidth:3) }
-                            .overlay(alignment:.topTrailing) {
-                                if selected { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.accentColor).font(.title2).padding(8) }
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(thumb?.photo != true || model.importing)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        GalleryTile(model:model,i:i)
                     }
                 }.scrollTargetLayout().padding(4)
             }.scrollPosition($scroll).onChange(of:model.page) { scroll.scrollTo(edge:.top) }
@@ -315,5 +318,33 @@ struct Gallery: View {
                     .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
             }.fixedSize()
         }.fixedSize()
+    }
+}
+
+
+private struct GalleryTile: View {
+    let model: Session
+    let i: Int
+    var body: some View {
+        let thumb = model.thumbnail(i)
+        let selected = model.selection.contains(i)
+        Button {
+            model.select(i,shift:NSEvent.modifierFlags.contains(.shift))
+        } label: {
+            VStack {
+                ZStack {
+                    Color(nsColor:.controlBackgroundColor)
+                    if let image = thumb?.image { Image(decorative:image,scale:1).resizable().scaledToFit() }
+                    else if thumb == nil { ProgressView().controlSize(.small) }
+                    else { Image(systemName:"photo") }
+                }.frame(height:146).clipShape(.rect(cornerRadius:10))
+                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.caption.monospaced())
+            }.padding(5)
+            .overlay { RoundedRectangle(cornerRadius:14).stroke(selected ? Color.accentColor : .clear,lineWidth:3) }
+            .overlay(alignment:.topTrailing) {
+                if selected { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.accentColor).font(.title2).padding(8) }
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(thumb?.photo != true || model.importing)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

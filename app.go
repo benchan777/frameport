@@ -137,7 +137,8 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 }
 
 type request struct {
-	cameraRoute           int64 // Set by Android after it selects the camera network.
+	nativeImage           *[]byte // Mac only. Never populated by JSON.
+	cameraRoute           int64   // Set by Android after it selects the camera network.
 	ID, Name, Ticket      string
 	Option                string
 	Enabled               bool
@@ -292,11 +293,15 @@ func action(q request) (any, error) {
 		if thumbDir == "" {
 			return nil, errors.New("Preview cache unavailable")
 		}
+		if q.nativeImage != nil && diskBytes >= 0 && time.Since(measuredAt) < 30*time.Second {
+			return diskBytes, nil
+		}
 		size, err := trimThumbs(thumbDir, -1)
 		if err != nil {
 			return nil, errors.New("Cannot measure preview cache")
 		}
 		diskBytes = size
+		measuredAt = time.Now()
 		return size, nil
 	case "clearThumbs":
 		if thumbDir == "" {
@@ -306,6 +311,9 @@ func action(q request) (any, error) {
 			return nil, errors.New("Couldn’t clear all cached thumbnails.")
 		}
 		diskBytes = -1
+		if cam != nil {
+			cam.verifiedPreviews = nil
+		}
 		return true, nil
 	case "destination":
 		return folder, nil
@@ -423,6 +431,7 @@ func action(q request) (any, error) {
 		}
 		if q.Action == "refreshGallery" || q.Action == "clearFilter" {
 			cam.stalled = false
+			cam.verifiedPreviews = nil
 			cam.busyHits = 0
 			cam.attempts = 0
 			cam.refused = false
@@ -448,6 +457,17 @@ func action(q request) (any, error) {
 			activeScan.Store(&scanningConn{cam.Conn, version})
 			defer activeScan.Store(nil)
 		}
+		// Only reuse metadata on the same live camera and handle. A missing
+		// or corrupt disk entry always takes the full verification path.
+		if q.nativeImage != nil && q.Action == "preview" {
+			if record, ok := cam.verifiedPreviews[id]; ok {
+				if data := readPreview(record.key, true); data != nil {
+					cam.traceLine("Thumbnail cache hit · session metadata")
+					return record.response(q, data), nil
+				}
+				delete(cam.verifiedPreviews, id)
+			}
+		}
 		name, e := cam.previewName(id)
 		if e != nil {
 			return nil, e
@@ -460,7 +480,7 @@ func action(q request) (any, error) {
 			day = stamp[:4] + "-" + stamp[4:6] + "-" + stamp[6:8]
 		}
 		key := thumbKey(cam.name, id, cam.lastInfo)
-		b := readThumb(key)
+		b := readPreview(key, q.nativeImage != nil)
 		if b == nil {
 			b, e = cam.query(0x100a, id)
 			var reject rejected
@@ -487,7 +507,14 @@ func action(q request) (any, error) {
 		if previewSize == 0xffffffff {
 			previewSize = 0
 		}
-		return map[string]any{"size": previewSize, "day": day, "name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
+		record := previewRecord{key: key, name: name, day: day, size: previewSize}
+		if q.nativeImage != nil && key != "" && len(b) > 0 {
+			if cam.verifiedPreviews == nil {
+				cam.verifiedPreviews = make(map[uint32]previewRecord)
+			}
+			cam.verifiedPreviews[id] = record
+		}
+		return record.response(q, b), nil
 	case "import":
 		return importOriginal(q, id)
 	}
@@ -577,4 +604,14 @@ func importOriginal(q request, id uint32) (result any, err error) {
 	}
 	state = "saved"
 	return map[string]any{"name": saved, "size": size, "rate": mbps(size, d.download)}, nil
+}
+
+func (r previewRecord) response(q request, data []byte) map[string]any {
+	result := map[string]any{"size": r.size, "day": r.day, "name": r.name, "photo": photo(r.name)}
+	if q.nativeImage != nil {
+		*q.nativeImage = data
+	} else {
+		result["image"] = base64.StdEncoding.EncodeToString(data)
+	}
+	return result
 }

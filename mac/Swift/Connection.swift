@@ -128,8 +128,8 @@ struct Connection: View {
         }
         .background(Color.accentColor.opacity(solid ? 0 : 0.035))
         .onChange(of:model.phase) { reveal = false }
-        .task(id:model.minimized ? nil : model.radio["Epoch"].int) {
-            guard !model.minimized else { return }
+        .task(id:model.windowHidden ? nil : model.radio["Epoch"].int) {
+            guard !model.windowHidden else { return }
             model.wifi = Value()
             while !Task.isCancelled && model.hasNetwork && (model.phase == .connecting || model.phase == .opening) {
                 let reading = try? await request("macSetupSignal",["Token":model.radio["Epoch"].int])

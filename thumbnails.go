@@ -16,6 +16,7 @@ import (
 
 // Accessed under the camera command lock, including Settings → Clear.
 var thumbDir string
+var measuredAt time.Time
 var diskBytes int64 = -1
 
 const thumbLimit = 128 << 20
@@ -89,7 +90,9 @@ func thumbKey(camera string, id uint32, b []byte) string {
 	return fmt.Sprintf("%x.fpview", h.Sum(nil))
 }
 
-func readThumb(key string) []byte {
+func readThumb(key string) []byte { return readPreview(key, false) }
+
+func readPreview(key string, coalesceTouches bool) []byte {
 	if key == "" || thumbDir == "" {
 		return nil
 	}
@@ -107,7 +110,9 @@ func readThumb(key string) []byte {
 		return nil
 	}
 	now := time.Now()
-	_ = os.Chtimes(path, now, now)
+	if !coalesceTouches || now.Sub(f.ModTime()) >= time.Hour {
+		_ = os.Chtimes(path, now, now)
+	}
 	return b[32:]
 }
 

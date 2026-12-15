@@ -12,7 +12,11 @@ var setupSignal func(int) *signalReading
 
 // Native calls are independent so progress and Stop can bypass the camera lock.
 func nativeRequest(input string) string {
-	var q request
+	return nativeResponse(input, nil)
+}
+
+func nativeResponse(input string, image *[]byte) string {
+	q := request{nativeImage: image}
 	var v any
 	err := json.Unmarshal([]byte(input), &q)
 	if err == nil {
@@ -43,6 +47,12 @@ func nativeRequest(input string) string {
 	}
 	if err != nil {
 		v = map[string]any{"error": err.Error(), "offline": errors.Is(err, errSessionLost)}
+	}
+	if fields, ok := v.(map[string]any); ok && image != nil {
+		if cover, ok := fields["cover"].([]byte); ok {
+			*image = cover
+			delete(fields, "cover")
+		}
 	}
 	b, e := json.Marshal(v)
 	if e != nil {

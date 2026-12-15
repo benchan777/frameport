@@ -60,8 +60,15 @@ func FPQuit() C.int {
 }
 
 //export FPRequest
-func FPRequest(input *C.char) *C.char {
-	return C.CString(nativeRequest(C.GoString(input)))
+func FPRequest(input *C.char, output **C.uchar, length *C.int) *C.char {
+	var image []byte
+	response := nativeResponse(C.GoString(input), &image)
+	*output = nil
+	*length = C.int(len(image))
+	if len(image) > 0 {
+		*output = (*C.uchar)(C.CBytes(image))
+	}
+	return C.CString(response)
 }
 
 func chooseBackupFile(export bool) string {

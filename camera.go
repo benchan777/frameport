@@ -38,9 +38,15 @@ func (r idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+type previewRecord struct {
+	key, name, day string
+	size           uint32
+}
+
 type camera struct {
-	groups   []dateGroup
-	lastInfo []byte
+	verifiedPreviews map[uint32]previewRecord
+	groups           []dateGroup
+	lastInfo         []byte
 	net.Conn
 	scanState
 	launch       uint32
