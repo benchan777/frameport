@@ -3,6 +3,7 @@ import SwiftUI
 struct Meter: View {
     let reading: Value
     let bluetooth: Bool
+    var compact = false
     var body: some View {
         let dbm = reading[bluetooth ? "DBM" : "dbm"].int
         let name = bluetooth ? "Bluetooth" : "Wi-Fi"
@@ -11,7 +12,7 @@ struct Meter: View {
                 Image(systemName:bluetooth ? "antenna.radiowaves.left.and.right" : "wifi")
                 Text("\(dbm) dBm").monospacedDigit()
             }
-            .font(.callout).foregroundStyle(.secondary).fixedSize()
+            .font(compact ? .caption : .callout).foregroundStyle(.secondary).fixedSize()
             .accessibilityElement(children:.ignore)
             .accessibilityLabel("\(name) signal strength")
             .accessibilityValue("\(dbm) dBm")

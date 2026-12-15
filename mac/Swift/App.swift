@@ -19,7 +19,7 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
         Window("Frameport", id: "FrameportMainWindow") {
             MainView(model:model)
                 .preferredColorScheme(model.appearance)
-                .frame(minWidth:740,minHeight:540)
+                .frame(minWidth:560,minHeight:540)
                 .task {
                     do {
                         try await model.load()
@@ -29,7 +29,7 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
                         if CommandLine.arguments.contains("--smoke-test") { print(error); exit(1) }
                     }
                 }
-        }.defaultSize(width:1024,height:716)
+        }.defaultSize(width:620,height:660).windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(after:.appInfo) {
                 Link("Frameport on GitHub",destination:URL(string:"https://github.com/benchan777/frameport")!)
@@ -70,17 +70,18 @@ struct MainView: View {
                 Button("Show in Finder") { model.destination("show") }
             }.foregroundStyle(.secondary).padding().disabled(model.importing)
         }
+        .background(WindowSizing(gallery:model.phase == .gallery))
         .toolbar {
             if model.phase == .gallery {
                 ToolbarItem(placement:.primaryAction) {
-                    HStack(spacing:14) {
+                    HStack(spacing:10) {
                         if model.offline { Text("Offline") }
                         else {
-                            Meter(reading:model.signal,bluetooth:true)
-                            Meter(reading:model.wifi,bluetooth:false)
+                            Meter(reading:model.signal,bluetooth:true,compact:true)
+                            Meter(reading:model.wifi,bluetooth:false,compact:true)
                         }
                         Button("Disconnect",action:model.leave).disabled(model.importing)
-                    }.padding(.leading,6)
+                    }.controlSize(.small).padding(.horizontal,4)
                 }
             }
             ToolbarItem { SettingsLink { Label("Settings",systemImage:"gearshape") } }

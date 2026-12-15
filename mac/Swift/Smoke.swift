@@ -2,8 +2,12 @@ import SwiftUI
 
 // Exercise the native bridge on a clean runner without scanning or touching a camera.
 @MainActor func smokeTest(_ model: Session) async throws {
+    let screen = NSRect(x:-1024,y:20,width:1024,height:720)
+    precondition(WindowSizing.fitted(NSSize(width:1280,height:900),around:.zero,in:screen) == screen)
+    let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
+    precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.1")
+    precondition(prefs["version"].string == "0.50.2")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }

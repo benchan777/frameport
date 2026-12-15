@@ -8,8 +8,8 @@ app=build/native/Frameport.app
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp mac/Info.plist "$app/Contents/"
 cp mac/XE5.svg mac/Frameport.icns Notices.txt "$app/Contents/Resources/"
-go build -mod=vendor -buildmode=c-archive -trimpath -ldflags='-X main.appVersion=0.50.1' -o build/Camera.a .
+go build -mod=vendor -buildmode=c-archive -trimpath -ldflags='-X main.appVersion=0.50.2' -o build/Camera.a .
 xcrun swiftc -swift-version 5 -parse-as-library -target arm64-apple-macosx26.0 -import-objc-header mac/Bridge.h mac/Swift/*.swift build/Camera.a -framework CoreBluetooth -framework Security -framework SystemConfiguration -framework CoreFoundation -o "$app/Contents/MacOS/Frameport"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --keepParent "$app" build/Frameport-0.50.1-Mac.zip
+ditto -c -k --keepParent "$app" build/Frameport-0.50.2-Mac.zip

@@ -197,26 +197,9 @@ struct Gallery: View {
     @State private var scroll = ScrollPosition(edge:.top)
     var body: some View {
         VStack(spacing:12) {
-            HStack {
-                VStack(alignment:.leading,spacing:2) {
-                    Text("\(model.count) camera items").font(.title2.bold())
-                    if !model.offline {
-                        Text("X-E5 · Gallery connected" + (model.origin.isEmpty ? "" : " · " + model.origin))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if model.scanning { ProgressView().controlSize(.small) }
-                Text(model.summary["raw"]["Status"].string).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Shooting date") {
-                    ForEach(model.dates.keys.sorted(by: >),id:\.self) { day in
-                        Button(day) { if let index = model.dates[day] { model.page = index/24; scroll.scrollTo(id:index,anchor:.top) } }
-                    }
-                }.fixedSize().disabled(model.dates.isEmpty)
-                Button("Refresh",systemImage:"arrow.clockwise") { model.refresh = "refreshGallery" }.labelStyle(.iconOnly)
-                if model.summary["stalled"].flag || model.count == 0 {
-                    Button("Clear filter") { model.refresh = "clearFilter" }
-                }
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:12) { heading.fixedSize(); Spacer(); controls }
+                VStack(alignment:.leading,spacing:8) { heading; controls }
             }.disabled(model.importing || model.offline)
             if model.importing { ImportPanel(model:model) }
             if model.count == 0 {
@@ -226,7 +209,7 @@ struct Gallery: View {
                 ContentUnavailableView(model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:140),spacing:12)],spacing:14) {
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:186),spacing:12)],spacing:14) {
                     ForEach(model.visible,id:\.self) { i in
                         let thumb = model.previews[i]
                         let selected = model.selection.contains(i)
@@ -239,7 +222,7 @@ struct Gallery: View {
                                     if let image = thumb?.image { Image(nsImage:image).resizable().scaledToFit() }
                                     else if thumb == nil { ProgressView().controlSize(.small) }
                                     else { Image(systemName:"photo") }
-                                }.frame(height:116).clipShape(.rect(cornerRadius:10))
+                                }.frame(height:146).clipShape(.rect(cornerRadius:10))
                                 Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.caption.monospaced())
                             }.padding(5)
                             .overlay { RoundedRectangle(cornerRadius:14).stroke(selected ? Color.accentColor : .clear,lineWidth:3) }
@@ -256,8 +239,36 @@ struct Gallery: View {
                 Text("\(model.page+1) / \(model.pages)").monospacedDigit()
                 Button("Next",systemImage:"chevron.right") { model.page += 1 }.disabled(model.page+1 >= model.pages)
             }.labelStyle(.iconOnly)
-        }.padding().safeAreaInset(edge:.bottom) {
+        }.padding()
+    }
+
+    private var heading: some View {
             HStack {
+                VStack(alignment:.leading,spacing:2) {
+                    Text("\(model.count) camera items").font(.title2.bold())
+                    if !model.offline {
+                        Text("X-E5 · Gallery connected" + (model.origin.isEmpty ? "" : " · " + model.origin))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if model.scanning { ProgressView().controlSize(.small) }
+                Text(model.summary["raw"]["Status"].string).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+    }
+
+    private var controls: some View {
+        HStack(spacing:10) {
+                Menu("Shooting date") {
+                    ForEach(model.dates.keys.sorted(by: >),id:\.self) { day in
+                        Button(day) { if let index = model.dates[day] { model.page = index/24; scroll.scrollTo(id:index,anchor:.top) } }
+                    }
+                }.fixedSize().disabled(model.dates.isEmpty)
+                Button("Refresh",systemImage:"arrow.clockwise") { model.refresh = "refreshGallery" }.labelStyle(.iconOnly)
+                if model.summary["stalled"].flag || model.count == 0 {
+                    Button("Clear filter") { model.refresh = "clearFilter" }
+                }
+                Divider().frame(height:18)
+                HStack {
                 Button("Select all") {
                     model.anchor = nil
                     model.selection.formUnion(model.visible.filter { model.previews[$0]?.photo != false })
@@ -266,8 +277,7 @@ struct Gallery: View {
                 Divider().frame(height:18)
                 Button("Import \(model.selection.count)",systemImage:"square.and.arrow.down",action:model.importPhotos)
                     .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
-            }.buttonStyle(.glass).controlSize(.large).padding(10).glassEffect().padding(.bottom,10)
-            .disabled(model.importing || model.offline)
-        }
+            }.fixedSize()
+        }.fixedSize()
     }
 }

@@ -1,8 +1,8 @@
 name: Mac native
 on:
   push:
-    branches: [mac/connection-panel]
-    tags: ['v0.50.1']
+    branches: [mac/window-layout]
+    tags: ['v0.50.2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,10 +26,10 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Frameport-Mac
-          path: build/Frameport-0.50.1-Mac.zip
+          path: build/Frameport-0.50.2-Mac.zip
           if-no-files-found: error
   prerelease:
-    if: github.ref == 'refs/tags/v0.50.1' && github.event_name == 'push'
+    if: github.ref == 'refs/tags/v0.50.2' && github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -45,9 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset=Frameport-0.50.1-Mac.zip
+          asset=Frameport-0.50.2-Mac.zip
           unzip -tq "$asset"
           sha256sum "$asset"
-          gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag --prerelease --title "Frameport 0.50.1 · Mac" --notes-file mac/RELEASE.md
+          gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag --prerelease --title "Frameport 0.50.2 · Mac" --notes-file mac/RELEASE.md
           gh release download "$GITHUB_REF_NAME" --pattern "$asset" --dir verified
           cmp "$asset" "verified/$asset"

@@ -1,8 +1,5 @@
-Mac interface refinement for Apple silicon and macOS Tahoe 26 or later.
+The connection window starts at 620 × 660 points and expands for the gallery. Drag the edges to set your preferred size for each view. Frameport remembers both sizes and respects full screen and Reduce Motion.
 
-- Bluetooth and Wi-Fi readings sit beside their connection steps. In the gallery, both readings appear next to Disconnect. Frameport only shows a Wi-Fi reading when it can verify the camera network.
-- A three-step progress panel shows completed steps, the active task and the next action. RAW status and Cancel stay in the footer.
-- Automatic setup hides password, retry and gallery controls until needed. With diagnostics enabled, a failed setup also offers Copy Bluetooth log. Manual setup remains available.
-- The start page puts Connect to X-E5 above manual setup, Camera stats and Backup & Restore.
+The gallery uses larger previews with the original aspect ratio, a compact toolbar and selection controls beside the date menu. Each page still holds 24 items.
 
-This prerelease is ad hoc signed and has no Apple notarization. Android and the camera protocol are unchanged.
+For Apple silicon and macOS Tahoe 26 or later. This prerelease is ad hoc signed and has no Apple notarization.
