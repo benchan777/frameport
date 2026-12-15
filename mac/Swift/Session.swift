@@ -25,7 +25,9 @@ enum Tool: String, Identifiable {
     var diagnostics = false
     var tool: Tool?
     var job = Value()
-    var statsLog = "", backupLog = "", wifiLog = ""
+    var statsLog = ""
+    var backupLog = ""
+    var wifiLog = ""
     var stats = Value()
     var page = 0
     var selection = Set<Int>()
@@ -37,7 +39,8 @@ enum Tool: String, Identifiable {
     var stopped = false
     var token = 0
     var progress = Value()
-    var done = 0, total = 0
+    var done = 0
+    var total = 0
     var started = Date()
     var offline = false
     var refresh = ""
