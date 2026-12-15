@@ -81,6 +81,15 @@ public final class Main extends ComponentActivity {
     @Override protected void onPause(){wifi.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
+    private boolean inGallery;
+    private void resumeAfterGallery(){
+        if(inGallery || !LocationShare.pausedForGallery())return;
+        if(ble.busyForLocation()){
+            ui.postDelayed(()->{if(current==this)resumeAfterGallery();},200);
+            return;
+        }
+        LocationShare.resumeGallery();
+    }
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;screen.previewVisibility(true);}
     @Override protected void onStop(){
@@ -190,10 +199,13 @@ public final class Main extends ComponentActivity {
                     renderGeo();return;
                 }
                 if("gallery".equals(action)){
-                    if(LocationShare.active){
-                        LocationShare.stop(Main.this,"Sharing stopped for gallery");
-                        android.widget.Toast.makeText(Main.this,"Location sharing stopped for the gallery",android.widget.Toast.LENGTH_SHORT).show();
-                    }
+                    inGallery=true;
+                    LocationShare.pauseGallery();
+                    return;
+                }
+                if("galleryEnd".equals(action)){
+                    inGallery=false;
+                    resumeAfterGallery();
                     return;
                 }
                 if("copy".equals(action)){
@@ -232,7 +244,7 @@ public final class Main extends ComponentActivity {
         }
     }
     @Override protected void onDestroy(){
-        if(current==this)current=null;
+        if(current==this){current=null;LocationShare.resumeGallery();}
         ble.close();
         wifi.release();
         super.onDestroy();
@@ -307,7 +319,7 @@ public final class Main extends ComponentActivity {
                 case "wakeSignal":if(ble.session==q.optLong("Session"))ble.signal();break;
                 case "galleryReady":if(ble.session==q.optLong("Session"))ble.ready();break;
                 case "find":case "findQuick":
-                    if(LocationShare.active||geoPermission||geoReady){fail(q,"Stop location sharing before starting another camera task.");break;}
+                    if((LocationShare.active && !(inGallery && LocationShare.pausedForGallery()))||geoPermission||geoReady){fail(q,"Stop location sharing before starting another camera task.");break;}
                     if(api>=31?permits(q,BLUETOOTH_SCAN,BLUETOOTH_CONNECT):permits(q,ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION))ble.find(q);
                     break;
                 case "close":

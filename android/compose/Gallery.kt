@@ -26,7 +26,12 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.*
 import org.json.*
 
-data class Tile(val name: String, val photo: Boolean, val bitmap: ImageBitmap?)
+data class Tile(
+    val name: String,
+    val photo: Boolean,
+    val bitmap: ImageBitmap?,
+    val bytes: Long = 0,
+)
 
 suspend fun decode(data: String): ImageBitmap? =
     withContext(Dispatchers.Default) {
@@ -208,7 +213,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
                 val image = decode(v.s("image"))
                 if (i >= end && !allowPreload) break
-                a.tiles[i] = Tile(v.s("name"), v.b("photo"), image)
+                a.tiles[i] = Tile(v.s("name"), v.b("photo"), image, v.optLong("size"))
                 a.trim()
                 if (i !in a.tiles) break
             } catch (e: Exception) {

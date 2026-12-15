@@ -86,7 +86,7 @@ extension Session {
                         guard id == generation else { return }
                         let image = await Preview.decode(v["image"].string)
                         guard id == generation, !Task.isCancelled else { return }
-                        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image),at:i)
+                        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int),at:i)
                         let day = v["day"].string
                         if !day.isEmpty && i < (observed[day] ?? Int.max) { observed[day] = i }
                         if !v["photo"].flag { selection.remove(i); base.remove(i) }
@@ -126,12 +126,30 @@ extension Session {
         return true
     }
 
+    func remainingSeconds(size: Int, received: Int, rate: Double) -> Double {
+        let elapsed = recentPhotos.reduce(0.0) { $0 + $1.seconds }
+        let recent = Double(recentPhotos.reduce(0) { $0 + $1.bytes }) / max(elapsed,0.001)
+        let live = rate * 1e6
+        let speed = recent > 0 && live > 0 ? recent*0.8 + live*0.2 : max(recent,live)
+        guard speed > 0 else { return 0 }
+        let average = done > 0 ? Double(savedBytes)/Double(done) : Double(size)
+        let first = batchSizes.keys.min()
+        var pending = 0.0
+        for (index, estimate) in batchSizes {
+            let length = index == first && size > 0 ? size : estimate
+            pending += length > 0 ? Double(length) : average
+        }
+        return max(0,pending-Double(received))/speed
+    }
+
     func importPhotos() {
         guard !importing, !offline, !selection.isEmpty else { return }
         let items = selection.sorted()
         importing = true
         stopped = false
-        started = Date()
+        recentPhotos = []
+        savedBytes = 0
+        batchSizes = Dictionary(uniqueKeysWithValues:items.map { ($0, previews[$0]?.bytes ?? 0) })
         problem = ""
         message = ""
         done = 0
@@ -140,6 +158,7 @@ extension Session {
         Task {
             for i in items {
                 if stopped { break }
+                let start = ProcessInfo.processInfo.systemUptime
                 token += 1
                 let args = ["Index":i,"Token":token,"Version":version]
                 progress = Value(["name":previews[i]?.name ?? "Preparing photo…"])
@@ -156,11 +175,15 @@ extension Session {
                 do {
                     if previews[i]?.photo != true {
                         let check = try await request("photoType",args)
-                        if !check.flag { selection.remove(i); total -= 1; continue }
+                        if !check.flag { selection.remove(i); batchSizes[i] = nil; total -= 1; continue }
                     }
                     guard !stopped else { break }
                     let saved = try await request("import",args)
                     guard completePhoto(saved,index:i) else { break }
+                    savedBytes += saved["size"].int
+                    batchSizes[i] = nil
+                    recentPhotos.append((saved["size"].int,max(0.001,ProcessInfo.processInfo.systemUptime-start)))
+                    if recentPhotos.count > 5 { recentPhotos.removeFirst() }
                 } catch {
                     if !stopped || (error as? CameraError)?.offline == true { fail(error) }
                     break
@@ -190,7 +213,7 @@ struct ImportPanel: View {
             HStack {
                 Text("\(model.done) of \(model.total) saved · \(Int(overall*100))%").bold()
                 Spacer()
-                Text(eta(Date().timeIntervalSince(model.started)*(1-overall)/overall))
+                Text(eta(model.remainingSeconds(size:size,received:received,rate:rate)))
                 Button(model.stopped ? "Stopping…" : "Stop", role:.destructive) { model.stopped = true }.disabled(model.stopped)
             }
             ProgressView(value:overall).accessibilityLabel("Overall import")

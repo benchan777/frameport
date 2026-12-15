@@ -166,6 +166,7 @@ class Connection(val ui: Ui) {
                         radio = JSONObject()
                         manual = false
                         if (!retry) {
+                            native.geo("galleryEnd", 0, logs)
                             ip = DEFAULT_CAMERA_IP
                             join = true
                         }
@@ -296,7 +297,7 @@ fun Ui.Home() {
                 }
             }
             if (sharing)
-                Hint("Connecting stops location sharing. Turn sharing off to use camera tools.")
+                Hint("Location sharing pauses for the gallery and resumes on disconnect. Turn sharing off to use camera tools.")
             if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
         }
         Group {
@@ -355,7 +356,7 @@ fun Ui.Home() {
                 Button(
                     { c.open() },
                     Modifier.fillMaxWidth(),
-                    enabled = !busy && !sharing && !measuring,
+                    enabled = !busy && (!sharing || connecting) && !measuring,
                 ) {
                     Text(if (failed && stage == 2) "Retry gallery" else "Open gallery")
                 }

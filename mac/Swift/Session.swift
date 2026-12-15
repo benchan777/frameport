@@ -50,7 +50,9 @@ enum Tool: String, Identifiable {
     var progress = Value()
     var done = 0
     var total = 0
-    var started = Date()
+    var recentPhotos: [(bytes:Int,seconds:Double)] = []
+    var batchSizes: [Int:Int] = [:]
+    var savedBytes = 0
     var offline = false { didSet { if offline { galleryWait?.cancel() } } }
     var refresh = "" { didSet { galleryWait?.cancel() } }
     var scanning = false

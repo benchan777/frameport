@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.6")
+    precondition(prefs["version"].string == "0.50.7")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -40,6 +40,10 @@ import SwiftUI
     test.stopped = false
     test.offline = false
     precondition(test.completePhoto(Value(["name":"sample.RAF","size":100]),index:2) && test.done == 1 && !test.selection.contains(2))
+    test.batchSizes = [3:8000000,4:2000000]
+    test.recentPhotos = [(4000000,1.0),(6000000,4.0)]
+    precondition(test.remainingSeconds(size:0,received:0,rate:0) == 5)
+    precondition(test.remainingSeconds(size:8000000,received:4000000,rate:7) == 2)
     test.page = 2
     precondition(test.visible == 48..<49 && test.pages == 3 && test.dates["2026-12-01"] == 24)
     test.importing = true

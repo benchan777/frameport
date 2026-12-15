@@ -25,6 +25,9 @@ class Batch(val album: Album) {
     private var done by mutableIntStateOf(0)
     private var file by mutableStateOf(ImportReading(""))
     private var overallSeconds by mutableStateOf<Long?>(null)
+    private val sizes = ids.map { album.tiles[it]?.bytes ?: 0L }
+    private val history = ArrayDeque<Pair<Long, Double>>()
+    private var started = 0L
     private var stopping by mutableStateOf(false)
     private var saving by mutableStateOf(false)
     private var message by mutableStateOf("")
@@ -39,6 +42,7 @@ class Batch(val album: Album) {
             try {
                 for (i in ids) {
                     if (stopping) break
+                    started = android.os.SystemClock.elapsedRealtime()
                     index = i
                     val key = ++ui.serial
                     token = key
@@ -75,7 +79,12 @@ class Batch(val album: Album) {
                     val bytes = result.optLong("size")
                     file =
                         ImportReading(result.s("name"), bytes, bytes, result.optDouble("rate", 0.0))
-                    savedBytes += result.optLong("size")
+                    val seconds = (android.os.SystemClock.elapsedRealtime() - started) / 1000.0
+                    if (bytes > 0 && seconds > 0) {
+                        history.addLast(bytes to seconds)
+                        if (history.size > 5) history.removeFirst()
+                    }
+                    savedBytes += bytes
                     album.selected -= i
                     done++
                     updateEstimate(ImportReading("", rate = file.rate))
@@ -102,7 +111,8 @@ class Batch(val album: Album) {
     private fun updateEstimate(current: ImportReading) {
         // Keep the last estimate while the next file has no throughput sample.
         overallSeconds =
-            batchEtaSeconds(ids.size - done, done, savedBytes, current) ?: overallSeconds
+            batchEtaSeconds(ids.size - done, done, savedBytes, current, history, sizes)
+                ?: overallSeconds
     }
 
     private fun stop() {

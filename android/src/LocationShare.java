@@ -62,11 +62,29 @@ public final class LocationShare extends Service implements LocationListener {
     private String address,stage="";
     private long lastSent=-1,fixAt;
     private int fixed,requested,failures;
+    private boolean paused;
+    static boolean pausedForGallery(){return running!=null && running.paused;}
+    static void pauseGallery(){
+        if(running==null || running.paused)return;
+        running.paused=true;
+        running.release();
+        running.status("Paused while using the gallery");
+    }
+    static void resumeGallery(){
+        if(!pausedForGallery())return;
+        LocationShare s=running;
+        if(!s.address.equals(s.getSharedPreferences("Frameport",MODE_PRIVATE).getString("paired",""))){
+            s.end("Camera changed. Start sharing again.");return;
+        }
+        s.paused=false;
+        s.failures=0;
+        s.search();
+    }
     private boolean live,ready,ack,watchingRadio;
     private final Runnable resumeScan=this::search;
     private final BroadcastReceiver radio=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
-            if(!live||!BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction()))return;
+            if(!live||paused||!BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction()))return;
             int state=i.getIntExtra(BluetoothAdapter.EXTRA_STATE,-1);
             if(state==BluetoothAdapter.STATE_TURNING_OFF||state==BluetoothAdapter.STATE_OFF){
                 release();status("Waiting for Bluetooth");
@@ -183,14 +201,14 @@ public final class LocationShare extends Service implements LocationListener {
         }
     }
     private void retry(String reason){
-        if(!live)return;
+        if(!live||paused)return;
         release();
         long delay=Geo.retryDelay(++failures);
         status(reason+" · retrying");
         h.postDelayed(resumeScan,delay);
     }
     private void search(){
-        if(!live)return;
+        if(!live||paused)return;
         try{
             BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
             if(a!=null&&!a.isEnabled()){status("Waiting for Bluetooth");return;}

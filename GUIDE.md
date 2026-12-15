@@ -50,7 +50,7 @@ Switching off the home control, tapping **Stop sharing** in Settings or choosing
 
 If Android reclaims the process, it can restart sharing for the same paired camera. Recovery takes time and Android may delay or prevent it. Check for a recent location update before taking important photos. After a force stop or phone restart, turn on sharing again.
 
-Frameport never wakes the camera or starts Wi-Fi for location sharing. Opening the gallery stops sharing. Turn it back on after disconnecting. Stop sharing before checking stats or using Backup & Restore.
+Frameport never wakes the camera or starts Wi-Fi for location sharing. Opening the gallery pauses sharing. Disconnect or cancel setup to resume automatically. Stop in the notification cancels sharing even while paused. Stop sharing before checking stats or using Backup & Restore.
 
 The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Diagnostic logging** in **Settings → Diagnostics** before starting. Open **Location diagnostics** on that page to copy the in-memory log.
 

@@ -1,7 +1,6 @@
-Mac 0.50.6 for Apple silicon and macOS Tahoe 26 or later.
+Mac 0.50.7 for Apple silicon and macOS Tahoe 26 or later.
 
-- Connect to X-E5 now always starts automatic setup from the home screen.
-- For troubleshooting, use Settings → Advanced → Diagnostics → Manual connection. Scan over Bluetooth or open an existing camera Wi-Fi gallery. Recording logs is optional.
-- Manual IP and automatic-join overrides reset after disconnect. Automatic Wi-Fi recovery remains available in the connection steps.
+- Batch estimates use recent elapsed times including setup and saving, plus available photo sizes.
+- With diagnostics on, automatic setup checks for camera Wi-Fi function versions and records them in the Bluetooth log. This does not change the transfer protocol.
 
 This prerelease is ad hoc signed and has no Apple notarization.

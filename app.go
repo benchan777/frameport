@@ -483,7 +483,11 @@ func action(q request) (any, error) {
 		if cam.timing != nil && cam.timing.preview.IsZero() && len(b) > 2 && b[0] == 0xff && b[1] == 0xd8 {
 			cam.timing.preview = time.Now()
 		}
-		return map[string]any{"day": day, "name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
+		_, previewSize, _ := metadata(cam.lastInfo, nil)
+		if previewSize == 0xffffffff {
+			previewSize = 0
+		}
+		return map[string]any{"size": previewSize, "day": day, "name": name, "photo": photo(name), "image": base64.StdEncoding.EncodeToString(b)}, nil
 	case "import":
 		return importOriginal(q, id)
 	}

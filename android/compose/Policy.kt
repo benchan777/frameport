@@ -66,15 +66,33 @@ data class ImportReading(
     val rate: Double = 0.0,
 )
 
-fun batchEtaSeconds(pending: Int, done: Int, savedBytes: Long, current: ImportReading): Long? {
-    if (pending <= 0 || current.rate <= 0 || !current.rate.isFinite()) return null
+fun batchEtaSeconds(
+    pending: Int,
+    done: Int,
+    savedBytes: Long,
+    current: ImportReading,
+    history: Collection<Pair<Long, Double>> = emptyList(),
+    sizes: List<Long> = emptyList(),
+): Long? {
+    if (pending <= 0) return null
+    val live = current.rate.takeIf { it.isFinite() && it > 0 }
+    val recent =
+        if (history.isEmpty()) null
+        else history.sumOf { it.first }.toDouble() / 1e6 / history.sumOf { it.second }
+    val rate =
+        if (recent != null && live != null) recent * 0.8 + live * 0.2
+        else recent ?: live ?: return null
     val average = if (done > 0) savedBytes.toDouble() / done else current.size.toDouble()
     if (current.size <= 0 && average <= 0) return null
-    val bytes =
-        if (current.size > 0) {
-            current.size - current.received.coerceIn(0, current.size) + average * (pending - 1)
-        } else average * pending
-    return kotlin.math.ceil(bytes / 1e6 / current.rate).toLong()
+    var bytes = 0.0
+    for (i in done until done + pending) {
+        val size =
+            if (i == done && current.size > 0) current.size.toDouble()
+            else sizes.getOrNull(i)?.takeIf { it > 0 }?.toDouble() ?: average
+        bytes +=
+            if (i == done) (size - current.received.coerceAtLeast(0)).coerceAtLeast(0.0) else size
+    }
+    return kotlin.math.ceil(bytes / 1e6 / rate).toLong()
 }
 
 const val PROGRESS_INTERVAL_MS = 250L

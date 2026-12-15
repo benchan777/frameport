@@ -5,6 +5,24 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun mixedBatchUsesKnownSizesAndElapsedTimes() {
+        val recent = listOf(4_000_000L to 1.0, 6_000_000L to 4.0)
+        val sizes = listOf(0L, 0L, 8_000_000L, 2_000_000L)
+        assertEquals(5L, batchEtaSeconds(2, 2, 10_000_000, ImportReading(""), recent, sizes))
+        assertEquals(
+            2L,
+            batchEtaSeconds(
+                2,
+                2,
+                10_000_000,
+                ImportReading("c", 4_000_000, 8_000_000, 7.0),
+                recent,
+                sizes,
+            ),
+        )
+    }
+
+    @Test
     fun batchEstimateSurvivesPhotoHandoff() {
         val first = ImportReading("a", 10_000_000, 10_000_000, 2.0)
         var seconds = batchEtaSeconds(3, 0, 0, first)
