@@ -16,7 +16,11 @@ After the gallery identifies an X-E5, Frameport remembers the Android network ha
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
-Tap individual photos to select them. For a range, tap the first photo and hold the last. Keep Frameport in the foreground during transfers. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
+Tap individual photos to select them. For a range, tap the first photo and hold the last. Tap **X** or use Back to clear the selection. Tap the connection row for RAW and signal details. **More options** (⋮) contains Settings, Disconnect and gallery diagnostics when logging is enabled.
+
+Tap the folder name in the bottom bar or use **More options → Save location** while selecting photos. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop now** cancels an unfinished download. Back closes the completed sheet without clearing any unsaved selections.
+
+Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 
 For a Linux build use Go 1.24.4+, JDK 17+, zip, Android SDK 35 with build tools 35.0.0 and the Android NDK r27c. Set ANDROID_HOME and NDK, then export FP_KEY with the absolute path to your signing keystore and FP_PASSWORD with its password. Keep signing materials outside the checkout. Updates require the same signing key.
 

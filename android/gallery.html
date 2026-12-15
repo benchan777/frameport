@@ -1,0 +1,35 @@
+<div id="galleryTop">
+ <div id="photoBar">
+  <strong id="photoBrand"><i></i>Frameport</strong>
+  <span id="selectionCount" role="status"></span>
+  <button id="photoMore" aria-label="More options" aria-haspopup="dialog"></button>
+ </div>
+ <button id="photoStatus" aria-haspopup="dialog">
+  <span id="photoState"></span>
+  <span id="photoBT" hidden></span><span id="photoWifi" hidden></span>
+ </button>
+</div>
+<div id="photoFilters"><label id="dateChip"></label></div>
+<div id="photoDock">
+ <div id="photoPages"></div>
+ <button id="photoFolder" aria-haspopup="dialog"><span id="photoFolderName"></span></button>
+</div>
+<dialog class="photoSheet" id="photoOptions" aria-label="Gallery options">
+ <button data-action="select">Select all on this page</button>
+ <button data-action="folder">Save location</button>
+ <button data-action="settings">Settings</button>
+ <button data-action="logs">Gallery diagnostics</button>
+ <button data-action="leave">Disconnect</button>
+</dialog>
+<dialog class="photoSheet" id="folderSheet" aria-label="Save location">
+ <h2>Save location</h2><p id="folderPath"></p>
+ <button data-action="choose">Choose folder…</button>
+ <button data-action="show">Open folder</button>
+</dialog>
+<dialog class="photoSheet" id="cameraSheet" aria-label="Connection details">
+ <h2>Connection details</h2>
+ <p id="radioDetail"></p>
+ <button data-action="leave">Disconnect</button>
+</dialog>
+<dialog class="photoSheet" id="logSheet" aria-label="Gallery diagnostics"></dialog>
+<dialog class="photoSheet" id="importSheet" aria-labelledby="importTitle"></dialog>

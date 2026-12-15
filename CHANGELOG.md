@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.45.0 · Android
+
+Android gallery redesign with Material You colors, larger uncropped thumbnails, adaptive columns and a compact Bluetooth and Wi-Fi status row. Tap the status row for RAW and connection details. More options includes Settings, Disconnect and gallery diagnostics when logging is on.
+
+Select photos to reveal a selection toolbar and a fixed Import button. Hold the last photo to extend a range. Back or X clears selection. Select all applies to the current page. Tap the folder in the bottom bar to change or open it.
+
+The transfer sheet shows overall and current photo progress, time remaining, download speed and Stop now. No changes to camera communication or file transfer behavior.
+
 ## 0.50.4 · Mac prerelease
 
 Distinct Bluetooth and Wi-Fi icons beside signal readings in setup and the gallery.

@@ -7,6 +7,15 @@ import (
 	"strings"
 )
 
+//go:embed android/gallery.html
+var galleryHTML string
+
+//go:embed android/gallery.css
+var galleryCSS string
+
+//go:embed android/gallery.js
+var galleryJS string
+
 //go:embed android/mobile.js
 var deviceJS string
 
@@ -57,8 +66,14 @@ func mobileHTML() string {
 <button id="chooseWifi" class="primary">Open Wi-Fi settings</button>`,
 		"Choose this network in the Mac Wi-Fi menu, then open the gallery. Stay connected if macOS reports no internet.", "Stay connected if Android reports no internet. If the gallery doesn’t open when you return, tap Open gallery.",
 		"<title>", `<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>`,
-		"</style>", deviceCSS+"\n"+settingsCSS+"</style>",
-		"<script>", "<script>\n"+deviceJS+"\n"+settingsJS+"\n",
+		"</style>", deviceCSS+"\n"+settingsCSS+"\n"+galleryCSS+"</style>",
+		"<script>", "<script>\n"+deviceJS+"\n"+settingsJS+"\n"+galleryJS+"\n",
+		`<section hidden id="gallery">`, `<section hidden id="gallery">`+galleryHTML,
+		`for(const tile of $('grid').children){tile.disabled`, `renderPhotoBar(pending)
+ for(const tile of $('grid').children){tile.disabled`,
+		"Open Gallery diagnostics below and choose Copy diagnostics.", "Open More options for gallery diagnostics when logging is enabled.",
+		"Choose Copy diagnostics below to see the Bluetooth result.", "Check gallery diagnostics in More options if logging is enabled.",
+		"Copy diagnostics, then disconnect and reopen the gallery.", "Disconnect from More options and reopen the gallery.",
 		"Disconnect your phone from the camera before pairing.", "Close XApp before pairing.",
 		"disconnect any phone using the camera", "close XApp",
 		"Restore previous Wi-Fi", "Release camera Wi-Fi",

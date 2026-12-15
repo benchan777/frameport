@@ -54,7 +54,7 @@ function wireTile(tile,i){
 }
 function phoneBack(){
  const modal=document.querySelector('dialog[open]')
- if(!modal)return false
+ if(!modal||modal.classList.contains("photoSheet"))return galleryBack()
  const close=modal.querySelector('#statsClose,#backupClose,#closeSettings')
  if(close&&!close.disabled)close.click()
  return true

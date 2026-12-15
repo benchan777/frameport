@@ -607,3 +607,17 @@ func TestPhoneAfterRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestPhoneGallery(t *testing.T) {
+	html := mobileHTML()
+	for _, id := range []string{"photoBar", "selectionCount", "photoFolderName", "folderName", "photoBT", "photoWifi", "photoPages", "dateChip", "photoDock", "importSheet", "importPanel", "stopNow", "save", "select", "clear", "diag"} {
+		if strings.Count(html, `id="`+id+`"`) != 1 {
+			t.Errorf("missing or duplicate gallery control %s", id)
+		}
+	}
+	for _, hook := range []string{"renderPhotoBar(pending)\n for(const tile", "return galleryBack()", "if(!busy)$('dismissImport').click()", "wireTile(tile,i)", "sheet.showModal()", "$('photoDock').append($('save'))"} {
+		if !strings.Contains(html, hook) {
+			t.Errorf("missing Android gallery behavior %s", hook)
+		}
+	}
+}
