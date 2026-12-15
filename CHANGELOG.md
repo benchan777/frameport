@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.9 · Mac prerelease
+
+Reduced the height of the Bluetooth glyph in both signal meters and increased the toolbar’s leading inset.
+
 ## 0.51.6 · Android and 0.50.8 · Mac prereleases
 
 Removed the optional camera capability check and its Bluetooth log entries on both platforms.

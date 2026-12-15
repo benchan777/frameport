@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.8")
+    precondition(prefs["version"].string == "0.50.9")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -76,6 +76,18 @@ import SwiftUI
     layout()
     session.phase = .connecting
     session.signal = Value(["DBM":-67])
+    for compact in [true,false] {
+        for wifi in [false,true] {
+            let meters = HStack(spacing:10) {
+                Meter(reading:session.signal,bluetooth:true,compact:compact)
+                if wifi { Meter(reading:Value(["dbm":-55]),bluetooth:false,compact:compact) }
+            }.fixedSize().environment(\.colorScheme,scheme)
+            let renderer = ImageRenderer(content:meters)
+            renderer.scale = 2
+            guard let bitmap = renderer.cgImage else { fatalError("Signal meter rendering failed") }
+            precondition(bitmap.height >= 28 && bitmap.width > 80)
+        }
+    }
     precondition(session.activeStep == 0 && !session.setupIssue)
     layout()
     func network(_ stage:String, busy:Bool) {

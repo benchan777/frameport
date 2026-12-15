@@ -4,7 +4,7 @@ import SwiftUI
 private struct BluetoothGlyph: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let points: [(CGFloat,CGFloat)] = [(2,5),(10,13),(6,16),(6,0),(10,3),(2,11)]
+        let points: [(CGFloat,CGFloat)] = [(2,4),(10,12),(6,16),(6,0),(10,4),(2,12)]
         for (i,point) in points.enumerated() {
             let p = CGPoint(x:rect.minX + point.0 * rect.width / 12, y:rect.minY + point.1 * rect.height / 16)
             if i == 0 { path.move(to:p) } else { path.addLine(to:p) }
@@ -24,8 +24,10 @@ struct Meter: View {
             HStack(spacing:5) {
                 Group {
                     if bluetooth {
-                        BluetoothGlyph().stroke(style:StrokeStyle(lineWidth:1.4,lineCap:.round,lineJoin:.round))
-                            .frame(width:12,height:compact ? 14 : 16)
+                        BluetoothGlyph().stroke(style:StrokeStyle(lineWidth:compact ? 1.2 : 1.3,lineCap:.round,lineJoin:.round))
+                            .frame(width:compact ? 10 : 12,height:compact ? 10 : 12)
+                            .frame(width:compact ? 12 : 14,height:compact ? 14 : 16)
+                            .padding(.leading,compact ? 3 : 0)
                     } else {
                         Image(systemName:"wifi").font(.system(size:compact ? 12 : 14,weight:.medium))
                     }
