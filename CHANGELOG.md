@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.3 · Android and 0.50.6 · Mac prereleases
+
+Manual connection controls are now in Diagnostics without requiring logging. Automatic setup stays on the start screen, with retry and Wi-Fi settings available when joining fails.
+
 ## 0.51.2 · Android prerelease
 
 Connection updates appear under the active Bluetooth, Wi-Fi or gallery step. The connecting line changes to the theme accent as each step is reached. Pairing, Wi-Fi recovery and gallery retry controls appear with their steps.

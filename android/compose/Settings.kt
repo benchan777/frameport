@@ -329,6 +329,48 @@ fun Ui.Preferences() {
                 }
                 "Diagnostics" -> {
                     Group {
+                        Fold("Manual connection") {
+                            var address by remember { mutableStateOf(DEFAULT_CAMERA_IP) }
+                            var join by remember { mutableStateOf(true) }
+                            val available = idle && !geo.b("pending")
+                            Hint("For troubleshooting only. These options apply to one connection.")
+                            if (!available)
+                                Hint("Finish the current camera task before starting manual setup.")
+                            Line("Join Wi-Fi automatically") {
+                                Switch(join, { join = it }, enabled = available)
+                            }
+                            OutlinedTextField(
+                                address,
+                                { address = it },
+                                label = { Text("Camera IP address") },
+                                singleLine = true,
+                                enabled = available,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (sharing)
+                                Hint(
+                                    "Scanning stops location sharing. Turn sharing off to open an existing Wi-Fi gallery."
+                                )
+                            Button(
+                                { connection.startManual(address, join, false) },
+                                Modifier.fillMaxWidth(),
+                                enabled = available,
+                            ) {
+                                Text("Scan for X-E5")
+                            }
+                            OutlinedButton(
+                                { connection.startManual(address, join, true) },
+                                Modifier.fillMaxWidth(),
+                                enabled = available && !sharing,
+                            ) {
+                                Text(
+                                    if (opening) "Opening gallery…"
+                                    else "Open existing Wi-Fi gallery"
+                                )
+                            }
+                        }
+                    }
+                    Group {
                         Line(
                             "Diagnostic logging",
                             "Enable before connecting. Logs stay in memory.",

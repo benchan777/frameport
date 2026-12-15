@@ -69,7 +69,7 @@ class Ui(val host: Main, initial: String) {
     var panel by mutableStateOf("")
     var parent = ""
     var error by mutableStateOf("")
-    var ip by mutableStateOf("192.168.0.1")
+    var ip by mutableStateOf(DEFAULT_CAMERA_IP)
     var connecting by mutableStateOf(false)
     var opening by mutableStateOf(false)
     var closing by mutableStateOf(false)
@@ -131,7 +131,15 @@ class Ui(val host: Main, initial: String) {
         }
 
     suspend fun api(action: String, vararg fields: Pair<String, Any>): Any {
-        val q = Main.fields("Action", action, "IP", ip, "Version", gallery?.i("version") ?: 0)
+        val q =
+            Main.fields(
+                "Action",
+                action,
+                "IP",
+                cameraAddress(connection.manual, ip),
+                "Version",
+                gallery?.i("version") ?: 0,
+            )
         fields.forEach { q.put(it.first, it.second) }
         return withContext(Dispatchers.IO) {
             val r = JSONTokener(Main.rpc(1, q.toString())).nextValue()

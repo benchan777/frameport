@@ -52,7 +52,7 @@ If Android reclaims the process, it can restart sharing for the same paired came
 
 Frameport never wakes the camera or starts Wi-Fi for location sharing. Opening the gallery stops sharing. Turn it back on after disconnecting. Stop sharing before checking stats or using Backup & Restore.
 
-The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Record diagnostics** in **Settings → Advanced → Diagnostics** before starting. Open **Location diagnostics** on that page to copy the in-memory log.
+The X-E5 may retain the last coordinates. Check the camera's location setting before taking private photos. Frameport sends coordinates, altitude, speed and UTC fix time to the camera. It keeps no location history and omits coordinates from diagnostics. Enable **Diagnostic logging** in **Settings → Diagnostics** before starting. Open **Location diagnostics** on that page to copy the in-memory log.
 
 ## Mac camera connection
 
@@ -94,7 +94,7 @@ Open **Frameport → About Frameport** for the version. The Frameport menu also 
 
 ## Diagnostics
 
-Diagnostic logging is off by default. On Mac, use **Settings → Advanced → Record diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and Bluetooth scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+Diagnostic logging is off by default. On Mac, use **Settings → Advanced → Record diagnostics**. On Android, open **Settings → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and Bluetooth scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
 
 After disconnecting, the passive Bluetooth scan ends on the first valid startup broadcast from the same camera. **Sleep observed** means the switch is ON. **Standby observed** means it is OFF. An unconfirmed result means the scan lacked sufficient evidence. Frameport sends no power command. The separate interval test still requires switch OFF.
 
@@ -121,7 +121,11 @@ Click a photo and Shift-click another to select a range across rows or pages. Sh
 
 Frameport remembers the window size and position between launches.
 
-Switch between **Use manual steps** and **Use automatic setup** before connecting. Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
+Choose **Connect to X-E5** for automatic setup. If joining fails, retry or open Wi-Fi settings directly from the connection screen.
+
+For manual setup, disconnect first. On Android, open **Settings → Diagnostics → Manual connection**. On Mac, open **Settings → Advanced → Diagnostics → Manual connection**. Logging can stay off. Set the camera IP and whether to join Wi-Fi automatically, then scan for the X-E5. If you already joined the camera network, choose **Open existing Wi-Fi gallery** instead. Manual overrides apply only to that connection.
+
+Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
 
 ## Faster Bluetooth setup
 
@@ -143,9 +147,9 @@ Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from sleep** or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 
-**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and **Settings → Advanced** on Mac) includes **Measure interval**. Wait for any active post-disconnect scan to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
+**Bluetooth interval test** (under **Settings → Diagnostics** on Android and **Settings → Advanced** on Mac) includes **Measure interval**. Wait for any active post-disconnect scan to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
-Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
+Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Manual connection** always scans with the full setup. Backup and restore also keep the full setup.
 
 ## Camera stats
 
@@ -163,7 +167,7 @@ On Mac, **Camera stats** and **Backup & Restore** are below the connection panel
 
 Choose **Cancel** while connecting to stop a request. Once a transfer starts, keep the camera on and Frameport open. A backup shows bytes received because the camera does not provide the compressed size in advance. A restore shows the percentage sent. Wait for the camera to acknowledge completion.
 
-On Mac, enable **Record diagnostics** before starting and choose **Backup & Restore** in Advanced settings to review a stalled transfer. On Android, enable **Settings → Advanced → Diagnostics → Record diagnostics** before starting. After the operation, return there to copy the latest **Backup & Restore diagnostics** or **Camera stats diagnostics**. The F14E write acknowledgement confirms delivery of the request. Frameport waits for state 1 on 1143 before starting the transfer. It checks the link and subscription after ten seconds of silence and requests the state directly if the camera supports reading it. The setup reads camera status over Bluetooth without starting Wi-Fi.
+On Mac, enable **Record diagnostics** before starting and choose **Backup & Restore** in Advanced settings to review a stalled transfer. On Android, enable **Settings → Diagnostics → Diagnostic logging** before starting. After the operation, return there to copy the latest **Backup & Restore diagnostics** or **Camera stats diagnostics**. The F14E write acknowledgement confirms delivery of the request. Frameport waits for state 1 on 1143 before starting the transfer. It checks the link and subscription after ten seconds of silence and requests the state directly if the camera supports reading it. The setup reads camera status over Bluetooth without starting Wi-Fi.
 
 Transfer diagnostics shows block sizes, cumulative bytes, checksum status and the C922 file header summary. On X-E5 firmware 01.12, the camera reports the expanded size of the zlib settings. Frameport verifies the compressed stream, its Adler-32 checksum and the expanded byte count. It saves the original compressed bytes for restore. When you open Backup & Restore, Frameport rechecks unverified 0.23 copies locally using the saved header and the original SHA-256 digest. A matching copy shows **Verified from compressed backup**. This check leaves the file unchanged. If the checksum passes but file details remain uncertain, Frameport keeps an **Unverified** copy with the original header when available. Restore stays disabled for that copy. If this happens during a safety backup, Frameport stops before sending settings. Share only the diagnostics when reporting errors.
 

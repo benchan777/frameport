@@ -34,6 +34,21 @@ class Connection(val ui: Ui) {
     var tried by mutableStateOf(false)
     var galleryError by mutableStateOf("")
 
+    fun startManual(address: String, autoJoin: Boolean, existing: Boolean) =
+        with(ui) {
+            if (!idle || geo.b("pending") || (existing && sharing)) return@with
+            ip = cameraAddress(true, address)
+            join = autoJoin
+            if (existing) {
+                manual = true
+                open()
+            } else {
+                panel = ""
+                parent = ""
+                start(quick = false)
+            }
+        }
+
     fun start(quick: Boolean, fast: Boolean = false) =
         with(ui) {
             if (!idle) return@with
@@ -110,6 +125,10 @@ class Connection(val ui: Ui) {
             launchUi {
                 try {
                     gallery = obj("connect")
+                    if (!connecting && manual) {
+                        panel = ""
+                        parent = ""
+                    }
                     connecting = false
                     poll?.cancel()
                     feedback("success")
@@ -118,6 +137,11 @@ class Connection(val ui: Ui) {
                     galleryError = e.message.orEmpty()
                 } finally {
                     opening = false
+                    if (!connecting && gallery == null) {
+                        manual = false
+                        ip = DEFAULT_CAMERA_IP
+                        join = true
+                    }
                 }
             }
         }
@@ -141,6 +165,10 @@ class Connection(val ui: Ui) {
                         closing = false
                         radio = JSONObject()
                         manual = false
+                        if (!retry) {
+                            ip = DEFAULT_CAMERA_IP
+                            join = true
+                        }
                     }
                 }
                 if (retry) start(quick, quick && save)
@@ -241,7 +269,7 @@ fun Ui.Home() {
     LaunchedEffect(connecting, save) {
         if (!connecting && !save) other = withContext(Dispatchers.IO) { native.otherConnections() }
     }
-    BackHandler(connecting || c.manual) { if (connecting) c.stop() else c.manual = false }
+    BackHandler(connecting) { c.stop() }
     Header("Frameport") {
         Signals()
         IconButton({ go("Settings") }) { Icon(Icons.Default.Settings, "Settings") }
@@ -426,13 +454,13 @@ fun Ui.Home() {
             }
             if (!connecting) {
                 Button(
-                    { c.start(!c.manual, !c.manual && save) },
+                    { c.start(quick = true, fast = save) },
                     Modifier.fillMaxWidth().heightIn(min = 54.dp),
                     enabled = idle && !geo.b("pending"),
                 ) {
-                    Text(if (c.manual) "Scan for X-E5" else "Connect to X-E5")
+                    Text("Connect to X-E5")
                 }
-                if (!save && other > 0 && !c.manual)
+                if (!save && other > 0)
                     OutlinedButton(
                         { c.start(true, true) },
                         Modifier.fillMaxWidth(),
@@ -440,9 +468,6 @@ fun Ui.Home() {
                     ) {
                         Text("Fast connect")
                     }
-                TextButton({ c.manual = !c.manual }, Modifier.fillMaxWidth()) {
-                    Text(if (c.manual) "Use automatic setup" else "Use manual steps")
-                }
             } else {
                 if (logs) TextButton({ go("Diagnostics") }) { Text("Connection diagnostics") }
                 OutlinedButton(
@@ -453,16 +478,7 @@ fun Ui.Home() {
                     Text("Stop")
                 }
             }
-            if (c.manual) {
-                if (!connecting) Line("Join automatically") { Switch(c.join, { c.join = it }) }
-                OutlinedTextField(
-                    ip,
-                    { ip = it },
-                    label = { Text("Camera IP address") },
-                    singleLine = true,
-                )
-            }
-            if (stage != 2 && (c.manual || network != "")) galleryAction()
+            if (connecting && stage != 2 && (c.manual || network != "")) galleryAction()
             HorizontalDivider()
             Fold("Wi-Fi connection tips") {
                 Hint(

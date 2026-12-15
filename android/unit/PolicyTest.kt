@@ -5,6 +5,13 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun manualAddressIsIsolated() {
+        assertEquals("192.168.0.1", cameraAddress(false, "192.168.5.1"))
+        assertEquals("192.168.0.1", cameraAddress(true, "   "))
+        assertEquals("192.168.5.1", cameraAddress(true, " 192.168.5.1 "))
+    }
+
+    @Test
     fun progressLinesFollowReachedSteps() {
         for (stage in -1..2) {
             assertEquals(stage >= 1, segmentReached(0, stage))

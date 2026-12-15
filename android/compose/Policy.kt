@@ -121,3 +121,8 @@ fun connectionDetail(
         else -> ""
     }
 }
+
+const val DEFAULT_CAMERA_IP = "192.168.0.1"
+
+fun cameraAddress(manual: Boolean, address: String) =
+    if (manual) address.trim().ifEmpty { DEFAULT_CAMERA_IP } else DEFAULT_CAMERA_IP
