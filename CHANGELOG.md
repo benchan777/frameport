@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.3 · Mac prerelease
+
+Fixed automatic Wi-Fi joining and Retry automatic join on Mac. Both use the configured camera IP address, falling back to 192.168.0.1 when blank. Invalid addresses now produce an immediate error instead of waiting for network verification to time out.
+
+With diagnostics enabled, Bluetooth rediscovery reports how long macOS took to start scanning, how many callbacks arrived and when the paired X-E5 was seen. Photo transfers and Bluetooth timing are unchanged.
+
+For Apple silicon and macOS Tahoe 26 or later. This prerelease is ad hoc signed and has no Apple notarization.
+
 ## 0.44.1 · Android
 
 Automatic setup shows live Bluetooth, Wi-Fi and gallery progress under the active step. Completed steps show a checkmark. The spinner stops when you need to take action. Manual setup and camera communication are unchanged.

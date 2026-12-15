@@ -62,7 +62,27 @@ enum Tool: String, Identifiable {
         default: return "Woke from standby"
         }
     }
-    var ip: String { address.isEmpty ? "192.168.0.1" : address }
+    var ip: String {
+        let host = address.trimmingCharacters(in:.whitespacesAndNewlines)
+        return host.isEmpty ? "192.168.0.1" : host
+    }
+
+    // Use the same address for subnet verification, readiness and gallery access.
+    func joinArguments(epoch: Int) -> [String:Any] {
+        ["Token":epoch, "IP":ip]
+    }
+
+    func joinCameraWiFi(epoch: Int) async throws {
+        _ = try await request("joinWiFi", joinArguments(epoch:epoch))
+    }
+
+    func retryJoin() {
+        let current = radio["Epoch"].int
+        Task {
+            do { try await joinCameraWiFi(epoch:current) }
+            catch { fail(error) }
+        }
+    }
     var appearance: ColorScheme? { theme == "auto" ? nil : (theme == "dark" ? .dark : .light) }
     func load() async throws {
         let prefs = try await request("preferences")
@@ -114,7 +134,7 @@ enum Tool: String, Identifiable {
                         let current = r["Epoch"].int
                         if epoch != current && autoJoin && join["Stage"].string.isEmpty {
                             epoch = current
-                            _ = try await request("joinWiFi", ["Token":current])
+                            try await joinCameraWiFi(epoch:current)
                         } else if autoGallery && Date() > probe {
                             probe = Date().addingTimeInterval(2.4)
                             var ok = join["Stage"].string == "joined"

@@ -214,7 +214,7 @@ struct Connection: View {
             }
             HStack {
                 if model.showNetworkActions && !model.galleryFailed {
-                    Button("Retry automatic join") { model.command("joinWiFi") }
+                    Button("Retry automatic join") { model.retryJoin() }
                 }
                 if model.showGalleryAction {
                     Button(model.galleryFailed ? "Retry gallery" : "Open gallery",action:model.openGallery).buttonStyle(.glassProminent)
