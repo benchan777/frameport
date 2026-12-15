@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.0 · Android prerelease
+
+Compact camera shortcuts, folder controls and camera stats confirmation. Improved connection steps and retry actions, segmented location frequency controls, backup menus, gallery selection and import progress. The import sheet uses cached previews when available. Camera communication and background sharing are unchanged.
+
 ## 0.50.2 · Android prerelease
 
 Pause signal and progress polling while hidden, limit decoded thumbnail memory, reduce redundant gallery updates and refresh visible import progress every 250 ms. Background location sharing and camera transfers are unchanged.

@@ -28,7 +28,8 @@ fun stepTitle(step: Int, stage: Int, failed: Boolean, waiting: Boolean, auto: Bo
     return when {
         step < stage -> listOf("Bluetooth connected", "Camera Wi-Fi connected")[step]
         step > stage -> idle[step]
-        failed -> listOf("Check Bluetooth", "Check camera Wi-Fi", "Couldn’t open gallery")[step]
+        failed ->
+            listOf("Check Bluetooth", "Wi-Fi connection failed", "Couldn’t open gallery")[step]
         waiting -> idle[step]
         else -> listOf("Connecting over Bluetooth", "Joining camera Wi-Fi", "Opening gallery")[step]
     }
@@ -39,11 +40,16 @@ fun stepTitle(step: Int, stage: Int, failed: Boolean, waiting: Boolean, auto: Bo
 fun cacheVictims(costs: Map<Int, Long>, start: Int, end: Int, budget: Long): List<Int> {
     var used = costs.filterKeys { it in start until end }.values.sum()
     val extras = costs.keys.filter { it !in start until end }
-    return extras.sortedBy { if (it >= end) it - end else PAGE_SIZE + start - it }
+    return extras
+        .sortedBy { if (it >= end) it - end else PAGE_SIZE + start - it }
         .filter { index ->
             val bytes = costs.getValue(index)
-            if (index !in start - PAGE_SIZE until end + PAGE_SIZE || budget == 0L ||
-                used + bytes > budget) true
+            if (
+                index !in start - PAGE_SIZE until end + PAGE_SIZE ||
+                    budget == 0L ||
+                    used + bytes > budget
+            )
+                true
             else {
                 used += bytes
                 false
@@ -52,7 +58,25 @@ fun cacheVictims(costs: Map<Int, Long>, start: Int, end: Int, budget: Long): Lis
 }
 
 data class Meter(val dbm: Int = 0, val detail: String = "")
+
 data class ImportReading(
-    val name: String, val received: Long = 0, val size: Long = 0, val rate: Double = 0.0
+    val name: String,
+    val received: Long = 0,
+    val size: Long = 0,
+    val rate: Double = 0.0,
 )
+
 const val PROGRESS_INTERVAL_MS = 250L
+
+fun connectionFailed(
+    stage: Int,
+    setupFailed: Boolean,
+    joinStage: String,
+    busy: Boolean,
+    tried: Boolean,
+): Boolean =
+    stage >= 0 &&
+        !busy &&
+        (setupFailed || (stage == 1 && joinStage == "manual") || (stage == 2 && tried))
+
+fun importLabel(count: Int) = if (count == 1) "Import 1 photo" else "Import $count photos"

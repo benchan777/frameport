@@ -10,11 +10,14 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.*
 
@@ -83,31 +86,51 @@ fun Ui.Tools() {
             }
         }
         if (stats == task.b("Stats") && (busy || task.s("Message").isNotEmpty())) {
-            Group {
-                Title(
-                    task.s("Stage").ifBlank {
-                        if (task.b("Failed")) "Unable to finish" else task.s("Name")
-                    }
-                )
-                Hint(task.s("Message"))
-                if (busy && !task.b("Confirm")) {
-                    val total = task.i("Total")
-                    if (total > 0) {
-                        LinearProgressIndicator(
-                            { task.i("Bytes").toFloat() / total },
-                            Modifier.fillMaxWidth(),
-                        )
-                        Hint("${task.i("Bytes")} of $total bytes")
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (task.i("Bytes") > 0) Hint("${task.i("Bytes")} bytes received")
-                    }
-                    if (task.s("Stage") == "Connecting")
-                        OutlinedButton({ request("backupStop") }, Modifier.fillMaxWidth()) {
-                            Text("Stop")
-                        }
+            if (
+                stats &&
+                    !busy &&
+                    !task.b("Failed") &&
+                    !task.b("Confirm") &&
+                    task.s("Stage").isBlank()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(
+                        mergeDescendants = true
+                    ) {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                    Text(task.s("Message"))
                 }
-            }
+            } else
+                Group {
+                    Title(
+                        task.s("Stage").ifBlank {
+                            if (task.b("Failed")) "Unable to finish" else task.s("Name")
+                        }
+                    )
+                    Hint(task.s("Message"))
+                    if (busy && !task.b("Confirm")) {
+                        val total = task.i("Total")
+                        if (total > 0) {
+                            LinearProgressIndicator(
+                                { task.i("Bytes").toFloat() / total },
+                                Modifier.fillMaxWidth(),
+                            )
+                            Hint("${task.i("Bytes")} of $total bytes")
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (task.i("Bytes") > 0) Hint("${task.i("Bytes")} bytes received")
+                        }
+                        if (task.s("Stage") == "Connecting")
+                            OutlinedButton({ request("backupStop") }, Modifier.fillMaxWidth()) {
+                                Text("Stop")
+                            }
+                    }
+                }
         }
         if (!busy && stats && report.length() > 0) Report(report)
         if (!busy && !stats) {
@@ -121,14 +144,38 @@ fun Ui.Tools() {
                 val entry = entries.getJSONObject(i)
                 key(entry.s("ID")) {
                     Group {
-                        Title(entry.s("Name"))
+                        var menu by remember { mutableStateOf(false) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Title(entry.s("Name")) }
+                            Box {
+                                IconButton({ menu = true }, enabled = !pending) {
+                                    Icon(
+                                        Icons.Default.MoreVert,
+                                        "More options for ${entry.s("Name")}",
+                                    )
+                                }
+                                DropdownMenu(menu, { menu = false }) {
+                                    for (action in listOf("Rename", "Delete")) {
+                                        DropdownMenuItem(
+                                            text = { Text(action) },
+                                            onClick = {
+                                                menu = false
+                                                item = entry
+                                                name = entry.s("Name")
+                                                dialog = action
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Hint(
                             "${entry.s("Date").take(16).replace('T',' ')} · Firmware ${entry.s("Firmware")} · ${entry.i("Size")} bytes"
                         )
                         Hint(entry.s("Unverified"))
                         if (entry.b("Reverified")) Hint("Integrity reverified")
                         FlowRow {
-                            for (label in listOf("Restore", "Export", "Rename", "Delete")) {
+                            for (label in listOf("Restore", "Export")) {
                                 TextButton(
                                     {
                                         item = entry

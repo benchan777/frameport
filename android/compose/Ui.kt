@@ -25,8 +25,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import org.json.*
 
@@ -79,7 +79,8 @@ class Ui(val host: Main, initial: String) {
     var wifi by mutableStateOf(Meter())
     var allowPreload by mutableStateOf(false)
     var album: Album? = null
-    private val lowRam = host.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+    private val lowRam =
+        host.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
 
     fun previewVisibility(visible: Boolean) {
         allowPreload = visible && !lowRam
@@ -89,6 +90,7 @@ class Ui(val host: Main, initial: String) {
     suspend fun whileVisible(block: suspend () -> Unit) {
         host.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { block() }
     }
+
     var measuring by mutableStateOf(false)
     var statsLog by mutableStateOf("")
     var backupLog by mutableStateOf("")
@@ -167,6 +169,10 @@ class Ui(val host: Main, initial: String) {
                             surface = Color(0xff19191b),
                             surfaceContainer = Color(0xff252528),
                             primaryContainer = Color(0xff26496a),
+                            onPrimaryContainer = Color(0xffd3e5ff),
+                            secondaryContainer = Color(0xff394c61),
+                            onSecondaryContainer = Color(0xffe0edff),
+                            onSurfaceVariant = Color(0xffcacbd1),
                         )
                     else ->
                         lightColorScheme(
@@ -175,6 +181,10 @@ class Ui(val host: Main, initial: String) {
                             surface = Color(0xfffafafa),
                             surfaceContainer = Color(0xffeaeaec),
                             primaryContainer = Color(0xffd3e5ff),
+                            onPrimaryContainer = Color(0xff123455),
+                            secondaryContainer = Color(0xffdce7f4),
+                            onSecondaryContainer = Color(0xff1c3048),
+                            onSurfaceVariant = Color(0xff44474e),
                         )
                 }
             LaunchedEffect(dark) { native.appearance(dark) }
@@ -200,17 +210,18 @@ class Ui(val host: Main, initial: String) {
             LaunchedEffect(connecting, gallery != null) {
                 ble = Meter()
                 wifi = Meter()
-                if (connecting || gallery != null) whileVisible {
-                    while (connecting || gallery != null) {
-                        val b = obj("wakeSignal")
-                        ble = Meter(b.i("DBM"), b.s("Origin"))
-                        if (gallery != null) {
-                            val w = api("wifiSignal") as? JSONObject
-                            wifi = if (w == null) Meter() else Meter(w.i("dbm"), w.s("details"))
+                if (connecting || gallery != null)
+                    whileVisible {
+                        while (connecting || gallery != null) {
+                            val b = obj("wakeSignal")
+                            ble = Meter(b.i("DBM"), b.s("Origin"))
+                            if (gallery != null) {
+                                val w = api("wifiSignal") as? JSONObject
+                                wifi = if (w == null) Meter() else Meter(w.i("dbm"), w.s("details"))
+                            }
+                            delay(3000)
                         }
-                        delay(3000)
                     }
-                }
             }
             MaterialExpressiveTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
@@ -247,6 +258,7 @@ class Ui(val host: Main, initial: String) {
 fun Header(
     title: String,
     back: (() -> Unit)? = null,
+    selection: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -255,11 +267,17 @@ fun Header(
     ) {
         if (title == "Frameport")
             Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
-        if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        if (back != null)
+            IconButton(back) {
+                if (selection) Icon(Icons.Default.Close, "Clear selection")
+                else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            }
         Text(
             title,
             Modifier.weight(1f).padding(start = 6.dp),
-            style = MaterialTheme.typography.titleLarge,
+            style =
+                if (selection) MaterialTheme.typography.titleMedium
+                else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
         actions()
@@ -277,6 +295,17 @@ fun Page(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+fun CompactGroup(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content)
     }
 }
 
@@ -343,26 +372,27 @@ fun Ui.Fold(label: String, content: @Composable () -> Unit) {
                 )
             }
         }
-        if (open) content()
+        androidx.compose.animation.AnimatedVisibility(visible = open) { Column { content() } }
     }
 }
 
 @Composable
 fun Ui.Signals() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for ((value, res) in
-            listOf(ble.dbm to R.drawable.bluetooth, wifi.dbm to R.drawable.wifi)) {
-            if (value in -126..-1) {
-                Icon(
-                    painterResource(res),
-                    if (res == R.drawable.wifi) "Wi-Fi" else "Bluetooth",
-                    Modifier.size(18.dp),
-                )
-                Text("$value dBm", style = MaterialTheme.typography.labelSmall)
-            }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((value, res) in listOf(ble.dbm to R.drawable.bluetooth, wifi.dbm to R.drawable.wifi)) {
+            if (value in -126..-1)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painterResource(res),
+                        if (res == R.drawable.wifi) "Wi-Fi" else "Bluetooth",
+                        Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text("$value dBm", style = MaterialTheme.typography.labelSmall)
+                }
         }
     }
 }

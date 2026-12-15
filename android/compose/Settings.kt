@@ -10,6 +10,8 @@ import android.os.Build
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -19,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.*
@@ -46,13 +49,26 @@ fun Ui.Folder() {
             },
             confirmButton = { TextButton({ choose = false }) { Text("Cancel") } },
         )
-    Group {
-        Line("Import folder", folder) {
+    CompactGroup {
+        @Composable
+        fun Actions() {
+            TextButton({ choose = true }, enabled = !transfer) { Text("Change") }
             IconButton({ launchUi { api("show") } }) {
                 Icon(Icons.AutoMirrored.Filled.ExitToApp, "Open folder")
             }
         }
-        OutlinedButton({ choose = true }, enabled = !transfer) { Text("Choose folder…") }
+        BoxWithConstraints {
+            if (
+                maxWidth < 300.dp ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+            ) {
+                Column {
+                    Title("Import folder")
+                    Hint(folder)
+                    Row { Actions() }
+                }
+            } else Line("Import folder", folder) { Actions() }
+        }
     }
 }
 
@@ -215,7 +231,7 @@ fun Ui.Preferences() {
                     LocationCard()
                     Title("Storage")
                     Folder()
-                    Group {
+                    CompactGroup {
                         Line("Thumbnail cache", usage) {
                             TextButton({ clear = true }, enabled = !transfer) { Text("Clear") }
                         }
@@ -250,31 +266,57 @@ fun Ui.Preferences() {
                         Title("Update frequency")
                         if (sharing) Hint("Stop sharing to change the interval.")
                         val fixed = geo.i("fixed")
-                        for (n in listOf(0, 5, 10, 15, 30, 60, 120, 300)) {
-                            val label =
-                                when {
-                                    n == 0 -> "Adaptive"
-                                    n < 60 -> "Every $n seconds"
-                                    else -> "Every ${n/60} min"
+                        var previous by remember { mutableIntStateOf(30) }
+                        LaunchedEffect(fixed) { if (fixed > 0) previous = fixed }
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf("Adaptive", "Fixed interval").forEachIndexed { i, label ->
+                                SegmentedButton(
+                                    selected = (fixed == 0) == (i == 0),
+                                    enabled = !sharing,
+                                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                    onClick = {
+                                        val next = if (i == 0) 0 else previous
+                                        if (fixed != next) {
+                                            feedback("tick")
+                                            native.geo("save", next, logs)
+                                        }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(label)
                                 }
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable(!sharing) {
-                                        native.geo("save", n, logs)
-                                        feedback("tick")
-                                    }
-                                    .heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(n == fixed, null, enabled = !sharing)
-                                Spacer(Modifier.width(12.dp))
-                                Text(label)
                             }
-                            if (n == 0)
-                                Hint(
-                                    "Every 2 min when still, 30 s walking, 15 s running or cycling and 5 s driving."
-                                )
                         }
+                        if (fixed == 0)
+                            Hint(
+                                "Every 2 min when still, 30 s walking, 15 s running or cycling and 5 s driving."
+                            )
+                        else
+                            Column(Modifier.selectableGroup()) {
+                                for (n in listOf(5, 10, 15, 30, 60, 120, 300)) {
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .selectable(
+                                                n == fixed,
+                                                enabled = !sharing,
+                                                role = Role.RadioButton,
+                                                onClick = {
+                                                    previous = n
+                                                    native.geo("save", n, logs)
+                                                    feedback("tick")
+                                                },
+                                            )
+                                            .heightIn(min = 48.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(n == fixed, null, enabled = !sharing)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            if (n < 60) "Every $n seconds" else "Every ${n/60} min"
+                                        )
+                                    }
+                                }
+                            }
                     }
                     Group {
                         Fold("Camera setup") {

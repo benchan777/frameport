@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -28,7 +29,7 @@ class Batch(val album: Album) {
     private var message by mutableStateOf("")
     private var savedBytes by mutableLongStateOf(0)
     private var token = 0
-    private var index = -1
+    private var index by mutableIntStateOf(-1)
 
     fun start() {
         ui.transfer = true
@@ -49,8 +50,13 @@ class Batch(val album: Album) {
                                     delay(PROGRESS_INTERVAL_MS)
                                     val v = ui.api("importProgress", "Index" to i, "Token" to key)
                                     if (v is JSONObject && token == key)
-                                        file = ImportReading(v.s("name"), v.optLong("received"),
-                                            v.optLong("size"), v.optDouble("rate", 0.0))
+                                        file =
+                                            ImportReading(
+                                                v.s("name"),
+                                                v.optLong("received"),
+                                                v.optLong("size"),
+                                                v.optDouble("rate", 0.0),
+                                            )
                                 }
                             }
                         }
@@ -64,7 +70,8 @@ class Batch(val album: Album) {
                     if (result.b("offline")) album.offline = true
                     if (result.b("stopped")) break
                     val bytes = result.optLong("size")
-                    file = ImportReading(result.s("name"), bytes, bytes, result.optDouble("rate", 0.0))
+                    file =
+                        ImportReading(result.s("name"), bytes, bytes, result.optDouble("rate", 0.0))
                     savedBytes += result.optLong("size")
                     album.selected -= i
                     done++
@@ -124,25 +131,45 @@ class Batch(val album: Album) {
             )
         ModalBottomSheet(::dismiss, sheetState = sheet) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Title(
                     when {
-                        running -> "Importing photo ${done+1} of ${ids.size}"
+                        running ->
+                            "Importing ${ids.size} " + if (ids.size == 1) "photo" else "photos"
                         done == ids.size -> "Import complete"
                         stopping -> "Import stopped"
                         else -> "Import interrupted"
                     }
                 )
-                Hint("$done of ${ids.size} saved · ${savedBytes.mb()} · ${(overall*100).toInt()}%")
-                LinearProgressIndicator({ overall }, Modifier.fillMaxWidth())
-                Title(file.name.ifEmpty { "Preparing…" })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Hint("$done of ${ids.size} saved · ${savedBytes.mb()}")
+                    }
+                    Title("${(overall*100).toInt()}%")
+                }
+                LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
+                HorizontalDivider()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    album.tiles[index]?.bitmap?.let {
+                        Image(
+                            it,
+                            null,
+                            Modifier.size(72.dp).clip(MaterialTheme.shapes.medium),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Title(file.name.ifEmpty { "Preparing…" })
+                        if (size > 0) Hint("${n.mb()} of ${size.mb()}")
+                        if (rate > 0) Hint("${rate.pretty()} MB/s")
+                    }
+                }
                 if (size > 0) {
-                    Hint(
-                        "${n.mb()} of ${size.mb()}" +
-                            if (rate > 0) " · ${rate.pretty()} MB/s" else ""
-                    )
                     LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
                     if (running && rate > 0) {
                         val remaining = (size - n) / 1e6 / rate
@@ -157,8 +184,12 @@ class Batch(val album: Album) {
                 if (album.offline) Hint("Camera disconnected. Reconnect to continue.")
                 if (running) {
                     if (stopping) Hint(if (saving) "Finishing the verified file…" else "Stopping…")
-                    Button(::stop, Modifier.fillMaxWidth(), enabled = !stopping) {
-                        Text("Stop now")
+                    OutlinedButton(
+                        ::stop,
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = !stopping,
+                    ) {
+                        Text("Stop import")
                     }
                 } else {
                     if (ui.logs)

@@ -51,6 +51,23 @@ class PolicyTest {
         assertEquals("Camera Wi-Fi connected", stepTitle(1, 2, true, false, true))
     }
 
+    @Test
+    fun connectionStates() {
+        assertFalse(connectionFailed(-1, true, "", false, false))
+        assertTrue(connectionFailed(0, true, "", false, false))
+        assertTrue(connectionFailed(1, false, "manual", false, false))
+        assertFalse(connectionFailed(1, false, "manual", true, false))
+        assertFalse(connectionFailed(2, false, "joined", true, true))
+        assertTrue(connectionFailed(2, false, "joined", false, true))
+        assertEquals("Wi-Fi connection failed", stepTitle(1, 1, true, true, true))
+    }
+
+    @Test
+    fun selectionLabels() {
+        assertEquals("Import 1 photo", importLabel(1))
+        assertEquals("Import 24 photos", importLabel(24))
+    }
+
     @Test fun location() = GeoTest.main(emptyArray())
 
     @Test fun wake() = WakeTest.main(emptyArray())

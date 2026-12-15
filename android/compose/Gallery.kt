@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import java.nio.ByteBuffer
 import kotlinx.coroutines.*
@@ -48,9 +49,10 @@ class Album(val ui: Ui) {
 
     fun trim(limit: Long = if (ui.allowPreload) budget else 0L) {
         val start = page * PAGE_SIZE
-        val costs = tiles.mapValues { (_, tile) ->
-            tile.bitmap?.asAndroidBitmap()?.allocationByteCount?.toLong() ?: 0L
-        }
+        val costs =
+            tiles.mapValues { (_, tile) ->
+                tile.bitmap?.asAndroidBitmap()?.allocationByteCount?.toLong() ?: 0L
+            }
         cacheVictims(costs, start, start + PAGE_SIZE, limit).forEach { tiles.remove(it) }
     }
 
@@ -233,6 +235,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     Header(
         if (count > 0) "$count selected" else "Frameport",
         if (count > 0) ({ a.clear() }) else null,
+        selection = count > 0,
     ) {
         if (count > 0)
             TextButton({ a.range(itemRange(a.page, total), false) }, enabled = enabled) {
@@ -307,33 +310,39 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     Surface(
         onClick = { sheet = "status" },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            Modifier.fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 when {
                     closing -> "Disconnecting…"
                     a.offline -> "Connection lost"
                     else -> "X-E5 · $total items"
                 },
-                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
             )
             Signals()
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(
-            { sheet = "dates" },
+        AssistChip(
+            onClick = { sheet = "dates" },
             enabled = enabled && (a.dates.isNotEmpty() || g.o("dates").length() > 0),
-        ) {
-            Text("Shooting date")
-            Icon(Icons.Default.KeyboardArrowDown, null)
-        }
+            label = { Text("Shooting date") },
+            trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
+        )
         Spacer(Modifier.weight(1f))
         if (a.scanning || a.checking) LoadingIndicator(Modifier.size(28.dp))
         if (total == 0 && !a.scanning)
@@ -353,9 +362,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),
-        gridModifier.padding(horizontal = 10.dp),
+        gridModifier.padding(horizontal = 16.dp),
         state = grid,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
@@ -365,6 +374,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             val shape = RoundedCornerShape(14.dp)
             Surface(
                 Modifier.fillMaxWidth()
+                    .semantics { selected = chosen }
                     .combinedClickable(
                         enabled = enabled && tile?.photo == true,
                         onLongClick = { a.hold(i) },
@@ -395,13 +405,30 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         tile?.name ?: "…",
                         Modifier.padding(4.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }
         }
     }
-    Row(Modifier.padding(8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val shortWindow = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
+    @Composable
+    fun ImportButton(modifier: Modifier) {
+        Button(
+            { a.batch = Batch(a).also { it.start() } },
+            modifier.heightIn(min = 48.dp),
+            enabled = enabled,
+        ) {
+            Text(importLabel(count))
+        }
+    }
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement =
+            if (count > 0 && !shortWindow) Arrangement.Center else Arrangement.Start,
+    ) {
         IconButton(
             {
                 feedback("tick")
@@ -421,16 +448,20 @@ fun Ui.Gallery(gridModifier: Modifier) {
         ) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
         }
-        Spacer(Modifier.weight(1f))
-        if (count > 0)
-            Button({ a.batch = Batch(a).also { it.start() } }, enabled = enabled) {
-                Text("Import $count")
+        if (count == 0) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                TextButton({ sheet = "folder" }) {
+                    Text(
+                        folder.substringAfterLast('/'),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
-        else
-            TextButton({ sheet = "folder" }, Modifier.widthIn(max = 180.dp)) {
-                Text(folder.substringAfterLast('/'), maxLines = 1)
-            }
+        } else if (shortWindow) ImportButton(Modifier.weight(1f))
     }
+    if (count > 0 && !shortWindow)
+        ImportButton(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
     if (sheet != "")
         ModalBottomSheet({ sheet = "" }) {
             Column(
