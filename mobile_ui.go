@@ -39,7 +39,7 @@ func mobileHTML() string {
 	return androidLabel(strings.NewReplacer(
 		`<section id="connectionPrefs"`, mobileSettings+locationHTML+`<section id="connectionPrefs"`,
 		`<main>`, `<main><section id="geoBanner">
-<div class="geoHeading"><span id="geoSwitchTitle">Location sharing</span><input id="geoSwitch" aria-labelledby="geoSwitchTitle" type="checkbox" role="switch" class="toggle" disabled></div>
+<span id="geoSwitchTitle">Location sharing</span><input id="geoSwitch" aria-labelledby="geoSwitchTitle" type="checkbox" role="switch" class="toggle" disabled>
 <button id="geoGear" aria-label="Location sharing settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
 <div id="geoBrief" role="status"></div><div id="geoLive" hidden></div>
 </section>`,
@@ -49,8 +49,10 @@ func mobileHTML() string {
 		"This 60-second test listens without waking the camera.", "This 60-second test listens without waking the camera. Keep Frameport open. You can copy the log even if no reports match.",
 		`<h3 id="prefsTitle">Connection</h3>`, `<h3 id="prefsTitle">Connection</h3>
 <label id="originalWifiRow" hidden><span><b>Prioritize transfer speed</b><small>Switch exclusively to the camera’s Wi-Fi network for faster photo transfers.</small></span><input type="checkbox" role="switch" class="toggle" id="originalWifi"></label>`,
-		`<div id="quickWarning"`, `<div id="speedChoice" class="singleSteps" hidden><span id="speedHint"></span><button id="fastConnect">Fast connect</button></div>
-<div id="quickWarning"`,
+		`<div id="quickWarning" class="singleSteps"></div>`, `<button id="fastConnect" class="singleSteps" hidden>Fast connect</button>
+<details id="connectionTips" class="singleSteps"><summary>Wi-Fi connection tips</summary>
+<div id="speedChoice" hidden><span id="speedHint"></span></div>
+<div id="quickWarning"></div></details>`,
 		`<div id="manualJoin" hidden>`, `<div id="manualJoin" hidden>
 <button id="chooseWifi" class="primary">Open Wi-Fi settings</button>`,
 		"Choose this network in the Mac Wi-Fi menu, then open the gallery. Stay connected if macOS reports no internet.", "Stay connected if Android reports no internet. If the gallery doesn’t open when you return, tap Open gallery.",

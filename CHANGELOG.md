@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.3 · Android
+
+- Location sharing, Camera stats and Backup & Restore share a 60 px minimum height, 16 px corners and 12 px spacing. Camera shortcuts use 20 px icons.
+- The header and connection steps take up less space. Connect has a rounded shape and Wi-Fi tips expand on demand.
+- Buttons give visual feedback when pressed. Motion follows the device’s reduced motion preference.
+
 ## 0.43.2 · Android
 
 - Open Settings from the gear in the header. Camera stats and Backup & Restore sit together below Location sharing on the start page.
