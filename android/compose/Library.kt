@@ -18,7 +18,7 @@ import androidx.compose.ui.window.*
 import kotlinx.coroutines.*
 import org.json.*
 
-data class ImportPlan(val all: List<Int>, val fresh: List<Int>, val newOnly: Boolean)
+data class ImportPlan(val all: List<Int>, val fresh: List<Int>)
 
 fun Album.source(i: Int) = rows?.getOrNull(i)?.i("Index") ?: i
 fun Album.files(i: Int) = listOfNotNull(source(i), rows?.getOrNull(i)?.optJSONObject("Pair")?.i("Index"))
@@ -42,7 +42,7 @@ private fun JSONObject.records(): List<JSONObject> {
     val array = getJSONArray("rows")
     return List(array.length()) { array.getJSONObject(it) }
 }
-fun Album.inspect(filter: String? = null, newOnly: Boolean = false) {
+fun Album.inspect(filter: String? = null) {
     if (!enabled) return
     if (filter == "All") return resetView()
     checking = true
@@ -50,12 +50,12 @@ fun Album.inspect(filter: String? = null, newOnly: Boolean = false) {
     checkJob = ui.launchUi {
         try {
             val records = mutableListOf<JSONObject>()
-            if (filter != null || newOnly) {
+            if (filter != null) {
                 var cursor = 0
                 while (true) {
                     if (ui.closing || ui.album !== this) return@launchUi
                     checkMessage = "Checking $cursor of ${ui.gallery?.i("count")}"
-                    val result = ui.obj("catalogue", "Index" to cursor, "Option" to (filter ?: format))
+                    val result = ui.obj("catalogue", "Index" to cursor, "Option" to filter)
                     if (result.has("rows")) {
                         records.addAll(result.records())
                         break
@@ -77,9 +77,9 @@ fun Album.inspect(filter: String? = null, newOnly: Boolean = false) {
             flat.filter { it.b("Saved") }.forEach { marked[it.i("Index")] = true }
             when {
                 filter != null -> resetView(filter, records)
-                ids.isEmpty() || (newOnly && fresh.isEmpty()) -> ui.toast("No matching photos to import")
-                !newOnly && fresh.size == ids.size -> beginImport(ids)
-                else -> plan = ImportPlan(ids, fresh, newOnly)
+                ids.isEmpty() -> ui.toast("No matching photos to import")
+                fresh.size == ids.size -> beginImport(ids)
+                else -> plan = ImportPlan(ids, fresh)
             }
         } finally {
             checking = false
@@ -124,7 +124,7 @@ fun Album.LibraryActions() {
             TextButton({ checkJob?.cancel() }) { Text("Stop") }
         }
     } else if (!ui.transfer) {
-        selectionGap(selected)?.let { span ->
+        selectionGap(beforeDrag ?: selected)?.let { span ->
             FilledTonalButton(
                 onClick = { range(span) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -136,11 +136,11 @@ fun Album.LibraryActions() {
         AlertDialog(
             onDismissRequest = { plan = null },
             title = { Text("Review import") },
-            text = { Text("${pending.all.size - pending.fresh.size} of ${pending.all.size} files were previously imported on this device. History starts with this release and includes all destinations.") },
+            text = { Text("${pending.all.size - pending.fresh.size} of ${pending.all.size} files were previously imported on this device. History starts with 0.52.0 and includes all destinations.") },
             confirmButton = {
                 Column {
-                    if (pending.fresh.isNotEmpty()) TextButton({ plan = null; beginImport(pending.fresh) }) { Text("Import ${pending.fresh.size} new") }
-                    if (!pending.newOnly) TextButton({ plan = null; beginImport(pending.all) }) { Text("Import all ${pending.all.size} including copies") }
+                    if (pending.fresh.isNotEmpty()) TextButton({ plan = null; beginImport(pending.fresh) }) { Text("Skip duplicates and import ${pending.fresh.size}") }
+                    TextButton({ plan = null; beginImport(pending.all) }) { Text("Import all ${pending.all.size} including copies") }
                 }
             },
             dismissButton = { TextButton({ plan = null }) { Text("Cancel") } },

@@ -22,6 +22,11 @@ fun itemRange(page: Int, total: Int): IntRange {
     return start until minOf(total, start + PAGE_SIZE)
 }
 
+fun startsSelection(dx: Float, dy: Float) = kotlin.math.abs(dx) > kotlin.math.abs(dy)
+
+fun dragSelection(initial: Set<Int>, start: Int, end: Int, selectable: (Int) -> Boolean): Set<Int> =
+    initial + rangeFrom(start, end).filter(selectable)
+
 fun selectionGap(selected: Set<Int>): IntRange? {
     if (selected.size < 2) return null
     val span = rangeFrom(selected.min(), selected.max())

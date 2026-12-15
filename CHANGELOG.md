@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.52.3 · Mac and Android prereleases
+
+Removed the gallery-wide Import new action. Manual imports still check for duplicates and let you choose whether to save another copy.
+
+Android · Long-press a thumbnail to start selecting. Tap more photos to select or deselect them. Start dragging sideways across the grid to select a range, then move across rows. Drag back to shrink the range. A vertical swipe still scrolls. Clear the selection to open previews with a tap again.
+
 ## 0.52.2 · Mac and Android prereleases
 
 Mac · Scroll or pinch over a preview to zoom toward the pointer. Hold the left mouse button and drag to pan while zoomed in. Choose Fit to recenter the photo.

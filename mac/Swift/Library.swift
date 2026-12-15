@@ -3,7 +3,6 @@ import SwiftUI
 struct ImportPlan {
     let all: [Int]
     let fresh: [Int]
-    let newOnly: Bool
 }
 
 extension Session {
@@ -35,9 +34,9 @@ extension Session {
         checking = ""
         galleryWait?.cancel()
     }
-    func inspect(_ filter:String? = nil, newOnly:Bool = false) {
+    func inspect(_ filter:String? = nil) {
         guard checking.isEmpty, !importing, !offline else { return }
-        if filter == "All" && !newOnly { resetView(); return }
+        if filter == "All" { resetView(); return }
         let epoch = generation
         checking = "Checking photos…"
         message = ""
@@ -45,11 +44,11 @@ extension Session {
             defer { if !Task.isCancelled { cancelCheck() } }
             do {
                 var records = [Value]()
-                if filter != nil || newOnly {
+                if let filter {
                     var cursor = 0
                     while true {
                         checking = "Checking photos · \(cursor) of \(cameraCount)"
-                        let data = try await request("catalogue",["Version":version,"Index":cursor,"Option":filter ?? format])
+                        let data = try await request("catalogue",["Version":version,"Index":cursor,"Option":filter])
                         try Task.checkCancellation()
                         if data.fields["rows"] != nil { records = data["rows"].array; break }
                         cursor = data["next"].int
@@ -72,12 +71,12 @@ extension Session {
                 let fresh = flat.filter { !$0["Saved"].flag }.map { $0["Index"].int }
                 marked.formUnion(Set(ids).subtracting(fresh))
                 if let filter { resetView(filter,records); return }
-                if ids.isEmpty || (newOnly && fresh.isEmpty) {
+                if ids.isEmpty {
                     message = "No matching photos to import."
-                } else if !newOnly && ids.count == fresh.count {
+                } else if ids.count == fresh.count {
                     importPhotos(ids)
                 } else {
-                    plan = ImportPlan(all:ids,fresh:fresh,newOnly:newOnly)
+                    plan = ImportPlan(all:ids,fresh:fresh)
                 }
             } catch { if !Task.isCancelled { fail(error) } }
         }
@@ -99,8 +98,6 @@ struct LibraryActions: View {
                 } label: { Label(model.format,systemImage:"line.3.horizontal.decrease.circle") }
                 .fixedSize().help("Prefer RAW hides matching JPEGs. Pairs imports both files together.")
                 .disabled(model.scanning || model.cameraCount == 0 || !model.selection.isEmpty)
-                Button("Import new…") { model.inspect(newOnly:true) }
-                    .disabled(model.scanning || model.count == 0 || !model.selection.isEmpty)
                 if model.format == "Pairs" { Text("One tile imports both files").font(.caption) }
             } else {
                 ProgressView().controlSize(.small)
@@ -111,14 +108,12 @@ struct LibraryActions: View {
         }.disabled(model.importing || model.offline)
         .confirmationDialog("Review import",isPresented:Binding(get:{model.plan != nil},set:{ if !$0 { model.plan = nil } }),titleVisibility:.visible,presenting:model.plan) { plan in
             if !plan.fresh.isEmpty {
-                Button("Import \(plan.fresh.count) new") { model.importPhotos(plan.fresh) }
+                Button("Skip duplicates and import \(plan.fresh.count)") { model.importPhotos(plan.fresh) }
             }
-            if !plan.newOnly {
-                Button("Import all \(plan.all.count) including copies") { model.importPhotos(plan.all) }
-            }
+            Button("Import all \(plan.all.count) including copies") { model.importPhotos(plan.all) }
             Button("Cancel",role:.cancel) {}
         } message: { plan in
-            Text("\(plan.all.count - plan.fresh.count) of \(plan.all.count) files were previously imported on this Mac. History starts with this release and includes all destinations.")
+            Text("\(plan.all.count - plan.fresh.count) of \(plan.all.count) files were previously imported on this Mac. History starts with 0.52.0 and includes all destinations.")
         }
     }
 }

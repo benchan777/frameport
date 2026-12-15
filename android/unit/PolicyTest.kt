@@ -142,6 +142,17 @@ class PolicyTest {
     }
 
     @Test
+    fun dragAcrossPhotos() {
+        assertTrue(startsSelection(-15f, 3f))
+        assertFalse(startsSelection(5f, -20f))
+        assertFalse(startsSelection(10f, 10f))
+        val existing = setOf(2, 28)
+        assertEquals(setOf(2, 25, 26, 28, 29), dragSelection(existing, 29, 25) { it != 27 })
+        assertEquals(setOf(2, 28, 29), dragSelection(existing, 29, 28) { true })
+        assertEquals(setOf(2, 28, 29, 30), dragSelection(existing, 28, 30) { true })
+    }
+
+    @Test
     fun galleryBoundaries() {
         assertTrue(itemRange(0, 0).isEmpty())
         assertEquals(0..23, itemRange(0, 814))

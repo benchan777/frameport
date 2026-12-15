@@ -93,6 +93,7 @@ class Album(val ui: Ui) {
             pageIndex = value
             slots.forEachIndexed { offset, state -> state.value = cached[value * PAGE_SIZE + offset] }
         }
+    var beforeDrag by mutableStateOf<Set<Int>?>(null)
     var selected by mutableStateOf(setOf<Int>())
     var format by mutableStateOf("All")
     var rows by mutableStateOf<List<JSONObject>?>(null)
@@ -421,7 +422,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     LazyVerticalGrid(
         GridCells.Adaptive(104.dp),
-        gridModifier.padding(horizontal = 16.dp),
+        gridModifier.padding(horizontal = 16.dp).selectAcross(a, grid),
         state = grid,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -436,10 +437,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     .semantics { selected = chosen }
                     .combinedClickable(
                         enabled = enabled && tile?.photo == true,
-                        onClickLabel = "Open preview",
+                        onClickLabel = if (count == 0) "Open preview" else if (chosen) "Deselect photo" else "Select photo for import",
                         onLongClickLabel = if (chosen) "Deselect photo" else "Select photo for import",
                         onLongClick = { a.toggleSelection(i) },
-                        onClick = { a.viewing = i },
+                        onClick = { if (a.selected.isEmpty()) a.viewing = i else a.toggleSelection(i) },
                     ),
                 color =
                     if (chosen) MaterialTheme.colorScheme.primaryContainer
@@ -497,7 +498,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement =
-            if (count > 0 && !shortWindow) Arrangement.Center else Arrangement.Start,
+            if (count > 0 && shortWindow) Arrangement.Start else Arrangement.Center,
     ) {
         IconButton(
             {
@@ -518,14 +519,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         ) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
         }
-        if (count == 0) {
-            Spacer(Modifier.weight(1f))
-            Button(
-                onClick = { a.inspect(newOnly = true) },
-                enabled = a.canCheck && total > 0,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-            ) { Text("Import new") }
-        } else if (shortWindow) ImportButton(Modifier.weight(1f))
+        if (count > 0 && shortWindow) ImportButton(Modifier.weight(1f))
     }
     if (count > 0 && !shortWindow)
         ImportButton(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
