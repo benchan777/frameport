@@ -1,0 +1,26 @@
+name: Mac native
+on:
+  push:
+    branches: [mac/swiftui-tahoe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: xcodebuild -version && xcrun --sdk macosx --show-sdk-version
+      - run: bash mac/native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frameport-Mac
+          path: build/Frameport-0.50.0-Mac.zip
+          if-no-files-found: error
