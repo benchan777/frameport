@@ -7,8 +7,8 @@
 <key>CFBundleExecutable</key><string>Frameport</string>
 <key>CFBundleIconFile</key><string>Frameport.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>50.7</string>
-<key>CFBundleShortVersionString</key><string>0.50.7</string>
+<key>CFBundleVersion</key><string>50.8</string>
+<key>CFBundleShortVersionString</key><string>0.50.8</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your X-E5 to read camera stats, transfer settings or open the Wi-Fi gallery.</string>

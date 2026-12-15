@@ -158,12 +158,3 @@ func wakeReport() string {
 	defer wakeLog.Unlock()
 	return strings.Join(wakeLog.lines, "\n")
 }
-
-const wifiVersions = "23468317-25A6-458C-A07C-55338761A1F4"
-
-func versionReport(data []byte) string {
-	if len(data) != 5 {
-		return fmt.Sprintf("unexpected response (%d bytes)", len(data))
-	}
-	return fmt.Sprintf("gallery %d · remote %d · firmware update %d · count %d · reserved %d", data[2], data[1], data[4], data[0], data[3])
-}

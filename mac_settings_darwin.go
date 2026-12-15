@@ -139,18 +139,6 @@ func settingsReady(fw string) {
 	nativeSettings.ready <- fw
 }
 func afterAppInfo() {
-	if nativeSettings == nil && setupBLE.quickPhoto && identified && !diagnosticsOff.Load() {
-		if readable(wifiVersions) {
-			step = "wakeVersions"
-			schedule("wakeVersions", 3)
-			msg(device, "readValueForCharacteristic:", found[wifiVersions])
-			return
-		}
-		wakeNote("Wi-Fi function versions · unavailable")
-	}
-	afterVersions()
-}
-func afterVersions() {
 	if nativeSettings == nil {
 		if setupBLE.quickPhoto && readable(powerKey) && identified {
 			step = "wakeInitial"

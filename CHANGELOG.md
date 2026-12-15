@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.6 · Android and 0.50.8 · Mac prereleases
+
+Removed the optional camera capability check and its Bluetooth log entries on both platforms.
+
 ## 0.51.5 · Android and 0.50.7 · Mac prereleases
 
 Batch estimates use recent elapsed times and available gallery sizes. Automatic setup reports Wi-Fi function versions in the Bluetooth log with diagnostics enabled. Android pauses active location sharing during gallery access and resumes on disconnect or cancellation unless explicitly stopped.

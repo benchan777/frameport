@@ -798,17 +798,6 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	k := uuid(c)
-	if k == wifiVersions {
-		if step == "wakeVersions" && !endingWake {
-			if e == 0 {
-				wakeNote("Wi-Fi function versions · %s", versionReport(wakeData(msg(c, "value"))))
-			} else {
-				wakeNote("Wi-Fi function versions · read failed")
-			}
-			afterVersions()
-		}
-		return
-	}
 	if k == powerKey && (wake.pending || step == "wakeEndRead") {
 		wakeRead(c, e)
 		return

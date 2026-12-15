@@ -102,10 +102,6 @@ func wakeCommand(self ID, action string) bool {
 	if action == fmt.Sprintf("wakeEnd:%d", wait.serial) && endingWake {
 		finishWake("Timeout · " + step + " · no retry")
 	}
-	if action == fmt.Sprintf("wakeVersions:%d", wait.serial) && step == "wakeVersions" {
-		wakeNote("Wi-Fi function versions · timed out")
-		afterVersions()
-	}
 	if action == fmt.Sprintf("wakeInitial:%d", wait.serial) && step == "wakeInitial" {
 		wakeNote("Initial switch read timed out")
 		read(ssid)

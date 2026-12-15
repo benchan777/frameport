@@ -285,15 +285,6 @@ func (l *phoneLink) run(mode string) error {
 	}
 	if !manual {
 		l.samplePower("wakeInitial")
-		if !diagnosticsOff.Load() {
-			if l.props[wifiVersions]&2 == 0 {
-				wakeNote("Wi-Fi function versions · unavailable")
-			} else if b, err := l.read(wifiVersions); err == nil {
-				wakeNote("Wi-Fi function versions · %s", versionReport(b))
-			} else {
-				wakeNote("Wi-Fi function versions · read failed")
-			}
-		}
 	}
 	if fast {
 		// New pairings keep the code prompt in front until acknowledged.
