@@ -14,7 +14,8 @@ import (
 
 func TestMobilePage(t *testing.T) {
 	html := mobileHTML()
-	for _, needle := range []string{appVersion + "</small>", "id=\"wifiMeter\"", "id=\"locationPrefs\"", "id=\"geoSwitch\"", "id=\"geoGear\"", "window.releaseGeoForGallery?.()", "Native.geo(", "geoAction", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Prioritize transfer speed", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
+	for _, needle := range []string{"window.phoneSteps?.(n,detail,state)", "function phoneSteps(n,detail,state)", "phase(2,openError,'failed')",
+		"r.Link==='Bluetooth connected'||r.CanStart?1:0", "phase(openError||done?2:1", appVersion + "</small>", "id=\"wifiMeter\"", "id=\"locationPrefs\"", "id=\"geoSwitch\"", "id=\"geoGear\"", "window.releaseGeoForGallery?.()", "Native.geo(", "geoAction", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Prioritize transfer speed", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
 		if !strings.Contains(html, needle) {
 			t.Fatal(needle)
 		}

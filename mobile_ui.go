@@ -73,7 +73,7 @@ func mobileHTML() string {
  if(one){$('autoJoin')`,
 		`await readRadio()
  }catch(e){fail(e)}`, `await readRadio()
- }catch(e){if(run===session)setupFailed();fail(e)}`,
+ }catch(e){if(run===session){setupFailed();phase(0,e.message,'failed')};fail(e)}`,
 		`showRAW('rawSetup',r.RAW)`, `if(r.SetupFailed)setupFailed();else if(!r.Join?.Stage)setupFailureReported=false
   showRAW('rawSetup',r.RAW)`,
 		`function renderJoin(j){`, `function renderJoin(j){

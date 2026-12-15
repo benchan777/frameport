@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.44.1 · Android
+
+Automatic setup shows live Bluetooth, Wi-Fi and gallery progress under the active step. Completed steps show a checkmark. The spinner stops when you need to take action. Manual setup and camera communication are unchanged.
+
 ## 0.50.2 · Mac prerelease
 
 The connection window starts at 620 × 660 points and expands for the gallery. Drag the edges to set your preferred size for each view. Frameport remembers both sizes and respects full screen and Reduce Motion.

@@ -247,3 +247,36 @@ function renderDeviceTask(key,s){
  else bar.removeAttribute('value')
  bar.hidden=!!s.Confirm
 }
+
+// Keep the original idle labels, including the automatic-gallery preference.
+function phoneSteps(n,detail,state){
+ const map=$('roadmap')
+ map.classList.toggle('running',n>=0)
+ const completed=['Bluetooth connected','Camera Wi-Fi connected']
+ const active=['Connecting over Bluetooth','Joining camera Wi-Fi','Opening gallery']
+ const waiting=['Check Bluetooth','Join camera Wi-Fi','Open gallery']
+ const failed=['Bluetooth connection failed','Check camera Wi-Fi','Couldn’t open gallery']
+ Array.from(map.children).forEach((row,i)=>{
+  let copy=row.querySelector('.stepCopy')
+  if(!copy){
+   copy=document.createElement('span')
+   copy.className='stepCopy'
+   const original=document.createElement('span')
+   original.append(row.lastChild)
+   const title=document.createElement('span'), status=document.createElement('small')
+   status.setAttribute('role','status')
+   copy.append(original,title,status)
+   row.append(copy)
+  }
+  const [original,title,status]=copy.children
+  const current=i===n
+  const label=i<n?completed[i]:current?(state==='failed'?failed:state==='wait'?waiting:active)[i]:''
+  original.hidden=!!label
+  if(title.textContent!==label)title.textContent=label
+  const message=current?(i===2&&state==='failed'?'Check the camera, then try Open gallery again.':detail||''):''
+  if(status.textContent!==message)status.textContent=message
+  if(current)row.setAttribute('aria-current','step')
+  else row.removeAttribute('aria-current')
+  row.dataset.mode=current?state:''
+ })
+}

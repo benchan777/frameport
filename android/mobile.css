@@ -188,3 +188,24 @@ header #settings svg{width:24px;height:24px}
 @media(prefers-reduced-motion:reduce){
  .deviceBadge,.deviceWork #backupBar:indeterminate,.deviceWork progress:indeterminate{animation:none;background-position:50% 0}
 }
+
+/* Automatic connection progress. Manual controls keep their own messages. */
+#setup.quick:has(#roadmap.running) :is(#note,#joinLine){display:none}
+#roadmap.running{gap:0}
+#roadmap.running>div{align-items:flex-start;position:relative}
+#roadmap.running>div:not(:last-child){padding-bottom:20px}
+#roadmap.running>div:not(:last-child)::before{content:"";position:absolute;left:14px;top:35px;bottom:6px;width:1px;background:var(--line)}
+#roadmap.running i{flex:none;position:relative}
+#roadmap .stepCopy{min-width:0;overflow-wrap:anywhere}
+#roadmap.running .stepCopy{padding-top:5px;line-height:19px}
+#roadmap small:not(:empty){display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.45;font-weight:400}
+#roadmap [data-phase=next]{color:var(--muted)}
+#roadmap [data-phase=done] i{background:var(--accent);color:var(--panel)}
+#roadmap [data-mode=busy] i{box-shadow:none;color:var(--accent)}
+#roadmap [data-mode=busy] i::after{content:"";position:absolute;inset:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+ #roadmap [data-mode=busy] i::after{animation:stepSpin 1.2s linear infinite}
+}
+@keyframes stepSpin{to{transform:rotate(360deg)}}
+#roadmap [data-mode=failed] i{box-shadow:0 0 0 2px light-dark(#a13515,#ffae91)}
+#roadmap [data-mode=failed] .stepCopy>span{color:light-dark(#a13515,#ffae91)}

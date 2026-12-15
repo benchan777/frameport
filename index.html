@@ -654,7 +654,9 @@ $('autoJoin').onchange=joinChoice
 joinChoice()
 function renderJoin(j){
  const busy=!!j.Busy,done=j.Stage==='joined',manual=!busy&&!done
- phase(done?2:1)
+ const autoOpen=done&&$('autoGallery').checked&&!$('preferences').open
+ phase(openError||done?2:1,openError||(done?(autoOpen?'Camera Wi-Fi connected.':'Tap Open gallery when ready.'):j.Message||'Join the camera network manually.'),
+  openError?'failed':busy||autoOpen?'busy':j.Stage==='manual'?'failed':'wait')
  available(!busy)
  $('joinDebug').hidden=!j.Log
  if(j.Log&&$('joinLog').textContent!==j.Log)$('joinLog').textContent=j.Log
@@ -709,7 +711,8 @@ function connectionView(){
  $('stepMode').disabled=ending
  if(!running)phase(-1)
 }
-function phase(n){
+function phase(n,detail='',state='busy'){
+ if(quickRun)window.phoneSteps?.(n,detail,state)
  Array.from($('roadmap').children).forEach((row,i)=>row.dataset.phase=n<0?'idle':i<n?'done':i===n?'active':'next')
 }
 for(const id of ['autoGallery','restore','diagnosticLogging']){
@@ -749,7 +752,7 @@ async function beginConnection(one,fast=false){
  showRAW('rawSetup');hideKey();available(false)
  $('stop').hidden=false;$('stop').disabled=false
  $('restoreResult').textContent=''
- connectionView();phase(0)
+ connectionView();phase(0,'Looking for your X-E5…')
  $('note').textContent='Looking for your X-E5…'
  try{
   await api('scan',0,{enabled:one,option:fast?'fast':''})
@@ -770,9 +773,11 @@ async function readRadio(){
   showRAW('rawSetup',r.RAW)
   $('state').textContent=r.Link||'Gallery offline'
   $('note').textContent=r.Message
+  if(quickRun&&!r.Network)phase(r.Link==='Bluetooth connected'||r.CanStart?1:0,r.Message,r.SetupFailed?'failed':'busy')
   $('pair').hidden=!r.CanPair
   $('alternate').hidden=$('startwifi').hidden=!r.CanStart||(quickRun&&!launchSent)
   if(quickRun&&r.CanPair&&!pairSent){
+   phase(0,'X-E5 found. Connecting over Bluetooth…')
    pairSent=true
    $('pair').hidden=true
    $('note').textContent='X-E5 found. Connecting over Bluetooth…'
@@ -781,7 +786,7 @@ async function readRadio(){
   }
   if(quickRun&&r.CanStart&&!launchSent&&!r.RAW?.Pending){
    launchSent=true
-   phase(1)
+   phase(1,'Starting camera Wi-Fi…')
    $('alternate').hidden=$('startwifi').hidden=true
    $('note').textContent='Starting camera Wi-Fi…'
    await api('autowifi')
@@ -1125,12 +1130,13 @@ async function openGallery(){
  $('setup').inert=true
  $('msg').textContent=''
  $('progress').textContent='Opening gallery… Check the camera for an approval prompt.'
- if(!$('wifi').hidden){phase(2);$('joinMessage').textContent=$('progress').textContent}
+ if(!$('wifi').hidden){phase(2,'Check the camera for an approval prompt.');$('joinMessage').textContent=$('progress').textContent}
  try{enter(await api('connect'))}
  catch(e){
   available(true)
   openError='Couldn’t open the gallery. Check the camera, then try Open gallery again.'
   $('joinMessage').textContent=openError
+  phase(2,openError,'failed')
   fail(e)
  }finally{
   openingGallery=false;$('setup').inert=false;updateBackupView()
