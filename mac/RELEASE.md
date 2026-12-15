@@ -1,7 +1,8 @@
-Frameport for Apple silicon Macs now requires **macOS Tahoe 26 or later**.
+Mac interface refinement for Apple silicon and macOS Tahoe 26 or later.
 
-- The new SwiftUI interface uses native Liquid Glass controls, a floating gallery action bar and a macOS Settings window.
-- The Mac app calls the Go camera engine directly. It no longer loads a WebView or starts a local HTTP server.
-- Existing backup files, saved preferences, pairing information and import destinations use the same storage locations.
+- Bluetooth and Wi-Fi readings sit beside their connection steps. In the gallery, both readings appear next to Disconnect. Frameport only shows a Wi-Fi reading when it can verify the camera network.
+- A three-step progress panel shows completed steps, the active task and the next action. RAW status and Cancel stay in the footer.
+- Automatic setup hides password, retry and gallery controls until needed. With diagnostics enabled, a failed setup also offers Copy Bluetooth log. Manual setup remains available.
+- The start page puts Connect to X-E5 above manual setup, Camera stats and Backup & Restore.
 
-This is a prerelease for hardware testing. The build has an ad hoc signature and no Apple notarization. Keep an independent camera backup. Test connection, browsing, importing and disconnecting before relying on it in the field. Android is unchanged.
+This prerelease is ad hoc signed and has no Apple notarization. Android and the camera protocol are unchanged.
