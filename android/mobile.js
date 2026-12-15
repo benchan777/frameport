@@ -42,6 +42,18 @@ function phoneBack(){
  return true
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ // Keep the shared click handlers and dialog associations intact.
+ const tools=document.createElement('div')
+ tools.id='cameraTools'
+ tools.setAttribute('role','group')
+ tools.setAttribute('aria-label','Camera tools')
+ tools.append($('statsLaunch'),$('backupLaunch'))
+ $('geoBanner').after(tools)
+ $('backupLaunch').querySelector('svg').innerHTML='<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>'
+ const settings=$('settings')
+ settings.setAttribute('aria-label','Settings')
+ settings.title='Settings'
+ settings.replaceChildren(settings.querySelector('svg'))
  // Keep the document still even when a dialog is too short to scroll.
  const syncScrollLock=()=>document.documentElement.classList.toggle('modal-open',!!document.querySelector('dialog[open]'))
  const dialogObserver=new MutationObserver(syncScrollLock)

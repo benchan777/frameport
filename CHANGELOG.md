@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.2 · Android
+
+- Open Settings from the gear in the header. Camera stats and Backup & Restore sit together below Location sharing on the start page.
+- Camera stats and Backup & Restore have a clearer outline and a dimmer backdrop in both themes. Dark mode also uses lighter dialog and card surfaces.
+
 ## 0.43.1 · Android
 
 - Backup & Restore and Camera stats now share a Material 3–style layout with a Bluetooth connection indicator and a bottom-right Cancel action during connection.
