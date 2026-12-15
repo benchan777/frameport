@@ -55,6 +55,7 @@ class Ui(val host: Main, initial: String) {
     var haptics by mutableStateOf(native.hapticsEnabled())
     var save by mutableStateOf(!native.useOriginalWifi())
     var auto by mutableStateOf(boot.o("options").b("Gallery"))
+    var dateFolders by mutableStateOf(boot.o("options").b("DateFolders"))
     var restore by mutableStateOf(boot.o("options").b("Restore"))
     var logs by mutableStateOf(boot.o("options").b("Diagnostics"))
     var geo by mutableStateOf(JSONObject())
@@ -143,7 +144,7 @@ class Ui(val host: Main, initial: String) {
         fields.forEach { q.put(it.first, it.second) }
         return withContext(Dispatchers.IO) {
             val r = when (action) {
-                "preview", "connect", "scanGallery", "refreshGallery", "clearFilter" ->
+                "largePreview", "preview", "connect", "scanGallery", "refreshGallery", "clearFilter" ->
                     GalleryReply(parseGalleryPacket(Main.galleryPacket(q.toString())))
                 else -> JSONTokener(Main.rpc(1, q.toString())).nextValue()
             }

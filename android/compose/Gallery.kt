@@ -36,13 +36,16 @@ class GalleryReply(packet: GalleryPacket) : org.json.JSONObject(packet.header) {
     val image = packet.image
 }
 
-suspend fun decode(data: ByteBuffer?): ImageBitmap? =
+suspend fun decode(data: ByteBuffer?, limit: Int = 512): ImageBitmap? =
     withContext(Dispatchers.Default) {
         if (data == null || !data.hasRemaining()) return@withContext null
         try {
             val source = ImageDecoder.createSource(data.duplicate())
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    decoder.setTargetSampleSize((info.size.width / 512).coerceAtLeast(1))
+                    val longest = maxOf(info.size.width,info.size.height)
+                    if (longest > limit) decoder.setTargetSize(
+                        (info.size.width.toLong()*limit/longest).toInt().coerceAtLeast(1),
+                        (info.size.height.toLong()*limit/longest).toInt().coerceAtLeast(1))
                 }
                 .asImageBitmap()
         } catch (_: Exception) {
@@ -92,6 +95,13 @@ class Album(val ui: Ui) {
     var anchor: Int? = null
     var base = setOf<Int>()
     var selected by mutableStateOf(setOf<Int>())
+    var format by mutableStateOf("All")
+    var rows by mutableStateOf<List<JSONObject>?>(null)
+    val marked = mutableStateMapOf<Int, Boolean>()
+    var viewing by mutableStateOf<Int?>(null)
+    var plan by mutableStateOf<ImportPlan?>(null)
+    var checkJob: Job? = null
+    var checkMessage by mutableStateOf("")
     var checking by mutableStateOf(false)
     var offline by mutableStateOf(false)
     var refresh by mutableStateOf("")
@@ -129,7 +139,7 @@ class Album(val ui: Ui) {
                 val valid = mutableSetOf<Int>()
                 for (i in indices) {
                     if (ui.closing || ui.gallery == null) return@launchUi
-                    if (tiles[i]?.photo ?: (ui.api("photoType", "Index" to i) == true)) valid += i
+                    if (tiles[i]?.photo ?: (ui.api("photoType", "Index" to source(i)) == true)) valid += i
                 }
                 selected = (if (replace) base else selected) + valid
                 if (!replace) anchor = null
@@ -151,9 +161,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
     val a = remember(g.i("version")) { Album(this) }
     DisposableEffect(a) {
         album = a
-        onDispose { if (album === a) album = null }
+        onDispose { a.checkJob?.cancel(); if (album === a) album = null }
     }
-    val total = g.i("count")
+    val total = a.rows?.size ?: g.i("count")
     val start = a.page * PAGE_SIZE
     val end = minOf(total, start + PAGE_SIZE)
     var sheet by remember { mutableStateOf("") }
@@ -161,7 +171,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     val grid = rememberLazyGridState()
     val enabled = a.enabled
     val count = a.selected.size
-    val active = panel == "" && !closing && !transfer && !a.offline
+    val active = a.viewing == null && !a.checking && panel == "" && !closing && !transfer && !a.offline
     LaunchedEffect(a.page) { grid.scrollToItem(0) }
     LaunchedEffect(a.refresh, closing, a.offline) {
         if (closing || a.offline) return@LaunchedEffect
@@ -225,7 +235,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     }
             }
     }
-    LaunchedEffect(start, total, active, a.refresh, allowPreload) {
+    LaunchedEffect(a.format, start, total, active, a.refresh, allowPreload) {
         if (!active || a.refresh != "") return@LaunchedEffect
         whileVisible {
             a.trim()
@@ -235,7 +245,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 if (i >= end && !allowPreload) break
                 if (i in a.tiles) continue
                 try {
-                    val v = obj("preview", "Index" to i, "Option" to if (i >= end) "preload" else "")
+                    val v = obj("preview", "Index" to a.source(i), "Option" to if (i >= end) "preload" else "")
+                    if (v.b("saved")) a.marked[a.source(i)] = true
                     val day = v.s("day")
                     if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
                     val image = decode((v as GalleryReply).image)
@@ -265,6 +276,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             if (count > 0) a.clear() else leave()
         }
     }
+    a.viewing?.let { a.Viewer(it,total) }
     Header(
         if (count > 0) "$count selected" else "Frameport",
         if (count > 0) ({ a.clear() }) else null,
@@ -277,7 +289,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         else
             IconButton(
                 {
-                    a.resetTiles()
+                    a.resetView(); a.marked.clear()
                     a.refresh = "refreshGallery"
                 },
                 enabled = enabled && a.refresh == "",
@@ -393,16 +405,19 @@ fun Ui.Gallery(gridModifier: Modifier) {
     ) {
         AssistChip(
             onClick = { sheet = "dates" },
-            enabled = enabled && (a.dates.isNotEmpty() || g.o("dates").length() > 0),
+            enabled = enabled && (a.dates.isNotEmpty() || (a.rows == null && g.o("dates").length() > 0)),
             label = { Text("Shooting date") },
             trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
         )
         Spacer(Modifier.weight(1f))
         if (a.scanning || a.checking) LoadingIndicator(Modifier.size(28.dp))
-        if (total == 0 && !a.scanning)
+        if (total == 0 && a.rows == null && !a.scanning)
             TextButton({ a.refresh = "clearFilter" }) { Text("Clear filter") }
     }
-    if (total == 0) {
+    a.LibraryActions()
+    if (total == 0 && a.rows != null) {
+        Text("No matching photos", Modifier.padding(16.dp))
+    } else if (total == 0) {
         var cover by remember { mutableStateOf<ImageBitmap?>(null) }
         val source = (g as? GalleryReply)?.image
         LaunchedEffect(source) { whileVisible { cover = decode(source) } }
@@ -447,6 +462,18 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         contentAlignment = Alignment.Center,
                     ) {
                         tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize()) }
+                        if (tile?.photo == true) {
+                            FilledTonalIconButton({ a.viewing = i },Modifier.align(Alignment.BottomEnd).padding(3.dp).size(36.dp), enabled=enabled) {
+                                Icon(Icons.Default.Search,"Full-screen preview")
+                            }
+                            val pair = a.files(i)
+                            val saved = pair.count { a.marked[it] == true }
+                            if (saved > 0 || pair.size > 1) {
+                                Surface(Modifier.align(Alignment.TopStart).padding(4.dp),shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.surface) {
+                                    Text((if(saved==pair.size) "✓ " else "") + if(pair.size>1) "RAW + JPEG" else "Imported",Modifier.padding(3.dp),style=MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                         if (chosen)
                             Surface(
                                 Modifier.align(Alignment.TopEnd).padding(5.dp),
@@ -471,7 +498,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     @Composable
     fun ImportButton(modifier: Modifier) {
         Button(
-            { a.batch = Batch(a).also { it.start() } },
+            { a.inspect() },
             modifier.heightIn(min = 48.dp),
             enabled = enabled,
         ) {
@@ -528,7 +555,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     "dates" -> {
                         Title("Jump to shooting date")
                         val dates = a.dates.toMutableMap()
-                        val all = g.o("dates")
+                        val all = if (a.rows == null) g.o("dates") else JSONObject()
                         all.keys().forEach { dates[it] = all.i(it) }
                         for (day in dates.keys.sortedDescending()) TextButton(
                             {

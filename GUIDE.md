@@ -127,6 +127,18 @@ For manual setup, disconnect first. On Android, open **Settings → Diagnostics 
 
 Settings includes appearance, automatic gallery opening and Wi-Fi restoration. In automatic setup Frameport repeats the normal camera Wi-Fi request up to three times when the X-E5 continues to report Wi-Fi off. If needed, use the manual controls after the timeout.
 
+### Gallery tools
+
+In 0.52.0, clear the selection to access **Import new**. It checks every page in the current format filter and asks before downloading. The first pass reads camera metadata and can take time. You can stop the check. For another copy, select the photos manually and choose to include previously imported files.
+
+A checkmark means this installation recorded a successful save. History starts with 0.52.0 and covers all destinations, even if you later move or delete a file. It uses the camera name, filename, capture time and size. Files without enough metadata remain eligible. A Mac and phone each have their own history.
+
+**RAW** and **JPEG** show one format. **Prefer RAW** hides a corresponding JPEG. **Pairs** groups matching files by camera folder, base name and capture time. Selecting the tile selects both originals. Import new checks each file independently.
+
+Use the expand icon on a thumbnail for a full-screen preview. Pinch to zoom, drag to pan and use the navigation buttons to browse. You can select photos in the viewer. Frameport tries to read the embedded JPEG for RAF files (up to 16 MiB) or the original JPEG (up to 32 MiB) into memory. If unavailable, it keeps the thumbnail. Opening a preview does not import the photo.
+
+In Storage settings, enable **Organize by shooting date** to save into subfolders such as `2026/2026-12-15`. This is off by default. Undated photos stay in the selected folder.
+
 ## Faster Bluetooth setup
 
 Camera stats and automatic photo setup share a single CoreBluetooth identifier. After a successful stats transfer or camera Wi-Fi startup, Frameport stores it in `~/Library/Application Support/Frameport/last-camera`. Removing that file while Frameport is closed resets the shortcut. It contains no camera report, photos or Wi-Fi credentials.

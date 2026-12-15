@@ -232,6 +232,9 @@ fun Ui.Preferences() {
                     Title("Storage")
                     Folder()
                     CompactGroup {
+                        Line("Organize by shooting date", "Year / YYYY-MM-DD. Undated photos stay in the selected folder.") {
+                            Switch(dateFolders, { option("dateFolders",it) { dateFolders = it } },enabled = !transfer)
+                        }
                         Line("Thumbnail cache", usage) {
                             TextButton({ clear = true }, enabled = !transfer) { Text("Clear") }
                         }

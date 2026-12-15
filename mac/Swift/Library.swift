@@ -181,6 +181,7 @@ struct PhotoViewer: View {
                     let v = try await request("preview",args)
                     let thumb = await Preview.decode(v.imageData)
                     try Task.checkCancellation()
+                    if v["saved"].flag { model.marked.insert(model.source(i)) }
                     model.cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:thumb,bytes:v["size"].int),at:i)
                 }
                 try await Task.sleep(for:.milliseconds(220))

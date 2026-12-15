@@ -19,13 +19,19 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.*
 
-class Batch(val album: Album) {
+class Batch(val album: Album, private val ids: List<Int>) {
     private val ui = album.ui
-    private val ids = album.selected.sorted()
+    private val positions = buildMap<Int,Int> {
+        album.rows?.indices?.forEach { i -> album.files(i).forEach { put(it,i) } }
+    }
+    private val requested = ids.toHashSet()
+    private fun position(i:Int) = positions[i] ?: i
+    private fun tile(i:Int) = album.tiles[position(i)]?.takeIf { album.source(position(i)) == i }
+    private var untracked = 0
     private var done by mutableIntStateOf(0)
     private var file by mutableStateOf(ImportReading(""))
     private var overallSeconds by mutableStateOf<Long?>(null)
-    private val sizes = BatchSizes(ids.map { album.tiles[it]?.bytes ?: 0L })
+    private val sizes = BatchSizes(ids.map { tile(it)?.bytes ?: 0L })
     private val history = ArrayDeque<Pair<Long, Double>>()
     private var started = 0L
     private var stopping by mutableStateOf(false)
@@ -46,7 +52,7 @@ class Batch(val album: Album) {
                     index = i
                     val key = ++ui.serial
                     token = key
-                    file = ImportReading(album.tiles[i]?.name ?: "")
+                    file = ImportReading(tile(i)?.name ?: "")
                     val poll =
                         ui.launchUi {
                             // Only the display sampler follows activity visibility.
@@ -85,7 +91,10 @@ class Batch(val album: Album) {
                         if (history.size > 5) history.removeFirst()
                     }
                     savedBytes += bytes
-                    album.selected -= i
+                    if (result.b("tracked")) album.marked[i] = true else untracked++
+                    val pos = position(i)
+                    val last = album.files(pos).last()
+                    if (last == i || last !in requested) album.selected -= pos
                     done++
                     updateEstimate(ImportReading("", rate = file.rate))
                     if (album.offline) break
@@ -95,6 +104,7 @@ class Batch(val album: Album) {
                 if (e.offline) album.offline = true
             } finally {
                 ui.transfer = false
+                if (untracked > 0) ui.toast("$untracked saved without import history")
                 album.anchor = null
                 album.base = emptySet()
                 ui.feedback(if (done == ids.size) "success" else if (stopping) "tap" else "failure")
@@ -184,7 +194,7 @@ class Batch(val album: Album) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    album.tiles[index]?.bitmap?.let {
+                    tile(index)?.bitmap?.let {
                         Image(
                             it,
                             null,

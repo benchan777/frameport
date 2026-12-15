@@ -1,9 +1,11 @@
-Mac 0.50.10 for Apple silicon and macOS Tahoe 26 or later.
+Mac 0.52.0 for Apple silicon and macOS Tahoe 26 or later.
 
-- Reuse verified thumbnail metadata during the current gallery session. Refresh and reconnect verify it again.
-- Pass image bytes directly to Swift and update individual gallery tiles as previews arrive.
-- Reduce cache timestamp writes and repeated storage scans.
-- Pause thumbnail loading and signal monitoring when the window is hidden, minimized or fully covered. Imports continue with less frequent progress updates.
-- Calculate batch time remaining from running totals.
+- Mark previously imported photos and offer to skip them or import another copy.
+- Use **Import new** to review new files across all pages of the current format filter.
+- Filter by RAW or JPEG, prefer RAW, or group matching RAW and JPEG files into one selectable tile.
+- Enable **Organize by shooting date** in Storage to save into folders such as `2026/2026-12-15`.
+- Try the experimental full-screen viewer. Use the expand icon on a thumbnail to zoom, browse and select photos.
+
+Import history starts with this version, stays on this device and covers all destinations. The first gallery check may take a while. Large previews need testing on the X-E5 and can fall back to thumbnails.
 
 This prerelease is ad hoc signed and has no Apple notarization.

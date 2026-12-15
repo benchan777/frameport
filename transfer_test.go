@@ -61,6 +61,10 @@ func runPhoto(t *testing.T, mode string) {
 	data := make([]byte, 1536)
 	copy(data, "FUJIFILMCCD-RAW ")
 	cam = &camera{Conn: left, name: "X-E5", ids: []uint32{7}}
+	oldPrefs := preference
+	defer func() { preference = oldPrefs }()
+	preference = filepath.Join(t.TempDir(), "prefs")
+	item := cam.identify(7, filename, libraryInfo(filename, "20261215T010203", uint32(len(data))))
 	done := make(chan error, 1)
 	go func() {
 		defer right.Close()
@@ -150,6 +154,9 @@ func runPhoto(t *testing.T, mode string) {
 	v, e := action(request{Action: "import", Version: version, Token: 9})
 	if e != nil {
 		t.Fatal(e)
+	}
+	if cam.imported(item.key) != (mode == "saved") {
+		t.Fatal("incorrect history after", mode)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)

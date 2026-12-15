@@ -17,6 +17,12 @@ import SwiftUI
     } catch let error as CameraError { precondition(error.message.contains("expired")) }
     precondition(NSImage(named:"XE5") != nil, "Missing camera art")
     try await checkGalleryWorker()
+    let filtered = Session()
+    filtered.summary = Value(["count":7])
+    filtered.resetView("Pairs", [Value(["Index":3, "Pair":["Index":6]])])
+    precondition(filtered.count == 1 && filtered.files(0) == [3,6])
+    filtered.resetView()
+    precondition(filtered.count == 7 && filtered.files(0) == [0])
     let test = Session()
     for (input, expected) in [("", "192.168.0.1"), ("   ", "192.168.0.1"), (" 192.168.5.1 ", "192.168.5.1")] {
         test.address = input
