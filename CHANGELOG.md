@@ -6,7 +6,7 @@ Versions 0.1 through 0.18 were assembled from surviving release snapshots in rel
 
 Mac · Previews fit the current window and leave its size and full-screen state unchanged.
 
-Android · Tap a thumbnail to preview it. Long-press to select or deselect it for import. To select a range, long-press both endpoints and choose **More options → Select photos in between**.
+Android · Tap a thumbnail to preview it. Long-press to select or deselect it for import. To select a range, long-press both endpoints and choose **Select photos in between** above the thumbnails.
 
 ## 0.52.0 · Mac and Android prereleases
 

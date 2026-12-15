@@ -22,6 +22,12 @@ fun itemRange(page: Int, total: Int): IntRange {
     return start until minOf(total, start + PAGE_SIZE)
 }
 
+fun selectionGap(selected: Set<Int>): IntRange? {
+    if (selected.size < 2) return null
+    val span = rangeFrom(selected.min(), selected.max())
+    return span.takeIf { it.last - it.first + 1 > selected.size }
+}
+
 fun rangeFrom(anchor: Int, target: Int) = minOf(anchor, target)..maxOf(anchor, target)
 
 fun transferProgress(done: Int, count: Int, received: Long, size: Long, running: Boolean): Float {

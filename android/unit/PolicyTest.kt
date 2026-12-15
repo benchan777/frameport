@@ -148,6 +148,10 @@ class PolicyTest {
         assertEquals(792..813, itemRange(33, 814))
         assertEquals(21..26, rangeFrom(26, 21))
         assertEquals(21..26, rangeFrom(21, 26))
+        assertEquals(null, selectionGap(emptySet()))
+        assertEquals(null, selectionGap(setOf(21)))
+        assertEquals(null, selectionGap(setOf(21, 22, 23)))
+        assertEquals(21..26, selectionGap(setOf(26, 21, 24)))
     }
 
     @Test

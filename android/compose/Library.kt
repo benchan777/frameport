@@ -115,6 +115,14 @@ fun Album.LibraryActions() {
             Spacer(Modifier.weight(1f))
             FilledTonalButton({ inspect(newOnly = true) },enabled = canCheck && rows?.isEmpty() != true) { Text("Import new") }
         }
+    } else if (!ui.transfer) {
+        selectionGap(selected)?.let { span ->
+            FilledTonalButton(
+                onClick = { range(span) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                enabled = enabled,
+            ) { Text("Select photos in between") }
+        }
     }
     plan?.let { pending ->
         AlertDialog(

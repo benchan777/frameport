@@ -27,7 +27,7 @@ In one X-E5 setup, Frameport connected over Bluetooth about **2–3× faster tha
 
 1. **Mac** — Unzip the Mac download and move Frameport to Applications. The app is ad hoc signed and lacks Apple notarization. **Android** — Install the APK from Releases.
 2. Close XApp, turn on the X-E5 and choose **Connect to X-E5**. Start pairing on the camera if prompted. Confirm matching codes, grant the requested permissions and stay on camera Wi-Fi even without internet.
-3. Choose a folder, select photos and press **Import**. On Mac, Shift-click the last photo to select a range. On Android, tap to preview and long-press to select or deselect. To select a range, long-press both endpoints and choose **More options → Select photos in between**. **Select all** covers the current page.
+3. Choose a folder, select photos and press **Import**. On Mac, Shift-click the last photo to select a range. On Android, tap to preview and long-press to select or deselect. To select a range, long-press both endpoints and choose **Select photos in between** above the thumbnails. **Select all** covers the current page.
 4. Choose **Disconnect** when finished. You can clear local previews in Settings without deleting imports.
 
 Use **Import new** to check all pages for photos this device has yet to import. History starts with 0.52.0. [Gallery filters, previews and date folders](GUIDE.md#gallery-tools)

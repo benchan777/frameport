@@ -140,8 +140,6 @@ class Album(val ui: Ui) {
             }
         }
     }
-
-
 }
 
 @Composable
@@ -310,16 +308,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             a.clear()
                         },
                     )
-                if (count >= 2) {
-                    val span = rangeFrom(a.selected.min(), a.selected.max())
-                    if (span.last - span.first + 1 > count) {
-                        DropdownMenuItem(
-                            { Text("Select photos in between") },
-                            { close(); a.range(span) },
-                            enabled = enabled,
-                        )
-                    }
-                }
                 DropdownMenuItem(
                     { Text("Save location") },
                     {
