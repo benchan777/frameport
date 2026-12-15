@@ -126,12 +126,14 @@ struct Connection: View {
         }
         .background(Color.accentColor.opacity(solid ? 0 : 0.035))
         .onChange(of:model.phase) { reveal = false }
-        .task(id:model.radio["Epoch"].int) {
+        .task(id:model.minimized ? nil : model.radio["Epoch"].int) {
+            guard !model.minimized else { return }
             model.wifi = Value()
             while !Task.isCancelled && model.hasNetwork && (model.phase == .connecting || model.phase == .opening) {
                 let reading = try? await request("macSetupSignal",["Token":model.radio["Epoch"].int])
                 guard !Task.isCancelled, model.phase != .gallery else { return }
-                model.wifi = reading ?? Value()
+                let value = reading ?? Value()
+                if !model.wifi.matches(value) { model.wifi = value }
                 await pause(2500)
             }
         }

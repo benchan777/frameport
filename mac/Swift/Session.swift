@@ -31,21 +31,28 @@ enum Tool: String, Identifiable {
     var backupLog = ""
     var wifiLog = ""
     var stats = Value()
-    var page = 0
+    @ObservationIgnored var galleryWait: Task<Void,Never>?
+    @ObservationIgnored var pressureSource: DispatchSourceMemoryPressure?
+    var minimized = false {
+        didSet { if oldValue != minimized { updateMeters(); galleryWait?.cancel() } }
+    }
+    var page = 0 { didSet { if oldValue != page { galleryWait?.cancel() } } }
     var selection = Set<Int>()
     var anchor: Int?
     var base = Set<Int>()
-    var previews = [Int: Preview]()
+    @ObservationIgnored var previews = [Int: Preview]()
+    var visibleRevision = 0
+    var underPressure = false { didSet { galleryWait?.cancel() } }
     var observed = [String:Int]()
-    var importing = false
+    var importing = false { didSet { galleryWait?.cancel() } }
     var stopped = false
     var token = 0
     var progress = Value()
     var done = 0
     var total = 0
     var started = Date()
-    var offline = false
-    var refresh = ""
+    var offline = false { didSet { if offline { galleryWait?.cancel() } } }
+    var refresh = "" { didSet { galleryWait?.cancel() } }
     var scanning = false
     var generation = 0
     var sessionTask: Task<Void,Never>?
@@ -117,10 +124,10 @@ enum Tool: String, Identifiable {
                 _ = try await request("scan", ["Enabled": quick])
                 while id == generation && phase == .connecting {
                     let r = try await request("radio")
-                    let reading = try await request("wakeSignal")
+                    let reading = minimized ? signal : try await request("wakeSignal")
                     guard id == generation, phase == .connecting else { return }
-                    signal = reading
-                    radio = r
+                    if !signal.matches(reading) { signal = reading }
+                    if !radio.matches(r) { radio = r }
                     let join = r["Join"]
                     if diagnostics && !join["Log"].string.isEmpty { wifiLog = join["Log"].string }
                     message = join["Message"].string.isEmpty ? r["Message"].string : join["Message"].string
@@ -188,6 +195,10 @@ enum Tool: String, Identifiable {
         generation += 1
         sessionTask?.cancel()
         worker?.cancel()
+        galleryWait?.cancel()
+        pressureSource?.cancel()
+        pressureSource = nil
+        underPressure = false
         meters?.cancel()
         message = "Disconnecting…"
         problem = ""

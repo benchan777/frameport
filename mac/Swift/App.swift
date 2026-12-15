@@ -70,7 +70,7 @@ struct MainView: View {
                 Button("Show in Finder") { model.destination("show") }
             }.foregroundStyle(.secondary).padding().disabled(model.importing)
         }
-        .background(WindowSizing(gallery:model.phase == .gallery))
+        .background(WindowSizing(gallery:model.phase == .gallery, model:model))
         .toolbar {
             if model.phase == .gallery {
                 ToolbarItem(placement:.primaryAction) {

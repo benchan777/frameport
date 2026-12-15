@@ -2,7 +2,12 @@ import SwiftUI
 
 struct WindowSizing: NSViewRepresentable {
     let gallery: Bool
-    func makeNSView(context: Context) -> Anchor { Anchor() }
+    let model: Session
+    func makeNSView(context: Context) -> Anchor {
+        let anchor = Anchor()
+        anchor.session = model
+        return anchor
+    }
     func updateNSView(_ view: Anchor, context: Context) { view.show(gallery) }
 
     static func fitted(_ size: NSSize, around frame: NSRect, in screen: NSRect) -> NSRect {
@@ -13,6 +18,10 @@ struct WindowSizing: NSViewRepresentable {
     }
 
     final class Anchor: NSView {
+        weak var session: Session?
+        @objc private func visibility(_ note: Notification) {
+            session?.minimized = window?.isMiniaturized == true
+        }
         private var target = false
         private var current: Bool?
         private func key(_ gallery: Bool) -> String { gallery ? "GalleryWindowSize" : "SetupWindowSize" }
@@ -21,6 +30,9 @@ struct WindowSizing: NSViewRepresentable {
             NotificationCenter.default.removeObserver(self)
             guard let window else { return }
             NotificationCenter.default.addObserver(self,selector:#selector(resized(_:)),name:NSWindow.didEndLiveResizeNotification,object:window)
+            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+                NotificationCenter.default.addObserver(self,selector:#selector(visibility(_:)),name:name,object:window)
+            }
             show(target)
         }
         private func managed(_ w: NSWindow, _ screen: NSRect) -> Bool {

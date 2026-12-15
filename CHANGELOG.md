@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.5 · Mac prerelease
+
+Optimized Swift compilation and linking, separate debug symbols, background image decoding, memory-aware thumbnail caching and event-driven gallery updates. Signal sampling and next-page preloading pause while minimized.
+
 ## 0.50.1 · Android prerelease
 
 Release builds use R8 code shrinking and Android resource shrinking. One signed APK still supports ARM64 and x86-64. The native camera entry point keeps its original name.

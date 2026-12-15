@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.4")
+    precondition(prefs["version"].string == "0.50.5")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -16,6 +16,7 @@ import SwiftUI
         preconditionFailure("Accepted a stale confirmation")
     } catch let error as CameraError { precondition(error.message.contains("expired")) }
     precondition(NSImage(named:"XE5") != nil, "Missing camera art")
+    try await checkGalleryWorker()
     let test = Session()
     for (input, expected) in [("", "192.168.0.1"), ("   ", "192.168.0.1"), (" 192.168.5.1 ", "192.168.5.1")] {
         test.address = input
@@ -101,4 +102,39 @@ import SwiftUI
     session.radio = Value(["SetupFailed":true,"CanStart":true])
     precondition(session.activeStep == 1 && session.setupIssue)
     layout()
+}
+
+@MainActor private func checkGalleryWorker() async throws {
+    let session = Session()
+    session.summary = Value(["count": 160])
+    let data = NSImage(named:"XE5")!.tiffRepresentation!
+    let thumbnail = await Preview.decode(data.base64EncodedString(), limit: 100)
+    let image = try unwrapPreview(thumbnail)
+    precondition(max(image.width, image.height) <= 100)
+    let item = Preview(name:"test.RAF",photo:true,image:image)
+    precondition(item.cost > 0)
+    session.cache(item,at:0)
+    let revision = session.visibleRevision
+    session.cache(item,at:24)
+    session.cache(item,at:100)
+    precondition(session.visibleRevision == revision)
+    session.trimPreviews(budget:2 * item.cost)
+    precondition(session.thumbnail(100) == nil && session.thumbnail(24) != nil)
+    session.underPressure = true
+    session.trimPreviews()
+    precondition(session.thumbnail(0) != nil && session.thumbnail(24) == nil)
+    let wake = Task { await session.waitForGallery(10000) }
+    while session.galleryWait == nil { await Task.yield() }
+    let start = ContinuousClock.now
+    session.page = 1
+    await wake.value
+    precondition(start.duration(to:.now) < .seconds(2))
+    precondition(Value(["key":1]).matches(Value(["key":1])))
+    precondition(!Value(["key":1]).matches(Value(["key":2])))
+    print("Image decode, memory pressure, observation and idle wake passed")
+}
+
+private func unwrapPreview(_ image: CGImage?) throws -> CGImage {
+    guard let image else { throw CameraError(message:"Thumbnail decode failed") }
+    return image
 }

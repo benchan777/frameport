@@ -1,16 +1,5 @@
 import SwiftUI
 
-struct Preview {
-    let name: String
-    let photo: Bool
-    let image: NSImage?
-    init(_ v: Value) {
-        name = v["name"].string
-        photo = v["photo"].flag
-        image = Data(base64Encoded: v["image"].string).flatMap { NSImage(data: $0) }
-    }
-}
-
 extension Session {
     var count: Int { summary["count"].int }
     var pages: Int { max(1, (count + 23) / 24) }
@@ -28,60 +17,86 @@ extension Session {
         }
     }
 
-    func startGallery() {
+    // The main actor installs the sleeper before yielding. A page change,
+    // refresh, import transition or disconnect cancels it immediately.
+    func waitForGallery(_ milliseconds: Int) async {
+        let sleeper = Task { await pause(milliseconds) }
+        galleryWait = sleeper
+        await sleeper.value
+        galleryWait = nil
+    }
+
+    func updateMeters() {
+        meters?.cancel()
+        guard phase == .gallery, !minimized else { return }
         let id = generation
         let args = ["Version":version]
         meters = Task {
-            while id == generation && !offline {
+            while id == generation && !offline && !Task.isCancelled {
                 let bt = try? await request("wakeSignal")
+                guard !Task.isCancelled else { return }
                 let wi = try? await request("wifiSignal",args)
-                guard id == generation else { return }
-                signal = bt ?? Value()
-                wifi = wi ?? Value()
+                guard id == generation, !Task.isCancelled else { return }
+                let b = bt ?? Value(), w = wi ?? Value()
+                if !signal.matches(b) { signal = b }
+                if !wifi.matches(w) { wifi = w }
                 await pause(3000)
             }
         }
+    }
+
+    func startGallery() {
+        let id = generation
+        let args = ["Version":version]
+        updateMeters()
+        watchMemory()
         worker = Task {
             var rounds = 0, stable = 0
             var next = Date(), ping = Date()
             while generation == id && !offline {
-                if importing { await pause(200); continue }
+                if importing { await waitForGallery(60_000); continue }
                 do {
                     let scan = !summary["stalled"].flag && (summary["opening"].flag || summary["direct"].flag ||
                         (rounds < 36 && (summary["waiting"].flag || count == 0 || summary["expected"].int > count || stable < 5)))
-                    scanning = scan || !refresh.isEmpty
+                    let busy = scan || !refresh.isEmpty
+                    if scanning != busy { scanning = busy }
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
-                        if !refresh.isEmpty { previews.removeAll() }
+                        if !refresh.isEmpty { previews.removeAll(); visibleRevision &+= 1 }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
                         guard id == generation else { return }
                         stable = count == data["count"].int ? stable + 1 : 0
-                        summary = data
-                        page = min(page,pages-1)
+                        if !summary.matches(data) { summary = data }
+                        if page >= pages { page = pages-1 }
                         if !data["opening"].flag { rounds += 1 }
                         next = Date().addingTimeInterval(data["opening"].flag ? 0.01 : data["direct"].flag ? 0.12 : 0.85)
-                    } else if let i = (visible.lowerBound..<min(count,visible.upperBound+24)).first(where: { previews[$0] == nil }) {
+                    } else if let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure || minimized ? 0 : 24))).first(where: { previews[$0] == nil }) {
                         let v: Value
                         do {
                             v = try await request("preview",["Version":version,"Index":i,"Option":visible.contains(i) ? "" : "preload"])
                         } catch let error as CameraError where !error.offline {
                             guard id == generation else { return }
-                            previews[i] = Preview(Value(["name":"Preview unavailable","photo":false]))
+                            cache(Preview(name:"Preview unavailable",photo:false,image:nil), at:i)
                             selection.remove(i)
                             problem = error.message
                             continue
                         }
                         guard id == generation else { return }
-                        previews[i] = Preview(v)
+                        let image = await Preview.decode(v["image"].string)
+                        guard id == generation, !Task.isCancelled else { return }
+                        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image),at:i)
                         let day = v["day"].string
-                        if !day.isEmpty { observed[day] = min(observed[day] ?? i,i) }
+                        if !day.isEmpty && i < (observed[day] ?? Int.max) { observed[day] = i }
                         if !v["photo"].flag { selection.remove(i); base.remove(i) }
-                        if previews.count > 120 { previews = previews.filter { abs($0.key-page*24) < 60 } }
                     } else if count > 0 && Date() >= ping {
                         _ = try await request("keepAlive",args)
-                    } else { await pause(150); continue }
+                    } else {
+                        let deadline = min(scan ? next : Date.distantFuture, count > 0 ? ping : Date.distantFuture)
+                        await waitForGallery(max(1,Int(min(60,deadline.timeIntervalSinceNow)*1000)))
+                        continue
+                    }
                     ping = Date().addingTimeInterval(3)
                 } catch {
                     guard id == generation else { return }
@@ -132,7 +147,7 @@ extension Session {
                     while !Task.isCancelled {
                         if stopped { _ = try? await request("stopImport",args) }
                         if let sample = try? await request("importProgress",args), !Task.isCancelled, sample["size"].int > 0 {
-                            progress = sample
+                            if !progress.matches(sample) { progress = sample }
                         }
                         await pause(160)
                     }
@@ -203,15 +218,13 @@ struct Gallery: View {
             }.disabled(model.importing || model.offline)
             if model.importing { ImportPanel(model:model) }
             if model.count == 0 {
-                if let data = Data(base64Encoded:model.summary["cover"].string), let cover = NSImage(data:data) {
-                    Image(nsImage:cover).resizable().scaledToFit().frame(maxHeight:160)
-                }
+                GalleryCover(encoded:model.summary["cover"].string)
                 ContentUnavailableView(model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:186),spacing:12)],spacing:14) {
                     ForEach(model.visible,id:\.self) { i in
-                        let thumb = model.previews[i]
+                        let thumb = model.thumbnail(i)
                         let selected = model.selection.contains(i)
                         Button {
                             model.select(i,shift:NSEvent.modifierFlags.contains(.shift))
@@ -219,7 +232,7 @@ struct Gallery: View {
                             VStack {
                                 ZStack {
                                     Color(nsColor:.controlBackgroundColor)
-                                    if let image = thumb?.image { Image(nsImage:image).resizable().scaledToFit() }
+                                    if let image = thumb?.image { Image(decorative:image,scale:1).resizable().scaledToFit() }
                                     else if thumb == nil { ProgressView().controlSize(.small) }
                                     else { Image(systemName:"photo") }
                                 }.frame(height:146).clipShape(.rect(cornerRadius:10))
@@ -271,7 +284,7 @@ struct Gallery: View {
                 HStack {
                 Button("Select all") {
                     model.anchor = nil
-                    model.selection.formUnion(model.visible.filter { model.previews[$0]?.photo != false })
+                    model.selection.formUnion(model.visible.filter { model.thumbnail($0)?.photo != false })
                 }.help("Select all photos on this page")
                 Button("Clear") { model.selection.removeAll(); model.anchor = nil }.disabled(model.selection.isEmpty)
                 Divider().frame(height:18)
