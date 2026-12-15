@@ -35,7 +35,7 @@ func TestMobilePage(t *testing.T) {
 func TestMobileFeedback(t *testing.T) {
 	html := mobileHTML()
 	for _, hook := range []string{
-		"if(one)feedback('tap')", "if(r.SetupFailed)setupFailed()", "if(run===session)setupFailed()",
+		"if(one)feedback('tap')", "if(r.SetupFailed)setupFailed()", "if(run===session){setupFailed();phase(0,e.message,'failed')}",
 		"enter(await api('connect'));feedback('success')", "setupFailed();available(true)",
 		"if(j.Stage==='manual'&&!j.Busy)setupFailed()", "if(complete)feedback('success');else if(failed&&!cancel)",
 		"if(running&&s.Completed)feedback('success')", "if(page!==Math.floor(i/size))feedback('tick')",
