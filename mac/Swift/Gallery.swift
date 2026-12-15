@@ -52,6 +52,7 @@ extension Session {
                     scanning = scan || !refresh.isEmpty
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
+                        if !refresh.isEmpty { previews.removeAll() }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
@@ -62,12 +63,21 @@ extension Session {
                         if !data["opening"].flag { rounds += 1 }
                         next = Date().addingTimeInterval(data["opening"].flag ? 0.01 : data["direct"].flag ? 0.12 : 0.85)
                     } else if let i = (visible.lowerBound..<min(count,visible.upperBound+24)).first(where: { previews[$0] == nil }) {
-                        let v = try await request("preview",["Version":version,"Index":i,"Option":visible.contains(i) ? "" : "preload"])
+                        let v: Value
+                        do {
+                            v = try await request("preview",["Version":version,"Index":i,"Option":visible.contains(i) ? "" : "preload"])
+                        } catch let error as CameraError where !error.offline {
+                            guard id == generation else { return }
+                            previews[i] = Preview(Value(["name":"Preview unavailable","photo":false]))
+                            selection.remove(i)
+                            problem = error.message
+                            continue
+                        }
                         guard id == generation else { return }
                         previews[i] = Preview(v)
                         let day = v["day"].string
                         if !day.isEmpty { observed[day] = min(observed[day] ?? i,i) }
-                        if !v["photo"].flag { selection.remove(i) }
+                        if !v["photo"].flag { selection.remove(i); base.remove(i) }
                         if previews.count > 120 { previews = previews.filter { abs($0.key-page*24) < 60 } }
                     } else if count > 0 && Date() >= ping {
                         _ = try await request("keepAlive",args)
@@ -81,6 +91,24 @@ extension Session {
                 }
             }
         }
+    }
+
+    // A cancelled transfer returns a normal response so the UI can keep a
+    // usable session, or show cached previews if the socket had to be closed.
+    func completePhoto(_ saved: Value, index: Int) -> Bool {
+        if saved["stopped"].flag {
+            stopped = true
+            offline = saved["offline"].flag
+            return false
+        }
+        guard !saved["name"].string.isEmpty && saved["size"].int > 0 else {
+            problem = "The camera did not confirm a saved file."
+            return false
+        }
+        done += 1
+        message = saved["name"].string
+        selection.remove(index)
+        return true
     }
 
     func importPhotos() {
@@ -111,15 +139,13 @@ extension Session {
                 }
                 defer { monitor.cancel() }
                 do {
-                    if previews[i] == nil {
+                    if previews[i]?.photo != true {
                         let check = try await request("photoType",args)
                         if !check.flag { selection.remove(i); total -= 1; continue }
                     }
                     guard !stopped else { break }
                     let saved = try await request("import",args)
-                    done += 1
-                    message = saved["name"].string
-                    selection.remove(i)
+                    guard completePhoto(saved,index:i) else { break }
                 } catch {
                     if !stopped || (error as? CameraError)?.offline == true { fail(error) }
                     break
@@ -147,7 +173,7 @@ struct ImportPanel: View {
         let overall = (Double(model.done)+fraction)/Double(max(model.total,1))
         VStack(alignment:.leading,spacing:8) {
             HStack {
-                Text("\(model.done) of \(model.total) saved").bold()
+                Text("\(model.done) of \(model.total) saved · \(Int(overall*100))%").bold()
                 Spacer()
                 Text(eta(Date().timeIntervalSince(model.started)*(1-overall)/overall))
                 Button(model.stopped ? "Stopping…" : "Stop", role:.destructive) { model.stopped = true }.disabled(model.stopped)
@@ -157,7 +183,7 @@ struct ImportPanel: View {
                 Text(p["name"].string).lineLimit(1)
                 Spacer()
                 if size > 0 {
-                    Text("\(bytes(received)) of \(bytes(size))")
+                    Text("\(bytes(received)) of \(bytes(size)) · \(Int(fraction*100))%")
                     if rate > 0 { Text(String(format:"%.2f MB/s",rate)); Text(eta(Double(size-received)/1e6/rate)) }
                 }
             }
@@ -188,6 +214,9 @@ struct Gallery: View {
             }.disabled(model.importing || model.offline)
             if model.importing { ImportPanel(model:model) }
             if model.count == 0 {
+                if let data = Data(base64Encoded:model.summary["cover"].string), let cover = NSImage(data:data) {
+                    Image(nsImage:cover).resizable().scaledToFit().frame(maxHeight:160)
+                }
                 ContentUnavailableView(model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {

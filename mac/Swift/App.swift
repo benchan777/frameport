@@ -30,6 +30,14 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
                     }
                 }
         }.defaultSize(width:1024,height:716)
+        .commands {
+            CommandGroup(after:.appInfo) {
+                Link("Frameport on GitHub",destination:URL(string:"https://github.com/benchan777/frameport")!)
+                Button("Open licenses") {
+                    if let url = Bundle.main.url(forResource:"Notices",withExtension:"txt") { NSWorkspace.shared.open(url) }
+                }
+            }
+        }
         Settings {
             NativeSettings(model:model).preferredColorScheme(model.appearance)
         }
@@ -66,7 +74,7 @@ struct MainView: View {
             ToolbarItem(placement:.principal) {
                 HStack {
                     if model.phase == .gallery { Text(model.offline ? "X-E5 · Offline" : "X-E5 · Gallery connected") }
-                    if !model.signal["Origin"].string.isEmpty { Text(model.signal["Origin"].string) }
+                    if !model.origin.isEmpty { Text(model.origin).foregroundStyle(.secondary) }
                     if model.signal["DBM"].int < 0 { Label("BT \(model.signal["DBM"].int) dBm",systemImage:"antenna.radiowaves.left.and.right") }
                     if model.wifi["dbm"].int < 0 { Label("\(model.wifi["dbm"].int) dBm",systemImage:"wifi").help(model.wifi["details"].string) }
                 }.font(.callout.monospacedDigit()).labelStyle(.titleAndIcon)

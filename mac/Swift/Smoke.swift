@@ -11,6 +11,7 @@ import SwiftUI
         _ = try await request("backupConfirm",["Ticket":"expired"])
         preconditionFailure("Accepted a stale confirmation")
     } catch let error as CameraError { precondition(error.message.contains("expired")) }
+    precondition(NSImage(named:"XE5") != nil, "Missing camera art")
     let test = Session()
     test.summary = Value(["count":49,"dates":["2026-12-01":24]])
     test.select(2,shift:false)
@@ -18,6 +19,11 @@ import SwiftUI
     precondition(test.selection == Set(2...7))
     test.select(4,shift:true)
     precondition(test.selection == Set(2...4))
+    let cancelled = Value(["stopped":true,"offline":true])
+    precondition(!test.completePhoto(cancelled,index:2) && test.done == 0 && test.selection.contains(2) && test.offline)
+    test.stopped = false
+    test.offline = false
+    precondition(test.completePhoto(Value(["name":"sample.RAF","size":100]),index:2) && test.done == 1 && !test.selection.contains(2))
     test.page = 2
     precondition(test.visible == 48..<49 && test.pages == 3 && test.dates["2026-12-01"] == 24)
     test.importing = true

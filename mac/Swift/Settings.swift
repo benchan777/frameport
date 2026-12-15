@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NativeSettings: View {
     @Bindable var model: Session
+    @AppStorage("macSettingsSection") private var section = 0
     @State private var usage = ""
     @State private var result = ""
     @State private var interval = Value()
@@ -49,8 +50,8 @@ struct NativeSettings: View {
 
     var body: some View {
         VStack {
-            TabView {
-                Tab("General",systemImage:"gearshape") {
+            TabView(selection:$section) {
+                Tab("General",systemImage:"gearshape",value:0) {
                     Form {
                         Picker("Appearance",selection:Binding(get:{model.theme},set:{ value in
                             perform { _ = try await request("appearance",["Theme":value]); model.theme = value }
@@ -65,7 +66,7 @@ struct NativeSettings: View {
                         }
                     }
                 }
-                Tab("Storage",systemImage:"internaldrive") {
+                Tab("Storage",systemImage:"internaldrive",value:1) {
                     Form {
                         Section("Import destination") {
                             Text(model.folder).textSelection(.enabled)
@@ -89,7 +90,7 @@ struct NativeSettings: View {
                         }
                     }
                 }
-                Tab("Advanced",systemImage:"slider.horizontal.3") {
+                Tab("Advanced",systemImage:"slider.horizontal.3",value:2) {
                     Form {
                         Section("Diagnostics") {
                             Toggle("Record diagnostics",isOn:preference("diagnosticLogging",\.diagnostics))

@@ -52,6 +52,15 @@ enum Tool: String, Identifiable {
     var meters: Task<Void,Never>?
     var ready = false
 
+    var origin: String {
+        switch signal["Origin"].string {
+        case "already on": return "Already on"
+        case "sleep": return "Woke from sleep"
+        case "implicit": return "Likely woke from standby"
+        case "": return ""
+        default: return "Woke from standby"
+        }
+    }
     var ip: String { address.isEmpty ? "192.168.0.1" : address }
     var appearance: ColorScheme? { theme == "auto" ? nil : (theme == "dark" ? .dark : .light) }
     func load() async throws {

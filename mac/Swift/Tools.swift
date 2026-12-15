@@ -157,6 +157,12 @@ struct CameraTool: View {
         if !stats.fields.isEmpty {
             Text("Firmware \(stats["Firmware"].string) · \(stats["Lens"].string)")
             Text(stats["ReadAt"].string).font(.caption).foregroundStyle(.secondary)
+            let counts = stats["Counters"]
+            ForEach(["total_shot_count","rear_curtain_shutter_count","electronic_shutter_count","lens_attachment_count"],id:\.self) { key in
+                if !counts[key].string.isEmpty {
+                    LabeledContent(key.replacingOccurrences(of:"_",with:" ").capitalized,value:counts[key].int.formatted())
+                }
+            }
             Button(expanded.count == groups.count ? "Collapse all" : "Expand all") {
                 expanded = expanded.count == groups.count ? [] : Set(groups)
             }
