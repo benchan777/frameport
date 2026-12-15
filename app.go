@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var appVersion = "0.43.7"
+var appVersion = "0.44.0"
 var bleAction func(string) (any, error)
 var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
@@ -153,9 +153,15 @@ type request struct {
 	Stopped               bool
 }
 
+var desktopAction func(request) (any, error)
+var archiveDiagnostics func(*camera)
+
 func disconnect() {
 	activeSignal.Store(nil)
 	if cam != nil {
+		if archiveDiagnostics != nil && !diagnosticsOff.Load() {
+			archiveDiagnostics(cam)
+		}
 		cam.call(0x1003, nil)
 		cam.Close()
 		cam = nil
@@ -163,6 +169,9 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
+	if desktopAction != nil && strings.HasPrefix(q.Action, "mac") {
+		return desktopAction(q)
+	}
 	if diagnosticsOff.Load() {
 		switch q.Action {
 		case "wakeReport", "copyWake", "transferLog", "copyTransfer", "copyDiagnostics", "diagnostics":

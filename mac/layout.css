@@ -1,0 +1,31 @@
+#settings{font-size:0;gap:0;padding:8px 10px}
+header #settings svg{display:block}
+#cameraTools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+#cameraTools button{justify-content:center;min-height:44px}
+#cameraTools svg{display:block}
+#setup:has(#stop:not([hidden])) #cameraTools,#setup:has(#stop[hidden]) #quickHelp,
+#setup .art p,#setup .manualSteps p,#wakeDetails,#joinDebug,#backupDebug,#statsDetails,#diag{display:none!important}
+#setup .art{justify-content:space-evenly;padding-block:24px}
+#setup .steps{padding:24px 30px}
+#setup.quick #quickStart{width:100%}
+#setup.quick .macConnect{justify-content:center;gap:4px;flex-wrap:wrap}
+#connectionTips{margin:14px 2px 18px}
+#connectionTips summary{cursor:pointer;font-weight:550}
+#connectionTips p,#connectionTips #quickWarning{margin:8px 0}
+#savedTitle>b{margin-right:auto}
+#backupItems select{width:48px;height:30px;border:1px solid var(--line);border-radius:7px;background-color:var(--panel);color:var(--ink);cursor:pointer}
+#statsWork,#stats[data-working] :is(.statHead,#statsHelp,#statsResult,#statsClose),#backups[data-working] :is(#backupHelp,#backupClose){display:none}
+#stats[data-working] #statsWork{display:block}
+#statsWork,#backupWork{background:var(--soft);border-radius:12px;padding:18px;margin-top:16px}
+.macLink{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
+#statsAmount,#backupAmount{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+#statsStop:not([hidden]),#backupStop:not([hidden]){display:block;margin:16px 0 0 auto}
+#backupConfirmBox .row{justify-content:flex-end}
+#statsBar,#backupBar{width:100%;margin:5px 0 8px}
+#statsBar:indeterminate{background:linear-gradient(90deg,var(--track) 35%,var(--accent),var(--track) 65%);background-size:250% 100%;animation:backupSweep 1.8s infinite}
+@media(prefers-reduced-motion:reduce){#statsBar,#backupBar{animation:none}}
+#cameraTools button svg{display:block}
+#stats[data-working] #statsMessage{display:none}
+#statsBar:indeterminate::-webkit-progress-bar,#backupBar:indeterminate::-webkit-progress-bar{background:transparent}
+#statsBar::-webkit-progress-value,#backupBar::-webkit-progress-value{transition:none}
+#setup #pairingTip{margin:6px 0;color:var(--muted);font-size:13px}

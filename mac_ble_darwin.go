@@ -96,7 +96,7 @@ func failPair(reason string) {
 	}
 	wait.advance()
 	step = "failed"
-	report(reason + " Choose Stop and restart pairing.")
+	update(radio{RAW: rawBLE, Link: link, SetupFailed: true, Message: reason + " Choose Stop and restart pairing."})
 }
 func resetRadio() {
 	if measurement != nil {
@@ -267,6 +267,8 @@ func command(self ID, _ SEL, arg ID) {
 		checkLocation(self, action == "wifiPermission")
 	case "appearance":
 		applyAppAppearance()
+	case "macImport", "macExport":
+		backupPath <- chooseBackupFile(action == "macExport")
 	case "choose":
 		panel := msg(cls("NSOpenPanel"), "openPanel")
 		msg(panel, "setCanChooseDirectories:", true)

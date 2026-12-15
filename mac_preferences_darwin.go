@@ -10,10 +10,15 @@ import (
 var prefsDelegate, prefsWin, prefsBar, aboutWin ID
 var prefsURL, currentPane string
 var paneNames = []string{"General", "Storage", "Advanced"}
-var paneHeights = map[string]float64{"General": 264, "Storage": 284, "Advanced": 402}
+var paneHeights = map[string]float64{"General": 264, "Storage": 284, "Advanced": 462}
 var controls map[string]ID
 
+var logWindow, logText ID
+var reportNames = []string{"Bluetooth wake", "Wi-Fi connection", "Gallery", "Photo transfer", "Camera stats", "Backup & Restore"}
+
 type preferenceState struct {
+	Report, Command                                                     string
+	ReportIndex                                                         int
 	Pane, Theme, Folder, Cache, Result, Notice                          string
 	Open, Working, Gallery, Restore, Logs, Busy, Blocked, Running, Copy bool
 }
@@ -29,6 +34,9 @@ func addPreferenceMethods(m map[string]any) {
 	m["userContentController:didReceiveScriptMessage:"] = preferenceMessage
 	m["windowWillClose:"] = func(_ ID, _ SEL, n ID) {
 		if msg(n, "object") == mainWindow {
+			if logWindow != 0 {
+				msg(logWindow, "close")
+			}
 			if prefsWin != 0 {
 				msg(prefsWin, "close")
 			}
@@ -177,11 +185,22 @@ func selectPane(name string) {
 	case "Advanced":
 		check("diagnosticLogging", "Record diagnostics", 20)
 		hint("Enable before connecting. Troubleshooting logs stay in memory until replaced or you quit. Copies you save separately can remain.", 48)
-		heading("Bluetooth interval test", 108)
-		hint("Leave the paired X-E5 off with Connect While Power Off enabled. This test listens for 60 seconds without waking the camera.", 134)
-		button("measure", "Measure Interval", 20, 183, 164)
-		button("copyInterval", "Copy Interval Log", 190, 183, 164)
-		controls["result"] = macLabel(view, "", row(229, 124), false)
+		heading("Diagnostics", 94)
+		picker := msg(msg(cls("NSPopUpButton"), "alloc"), "initWithFrame:pullsDown:", rect{20, h - 154, 220, 32}, false)
+		for _, name := range reportNames {
+			msg(picker, "addItemWithTitle:", str(name))
+		}
+		msg(picker, "setAccessibilityLabel:", str("Diagnostic report"))
+		msg(view, "addSubview:", picker)
+		msg(picker, "release")
+		controls["picker"] = picker
+		button("viewLog", "View Log", 244, 122, 110)
+		button("copyLog", "Copy Log", 360, 122, 120)
+		heading("Bluetooth interval test", 181)
+		hint("Leave the paired X-E5 off with Connect While Power Off enabled. This test listens for 60 seconds without waking the camera.", 207)
+		button("measure", "Measure Interval", 20, 252, 164)
+		button("copyInterval", "Copy Interval Log", 190, 252, 164)
+		controls["result"] = macLabel(view, "", row(295, 124), false)
 		msg(controls["result"], "setSelectable:", true)
 	}
 	for _, c := range controls {
@@ -218,6 +237,24 @@ func preferenceMessage(_ ID, _ SEL, _ ID, message ID) {
 	if s.Pane != currentPane || currentPane == "" {
 		return
 	}
+	if s.Command != "" {
+		if currentPane == "Advanced" && !diagnosticsOff.Load() && s.ReportIndex >= 0 && s.ReportIndex < len(reportNames) && s.Report != "" {
+			switch s.Command {
+			case "viewLog":
+				showDiagnosticLog(reportNames[s.ReportIndex], s.Report)
+			case "copyLog":
+				board := msg(cls("NSPasteboard"), "generalPasteboard")
+				msg(board, "clearContents")
+				ok := objc.Send[bool](board, sel("setString:forType:"), str(s.Report), str("public.utf8-plain-text"))
+				result := "Could not copy the report."
+				if ok {
+					result = reportNames[s.ReportIndex] + " log copied."
+				}
+				msg(controls["notice"], "setStringValue:", str(result))
+			}
+		}
+		return
+	}
 	for _, c := range controls {
 		msg(c, "setEnabled:", !s.Working)
 	}
@@ -238,6 +275,12 @@ func preferenceMessage(_ ID, _ SEL, _ ID, message ID) {
 		msg(controls["choose"], "setEnabled:", !s.Working && !s.Busy)
 	case "Advanced":
 		msg(controls["diagnosticLogging"], "setState:", s.Logs)
+		for _, key := range []string{"picker", "viewLog", "copyLog"} {
+			msg(controls[key], "setEnabled:", s.Logs && !s.Working)
+		}
+		if !s.Logs && logWindow != 0 {
+			msg(logWindow, "close")
+		}
 		title := "Measure Interval"
 		if s.Running {
 			title = "Cancel Test"
@@ -260,8 +303,15 @@ func preferenceAction(_ ID, _ SEL, sender ID) {
 	}
 	op := text(msg(sender, "identifier"))
 	switch op {
+	case "viewLog", "copyLog":
+		if currentPane == "Advanced" && controls[op] == sender {
+			i := int(msg(controls["picker"], "indexOfSelectedItem"))
+			if i >= 0 && i < len(reportNames) {
+				prefCommand(op + string(rune('0'+i)))
+			}
+		}
 	case "repository":
-		msg(msg(cls("NSWorkspace"), "sharedWorkspace"), "openURL:", msg(cls("NSURL"), "URLWithString:", str("https://github.com/xiliav/frameport")))
+		msg(msg(cls("NSWorkspace"), "sharedWorkspace"), "openURL:", msg(cls("NSURL"), "URLWithString:", str("https://github.com/benchan777/frameport")))
 	case "licenses":
 		url := msg(msg(cls("NSBundle"), "mainBundle"), "URLForResource:withExtension:", str("Notices"), str("txt"))
 		if url != 0 {
@@ -291,4 +341,43 @@ func showAbout(_ ID, _ SEL, _ ID) {
 		macButton(v, "Acknowledgements & Licenses", "licenses", rect{132, 22, 252, 32}, false)
 	}
 	msg(aboutWin, "makeKeyAndOrderFront:", ID(0))
+}
+
+func chooseBackupFile(export bool) string {
+	var panel ID
+	if export {
+		panel = msg(cls("NSSavePanel"), "savePanel")
+		msg(panel, "setNameFieldStringValue:", str("X-E5 Backup.fpbackup"))
+		msg(panel, "setCanCreateDirectories:", true)
+		msg(panel, "setTitle:", str("Export Backup"))
+		msg(panel, "setMessage:", str("Choose a new filename. Existing backups are never overwritten."))
+	} else {
+		panel = msg(cls("NSOpenPanel"), "openPanel")
+		msg(panel, "setCanChooseDirectories:", false)
+		msg(panel, "setAllowsMultipleSelection:", false)
+		msg(panel, "setPrompt:", str("Import"))
+	}
+	msg(panel, "setAllowedFileTypes:", msg(cls("NSArray"), "arrayWithObject:", str("fpbackup")))
+	if msg(panel, "runModal") == 1 {
+		return text(msg(msg(panel, "URL"), "path"))
+	}
+	return ""
+}
+
+func showDiagnosticLog(name, report string) {
+	if logWindow == 0 {
+		logWindow = auxiliary("Diagnostics", 700, 460)
+		msg(logWindow, "setDelegate:", prefsDelegate)
+		scroll := msg(cls("NSTextView"), "scrollableTextView")
+		msg(scroll, "setFrame:", rect{0, 0, 700, 460})
+		msg(msg(logWindow, "contentView"), "addSubview:", scroll)
+		logText = msg(scroll, "documentView")
+		msg(logText, "setEditable:", false)
+		msg(logText, "setSelectable:", true)
+		msg(logText, "setFont:", msg(cls("NSFont"), "monospacedSystemFontOfSize:weight:", float64(12), float64(0)))
+	}
+	msg(logWindow, "setTitle:", str(name+" · Diagnostic snapshot"))
+	msg(logText, "setString:", str(report))
+	msg(logText, "scrollToBeginningOfDocument:", ID(0))
+	msg(logWindow, "makeKeyAndOrderFront:", ID(0))
 }

@@ -42,6 +42,19 @@
    return
   }
   if(working||!pane)return
+  if(/^(viewLog|copyLog)[0-5]$/.test(op)){
+   if(pane!=='Advanced'||!$('diagnosticLogging').checked)return
+   const reportIndex=Number(op.slice(-1)),command=op.slice(0,-1)
+   const sources=[()=>api('wakeReport'),()=>$('joinLog').textContent,()=>api('macGallery'),
+    ()=>api('macPhoto'),()=>$('statsLog').textContent,()=>$('backupLog').textContent]
+   working=true;notice='';render()
+   let report=''
+   try{report=await sources[reportIndex]()||'';if(!report)notice='No log recorded yet for this activity.'}
+   catch(e){notice=e.message}
+   finally{working=false;render()}
+   if(pane==='Advanced'&&report&&$('diagnosticLogging').checked)send({pane,command,reportIndex,report})
+   return
+  }
   working=true;notice='';render()
   try{
    if(['light','dark','auto'].includes(op)){
@@ -51,7 +64,7 @@
     input.checked=!input.checked
     await input.onchange()
     notice=$('settingsError').textContent
-    if(op==='diagnosticLogging')pollDiagnostics()
+    if(op==='diagnosticLogging'){pollDiagnostics();updateConnectionCopy()}
    }else if(op==='choose'&&!$('choose').disabled)await destination('choose')
    else if(op==='show')await api('show')
    else if(op==='clearThumbs'){

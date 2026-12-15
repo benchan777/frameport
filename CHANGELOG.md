@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.44.0 · Mac
+
+- Moved Camera stats and Backup & Restore below the connection panel and kept Settings in the header. Grouped connection tips beneath the main and manual actions.
+- Added live byte counts for stats and backup reads, restore progress by percentage and a Cancel button during connection setup.
+- Added native backup import and export. Restore stays visible beside a menu for renaming, exporting and deleting copies.
+- Centralized six diagnostic reports in Settings → Advanced and retained the latest gallery and photo logs in memory after disconnecting.
+
 ## 0.43.7 · Mac and Android
 
 - Bluetooth diagnostics distinguish sleep (switch ON) from standby (switch OFF) after disconnecting. Listening ends on the first valid startup broadcast from the same camera.
