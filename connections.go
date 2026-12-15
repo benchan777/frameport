@@ -15,7 +15,7 @@ import (
 // Read on the transfer and Bluetooth paths without taking the preferences lock.
 var diagnosticsOff atomic.Bool
 
-type connectionSettings struct{ Gallery, Restore, Diagnostics bool }
+type connectionSettings struct{ Gallery, Restore, Diagnostics, DateFolders bool }
 
 func applyConnections(v connectionSettings) {
 	options.connectionSettings = v
@@ -25,7 +25,7 @@ func applyConnections(v connectionSettings) {
 var options = struct {
 	sync.Mutex
 	connectionSettings
-}{connectionSettings: connectionSettings{true, true, false}}
+}{connectionSettings: connectionSettings{true, true, false, false}}
 
 func preferences() connectionSettings {
 	options.Lock()
@@ -36,7 +36,7 @@ func settingsFile() string { return filepath.Join(filepath.Dir(preference), "con
 func loadConnections() {
 	options.Lock()
 	defer options.Unlock()
-	v := connectionSettings{true, true, false}
+	v := connectionSettings{true, true, false, false}
 	if data, e := os.ReadFile(settingsFile()); e == nil {
 		candidate := v
 		if json.Unmarshal(data, &candidate) == nil {
@@ -54,6 +54,8 @@ func setOption(name string, on bool) error {
 		v.Diagnostics = on
 	case "autoGallery":
 		v.Gallery = on
+	case "dateFolders":
+		v.DateFolders = on
 	case "restore":
 		v.Restore = on
 	default:

@@ -23,6 +23,15 @@ enum Tool: String, Identifiable {
     var folder = ""
     var theme = "auto"
     var autoGallery = true
+    var dateFolders = false
+    var format = "All"
+    var rows: [Value]?
+    var viewID = 0
+    var checking = ""
+    var marked = Set<Int>()
+    var plan: ImportPlan?
+    var viewing: Int? { didSet { galleryWait?.cancel() } }
+    @ObservationIgnored var checkTask: Task<Void,Never>?
     var restore = true
     var diagnostics = false
     var tool: Tool?
@@ -100,6 +109,7 @@ enum Tool: String, Identifiable {
         let prefs = try await request("preferences")
         theme = prefs["theme"].string
         autoGallery = prefs["options"]["Gallery"].flag
+        dateFolders = prefs["options"]["DateFolders"].flag
         restore = prefs["options"]["Restore"].flag
         diagnostics = prefs["options"]["Diagnostics"].flag
         folder = try await request("destination").string
@@ -203,6 +213,7 @@ enum Tool: String, Identifiable {
     func leave() {
         guard !importing, phase == .connecting || phase == .opening || phase == .gallery else { return }
         phase = .leaving
+        cancelCheck(); viewing = nil; plan = nil; marked = []; resetView()
         generation += 1
         sessionTask?.cancel()
         worker?.cancel()

@@ -122,6 +122,20 @@ final class Storage {
             if(size==0||transfer(in,out,size)!=size)throw new IOException();
         }
     }
+    private Uri subfolder(Uri parent,String part) throws IOException {
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(parent,DocumentsContract.getDocumentId(parent));
+        String[] fields={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try(Cursor c=resolver.query(children,fields,null,null,null)){
+            if(c==null)throw new IOException();
+            while(c.moveToNext())if(part.equals(c.getString(1))){
+                if(!DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)))throw new IOException();
+                return DocumentsContract.buildDocumentUriUsingTree(parent,c.getString(0));
+            }
+        }
+        Uri dir=DocumentsContract.createDocument(resolver,parent,DocumentsContract.Document.MIME_TYPE_DIR,part);
+        if(dir==null)throw new IOException();
+        return dir;
+    }
     private void save(JSONObject q){
         String title=q.optString("Text");
         Uri t=tree(),doc=null;
@@ -130,12 +144,19 @@ final class Storage {
             String ext=title.substring(title.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
             String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
             if(mime==null)mime="application/octet-stream";
-            if(t!=null)doc=DocumentsContract.createDocument(resolver,root(t),mime,title);
+            String day=q.optString("Host","");
+            if(!day.isEmpty()&&!day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new IOException();
+            String suffix=day.isEmpty()?"":day.substring(0,4)+"/"+day+"/";
+            if(t!=null){
+                Uri dir=root(t);
+                if(!day.isEmpty())dir=subfolder(subfolder(dir,day.substring(0,4)),day);
+                doc=DocumentsContract.createDocument(resolver,dir,mime,title);
+            }
             else{
                 ContentValues values=new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME,title);
                 values.put(MediaStore.MediaColumns.MIME_TYPE,mime);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Frameport/");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Frameport/"+suffix);
                 values.put(MediaStore.MediaColumns.IS_PENDING,1);
                 doc=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
             }

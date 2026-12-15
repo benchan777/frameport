@@ -70,6 +70,7 @@ struct MainView: View {
                 Button("Show in Finder") { model.destination("show") }
             }.foregroundStyle(.secondary).padding().disabled(model.importing)
         }
+        .overlay { if model.viewing != nil { PhotoViewer(model:model) } }
         .background(WindowSizing(gallery:model.phase == .gallery, model:model))
         .toolbar {
             if model.phase == .gallery {

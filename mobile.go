@@ -94,8 +94,8 @@ func mobileRPC(op int, b []byte) []byte {
 			loadAppearance()
 			loadConnections()
 			bluetooth = mobileBluetooth
-			publishPhoto = func(path, name string) (string, error) {
-				r, e := dispatch(context.Background(), 5*time.Minute, deviceCall{Op: "save", Key: path, Text: name})
+			publishPhoto = func(path, name, day string) (string, error) {
+				r, e := dispatch(context.Background(), 5*time.Minute, deviceCall{Op: "save", Key: path, Text: name, Host: day})
 				if m := activeImport.Load(); m != nil && m.trace != nil && (r.Key == "Downloads" || r.Key == "chosen folder") {
 					m.trace.destination = r.Key
 				}

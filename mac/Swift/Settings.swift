@@ -87,6 +87,8 @@ struct NativeSettings: View {
                 Tab("Storage",systemImage:"internaldrive",value:1) {
                     Form {
                         Section("Import destination") {
+                            Toggle("Organize by shooting date",isOn:preference("dateFolders",\.dateFolders))
+                            Text("Year / YYYY-MM-DD. Undated photos stay in the destination folder.").font(.caption)
                             Text(model.folder).textSelection(.enabled)
                             HStack {
                                 Button("Choose folder…") { model.destination("choose") }

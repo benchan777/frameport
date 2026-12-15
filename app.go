@@ -54,7 +54,7 @@ var bluetooth = func(string) {}
 // Android binds the camera socket to a local-only Wi-Fi network and
 // publishes verified files through the system document provider.
 var dialCamera = net.DialTimeout
-var publishPhoto func(string, string) (string, error)
+var publishPhoto func(string, string, string) (string, error)
 
 func photo(n string) bool {
 	switch strings.ToLower(filepath.Ext(n)) {
@@ -116,7 +116,11 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 		defer func() { d.publish = time.Since(start) }()
 	}
 	if publishPhoto != nil {
-		return publishPhoto(f.Name(), name)
+		day := ""
+		if d != nil {
+			day = d.day
+		}
+		return publishPhoto(f.Name(), name, day)
 	}
 	ext := filepath.Ext(name)
 	for i := 0; i < 10000; i++ {
@@ -137,6 +141,7 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 }
 
 type request struct {
+	Indices               []int
 	nativeImage           *[]byte // Native preview output. Never populated by JSON.
 	cameraRoute           int64   // Set by Android after it selects the camera network.
 	ID, Name, Ticket      string
@@ -394,6 +399,13 @@ func action(q request) (any, error) {
 			cam.traceLine(fmt.Sprintf("Import batch · %s · %d of %d saved", state, q.Done, q.Count))
 		}
 		return true, nil
+	case "catalogue":
+		if cam == nil || version != q.Version {
+			return nil, errors.New("reconnect to the camera")
+		}
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
+		return cam.catalogue(q)
 	case "keepAlive":
 		if cam == nil || version != q.Version {
 			return nil, errors.New("reconnect to the camera")
@@ -430,6 +442,7 @@ func action(q request) (any, error) {
 			return cam.summary()["details"], nil
 		}
 		if q.Action == "refreshGallery" || q.Action == "clearFilter" {
+			cam.library = nil
 			cam.stalled = false
 			cam.verifiedPreviews = nil
 			cam.busyHits = 0
@@ -452,6 +465,18 @@ func action(q request) (any, error) {
 	}
 	id := cam.ids[q.Index]
 	switch q.Action {
+	case "largePreview":
+		if q.nativeImage == nil {
+			return nil, errors.New("preview unavailable")
+		}
+		activeScan.Store(&scanningConn{cam.Conn, version})
+		defer activeScan.Store(nil)
+		b, e := cam.largePreview(id)
+		if e != nil {
+			return nil, e
+		}
+		*q.nativeImage = b
+		return map[string]any{"ok": true}, nil
 	case "preview", "photoType":
 		if q.Option != "preload" {
 			activeScan.Store(&scanningConn{cam.Conn, version})
@@ -463,7 +488,9 @@ func action(q request) (any, error) {
 			if record, ok := cam.verifiedPreviews[id]; ok {
 				if data := readPreview(record.key, true); data != nil {
 					cam.traceLine("Thumbnail cache hit · session metadata")
-					return record.response(q, data), nil
+					result := record.response(q, data)
+					result["saved"] = cam.imported(cam.library[id].key)
+					return result, nil
 				}
 				delete(cam.verifiedPreviews, id)
 			}
@@ -514,7 +541,10 @@ func action(q request) (any, error) {
 			}
 			cam.verifiedPreviews[id] = record
 		}
-		return record.response(q, b), nil
+		m := cam.identify(id, name, cam.lastInfo)
+		result := record.response(q, b)
+		result["saved"] = cam.imported(m.key)
+		return result, nil
 	case "import":
 		return importOriginal(q, id)
 	}
@@ -575,6 +605,21 @@ func importOriginal(q request, id uint32) (result any, err error) {
 	if e != nil {
 		return nil, e
 	}
+	m, ok := cam.library[id]
+	if !ok {
+		m = cam.identify(id, name, cam.lastInfo)
+	}
+	dir := folder
+	if preferences().DateFolders && m.Day != "" {
+		if publishPhoto == nil {
+			dir, e = datedFolder(folder, m.Day)
+			if e != nil {
+				return nil, e
+			}
+		} else {
+			d.day = m.Day
+		}
+	}
 	state = "opening destination"
 	d.setup = time.Since(start)
 	meter = &importMeter{version: version, index: q.Index, token: q.Token, name: name, total: size}
@@ -584,7 +629,7 @@ func importOriginal(q request, id uint32) (result any, err error) {
 	cam.meter = meter
 	activeImport.Store(meter)
 	defer func() { activeImport.Store(nil); cam.meter = nil }()
-	saved, err := saveTracked(folder, name, size, func(w io.Writer) error {
+	saved, err := saveTracked(dir, name, size, func(w io.Writer) error {
 		state = "download"
 		started := time.Now()
 		if meter.trace == nil {
@@ -603,7 +648,7 @@ func importOriginal(q request, id uint32) (result any, err error) {
 		return nil, err
 	}
 	state = "saved"
-	return map[string]any{"name": saved, "size": size, "rate": mbps(size, d.download)}, nil
+	return map[string]any{"tracked": cam.markSaved(m.key), "name": saved, "size": size, "rate": mbps(size, d.download)}, nil
 }
 
 func (r previewRecord) response(q request, data []byte) map[string]any {

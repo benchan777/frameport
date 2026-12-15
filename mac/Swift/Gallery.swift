@@ -23,11 +23,12 @@ struct PendingBatch {
 }
 
 extension Session {
-    var count: Int { summary["count"].int }
+    var count: Int { rows?.count ?? cameraCount }
     var pages: Int { max(1, (count + 23) / 24) }
     var visible: Range<Int> { min(count,page*24)..<min(count,page*24+24) }
     var dates: [String:Int] {
-        observed.merging(summary["dates"].raw as? [String:Int] ?? [:]) { _, indexed in indexed }
+        if rows != nil { return observed }
+        return observed.merging(summary["dates"].raw as? [String:Int] ?? [:]) { _, indexed in indexed }
     }
     func select(_ index: Int, shift: Bool) {
         if shift, let anchor {
@@ -76,15 +77,15 @@ extension Session {
             var rounds = 0, stable = 0
             var next = Date(), ping = Date()
             while generation == id && !offline {
-                if importing { await waitForGallery(60_000); continue }
+                if importing || !checking.isEmpty { await waitForGallery(60_000); continue }
                 do {
-                    let scan = !summary["stalled"].flag && (summary["opening"].flag || summary["direct"].flag ||
+                    let scan = rows == nil && !summary["stalled"].flag && (summary["opening"].flag || summary["direct"].flag ||
                         (rounds < 36 && (summary["waiting"].flag || count == 0 || summary["expected"].int > count || stable < 5)))
                     let busy = scan || !refresh.isEmpty
                     if scanning != busy { scanning = busy }
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
-                        if !refresh.isEmpty { previews.removeAll(); tileUpdates.forEach { $0.revision &+= 1 } }
+                        if !refresh.isEmpty { resetView(); marked = [] }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
@@ -94,12 +95,14 @@ extension Session {
                         if page >= pages { page = pages-1 }
                         if !data["opening"].flag { rounds += 1 }
                         next = Date().addingTimeInterval(data["opening"].flag ? 0.01 : data["direct"].flag ? 0.12 : 0.85)
-                    } else if !windowHidden, let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure ? 0 : 24))).first(where: { previews[$0] == nil }) {
+                    } else if !windowHidden, viewing == nil, let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure ? 0 : 24))).first(where: { previews[$0] == nil }) {
+                        let revision = viewID
                         let v: Value
                         do {
-                            v = try await request("preview",["Version":version,"Index":i,"Option":visible.contains(i) ? "" : "preload"])
+                            v = try await request("preview",["Version":version,"Index":source(i),"Option":visible.contains(i) ? "" : "preload"])
                         } catch let error as CameraError where !error.offline {
                             guard id == generation else { return }
+                            guard revision == viewID else { continue }
                             cache(Preview(name:"Preview unavailable",photo:false,image:nil), at:i)
                             selection.remove(i)
                             problem = error.message
@@ -108,14 +111,16 @@ extension Session {
                         guard id == generation else { return }
                         let image = await Preview.decode(v.imageData)
                         guard id == generation, !Task.isCancelled else { return }
+                        guard revision == viewID else { continue }
+                        if v["saved"].flag { marked.insert(source(i)) }
                         cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int),at:i)
                         let day = v["day"].string
                         if !day.isEmpty && i < (observed[day] ?? Int.max) { observed[day] = i }
                         if !v["photo"].flag { selection.remove(i); base.remove(i) }
-                    } else if count > 0 && Date() >= ping {
+                    } else if cameraCount > 0 && Date() >= ping {
                         _ = try await request("keepAlive",args)
                     } else {
-                        let deadline = min(scan ? next : Date.distantFuture, count > 0 ? ping : Date.distantFuture)
+                        let deadline = min(scan ? next : Date.distantFuture, cameraCount > 0 ? ping : Date.distantFuture)
                         await waitForGallery(max(1,Int(min(60,deadline.timeIntervalSinceNow)*1000)))
                         continue
                     }
@@ -159,14 +164,16 @@ extension Session {
         return max(0,pending-Double(received))/speed
     }
 
-    func importPhotos() {
-        guard !importing, !offline, !selection.isEmpty else { return }
-        let items = selection.sorted()
+    func importPhotos(_ items: [Int]) {
+        guard !importing, !offline, !items.isEmpty else { return }
+        let positions = Dictionary(uniqueKeysWithValues:(0..<count).flatMap { i in files(i).map { ($0,i) } })
+        let importingIDs = Set(items)
+        var missing = 0
         importing = true
         stopped = false
         recentPhotos = []
         savedBytes = 0
-        let sizes = items.map { previews[$0]?.bytes ?? 0 }
+        let sizes = items.map { id in positions[id].flatMap { source($0) == id ? previews[$0]?.bytes : nil } ?? 0 }
         batch = PendingBatch(sizes)
         problem = ""
         message = ""
@@ -180,7 +187,8 @@ extension Session {
                 batch.begin(estimate)
                 token += 1
                 let args = ["Index":i,"Token":token,"Version":version]
-                progress = Value(["name":previews[i]?.name ?? "Preparing photo…"])
+                let position = positions[i] ?? i
+                progress = Value(["name":previews[position]?.name ?? "Preparing photo…"])
                 let monitor = Task {
                     while !Task.isCancelled {
                         if stopped { _ = try? await request("stopImport",args) }
@@ -196,13 +204,11 @@ extension Session {
                 }
                 defer { monitor.cancel(); progressWait?.cancel(); progressWait = nil }
                 do {
-                    if previews[i]?.photo != true {
-                        let check = try await request("photoType",args)
-                        if !check.flag { selection.remove(i); total -= 1; continue }
-                    }
                     guard !stopped else { break }
                     let saved = try await request("import",args)
-                    guard completePhoto(saved,index:i) else { break }
+                    guard completePhoto(saved,index:position) else { break }
+                    if saved["tracked"].flag { marked.insert(i) } else { missing += 1 }
+                    if files(position).last != i && importingIDs.contains(files(position).last ?? i) { selection.insert(position) }
                     savedBytes += saved["size"].int
                     recentPhotos.append((saved["size"].int,max(0.001,ProcessInfo.processInfo.systemUptime-start)))
                     if recentPhotos.count > 5 { recentPhotos.removeFirst() }
@@ -213,6 +219,7 @@ extension Session {
             }
             _ = try? await request("batchEnd",["Version":version,"Count":total,"Done":done,"Stopped":stopped])
             message = (stopped ? "Stopped · " : "") + "\(done) of \(total) saved" + (done == 1 ? " · \(message)" : "")
+            if missing > 0 { message += " · \(missing) without import history" }
             importing = false
         }
     }
@@ -257,14 +264,15 @@ struct Gallery: View {
     @State private var scroll = ScrollPosition(edge:.top)
     var body: some View {
         VStack(spacing:12) {
+            LibraryActions(model:model)
             ViewThatFits(in:.horizontal) {
                 HStack(spacing:12) { heading.fixedSize(); Spacer(); controls }
                 VStack(alignment:.leading,spacing:8) { heading; controls }
-            }.disabled(model.importing || model.offline)
+            }.disabled(model.importing || model.offline || !model.checking.isEmpty)
             if model.importing { ImportPanel(model:model) }
             if model.count == 0 {
                 GalleryCover(imageData:model.summary.imageData)
-                ContentUnavailableView(model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
+                ContentUnavailableView(model.rows != nil ? "No matching photos" : model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:186),spacing:12)],spacing:14) {
@@ -303,7 +311,7 @@ struct Gallery: View {
                     }
                 }.fixedSize().disabled(model.dates.isEmpty)
                 Button("Refresh",systemImage:"arrow.clockwise") { model.refresh = "refreshGallery" }.labelStyle(.iconOnly)
-                if model.summary["stalled"].flag || model.count == 0 {
+                if model.summary["stalled"].flag || model.cameraCount == 0 {
                     Button("Clear filter") { model.refresh = "clearFilter" }
                 }
                 Divider().frame(height:18)
@@ -314,7 +322,7 @@ struct Gallery: View {
                 }.help("Select all photos on this page")
                 Button("Clear") { model.selection.removeAll(); model.anchor = nil }.disabled(model.selection.isEmpty)
                 Divider().frame(height:18)
-                Button("Import \(model.selection.count)",systemImage:"square.and.arrow.down",action:model.importPhotos)
+                Button("Import \(model.selection.count)",systemImage:"square.and.arrow.down",action:{ model.inspect() })
                     .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
             }.fixedSize()
         }.fixedSize()
@@ -346,5 +354,18 @@ private struct GalleryTile: View {
             }.contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(thumb?.photo != true || model.importing)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .overlay(alignment:.bottomTrailing) {
+            if thumb?.photo == true {
+                Button { model.viewing = i } label: { Image(systemName:"arrow.up.left.and.arrow.down.right").padding(6) }
+                    .buttonStyle(.borderless).background(.regularMaterial,in:Circle()).help("Full-screen preview")
+            }
+        }
+        .overlay(alignment:.topLeading) {
+            HStack {
+                if model.files(i).allSatisfy({ model.marked.contains($0) }) { Label("Imported",systemImage:"checkmark.circle.fill").labelStyle(.iconOnly).help("Previously imported") }
+                if model.files(i).count > 1 { Text("RAW + JPEG").font(.caption2) }
+            }.padding(4).background(.regularMaterial,in:Capsule()).opacity(model.files(i).count > 1 || model.marked.contains(model.source(i)) ? 1 : 0)
+        }
+        .disabled(model.importing || !model.checking.isEmpty)
     }
 }
