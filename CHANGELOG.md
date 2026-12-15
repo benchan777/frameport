@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.4 · Mac prerelease
+
+Distinct Bluetooth and Wi-Fi icons beside signal readings in setup and the gallery.
+
 ## 0.50.3 · Mac prerelease
 
 Fixed automatic Wi-Fi joining and Retry automatic join on Mac. Both use the configured camera IP address, falling back to 192.168.0.1 when blank. Invalid addresses now produce an immediate error instead of waiting for network verification to time out.

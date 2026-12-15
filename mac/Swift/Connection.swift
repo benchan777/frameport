@@ -1,5 +1,18 @@
 import SwiftUI
 
+// Draw the Bluetooth glyph at the same optical height as the Wi-Fi symbol.
+private struct BluetoothGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let points: [(CGFloat,CGFloat)] = [(2,5),(10,13),(6,16),(6,0),(10,3),(2,11)]
+        for (i,point) in points.enumerated() {
+            let p = CGPoint(x:rect.minX + point.0 * rect.width / 12, y:rect.minY + point.1 * rect.height / 16)
+            if i == 0 { path.move(to:p) } else { path.addLine(to:p) }
+        }
+        return path
+    }
+}
+
 struct Meter: View {
     let reading: Value
     let bluetooth: Bool
@@ -9,10 +22,17 @@ struct Meter: View {
         let name = bluetooth ? "Bluetooth" : "Wi-Fi"
         if dbm < 0 && dbm > -127 {
             HStack(spacing:5) {
-                Image(systemName:bluetooth ? "antenna.radiowaves.left.and.right" : "wifi")
-                Text("\(dbm) dBm").monospacedDigit()
+                Group {
+                    if bluetooth {
+                        BluetoothGlyph().stroke(style:StrokeStyle(lineWidth:1.4,lineCap:.round,lineJoin:.round))
+                            .frame(width:12,height:compact ? 14 : 16)
+                    } else {
+                        Image(systemName:"wifi").font(.system(size:compact ? 12 : 14,weight:.medium))
+                    }
+                }.foregroundStyle(.primary)
+                Text("\(dbm) dBm").monospacedDigit().foregroundStyle(.secondary)
             }
-            .font(compact ? .caption : .callout).foregroundStyle(.secondary).fixedSize()
+            .font(compact ? .caption : .callout).fixedSize()
             .accessibilityElement(children:.ignore)
             .accessibilityLabel("\(name) signal strength")
             .accessibilityValue("\(dbm) dBm")
