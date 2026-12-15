@@ -357,7 +357,7 @@ private struct GalleryTile: View {
         .overlay(alignment:.bottomTrailing) {
             if thumb?.photo == true {
                 Button { model.viewing = i } label: { Image(systemName:"arrow.up.left.and.arrow.down.right").padding(6) }
-                    .buttonStyle(.borderless).background(.regularMaterial,in:Circle()).help("Full-screen preview").padding(.bottom,24)
+                    .buttonStyle(.borderless).background(.regularMaterial,in:Circle()).help("Open preview in window").padding(.bottom,24)
             }
         }
         .overlay(alignment:.topLeading) {

@@ -131,7 +131,6 @@ struct PhotoViewer: View {
     @State private var origin:CGSize = .zero
     @GestureState private var pinch:CGFloat = 1
     @GestureState private var drag:CGSize = .zero
-    @State private var enlarged = false
     var body: some View {
         let i = model.viewing ?? 0
         let tile = model.thumbnail(i)
@@ -168,11 +167,7 @@ struct PhotoViewer: View {
                 Button("+") { scale = min(8,scale*1.5) }
             }
         }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black).environment(\.colorScheme,.dark)
-        .onAppear {
-            if let w = NSApp.keyWindow, !w.styleMask.contains(.fullScreen) { enlarged = true; w.toggleFullScreen(nil) }
-        }.onDisappear {
-            if enlarged, let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
-        }.task(id:i) {
+        .task(id:i) {
             image = nil; scale = 1; origin = .zero; model.page = i/24
             status = "Loading preview…"
             let args = ["Index":model.source(i),"Version":model.version]

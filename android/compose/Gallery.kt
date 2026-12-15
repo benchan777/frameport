@@ -92,8 +92,6 @@ class Album(val ui: Ui) {
             pageIndex = value
             slots.forEachIndexed { offset, state -> state.value = cached[value * PAGE_SIZE + offset] }
         }
-    var anchor: Int? = null
-    var base = setOf<Int>()
     var selected by mutableStateOf(setOf<Int>())
     var format by mutableStateOf("All")
     var rows by mutableStateOf<List<JSONObject>?>(null)
@@ -113,24 +111,19 @@ class Album(val ui: Ui) {
     fun clear() {
         ui.feedback("bulk")
         selected = emptySet()
-        anchor = null
-        base = emptySet()
     }
 
-    fun tap(i: Int) {
+    fun toggleSelection(i: Int) {
         if (!enabled || tiles[i]?.photo != true) return
         ui.feedback("tick")
-        base = selected
         if (i in selected) {
             selected -= i
-            anchor = null
         } else {
             selected += i
-            anchor = i
         }
     }
 
-    fun range(indices: IntRange, replace: Boolean) {
+    fun range(indices: IntRange) {
         if (!enabled) return
         checking = true
         ui.feedback("bulk")
@@ -141,18 +134,14 @@ class Album(val ui: Ui) {
                     if (ui.closing || ui.gallery == null) return@launchUi
                     if (tiles[i]?.photo ?: (ui.api("photoType", "Index" to source(i)) == true)) valid += i
                 }
-                selected = (if (replace) base else selected) + valid
-                if (!replace) anchor = null
+                selected += valid
             } finally {
                 checking = false
             }
         }
     }
 
-    fun hold(i: Int) {
-        val from = anchor
-        if (from == null) tap(i) else range(rangeFrom(from, i), true)
-    }
+
 }
 
 @Composable
@@ -283,7 +272,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         selection = count > 0,
     ) {
         if (count > 0)
-            TextButton({ a.range(itemRange(a.page, total), false) }, enabled = enabled) {
+            TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled) {
                 Text("Select all")
             }
         else
@@ -309,7 +298,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         { Text("Select all on this page") },
                         {
                             close()
-                            a.range(itemRange(a.page, total), false)
+                            a.range(itemRange(a.page, total))
                         },
                         enabled = enabled && total > 0,
                     )
@@ -321,6 +310,16 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             a.clear()
                         },
                     )
+                if (count >= 2) {
+                    val span = rangeFrom(a.selected.min(), a.selected.max())
+                    if (span.last - span.first + 1 > count) {
+                        DropdownMenuItem(
+                            { Text("Select photos in between") },
+                            { close(); a.range(span) },
+                            enabled = enabled,
+                        )
+                    }
+                }
                 DropdownMenuItem(
                     { Text("Save location") },
                     {
@@ -447,8 +446,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     .semantics { selected = chosen }
                     .combinedClickable(
                         enabled = enabled && tile?.photo == true,
-                        onLongClick = { a.hold(i) },
-                        onClick = { a.tap(i) },
+                        onClickLabel = "Open preview",
+                        onLongClickLabel = if (chosen) "Deselect photo" else "Select photo for import",
+                        onLongClick = { a.toggleSelection(i) },
+                        onClick = { a.viewing = i },
                     ),
                 color =
                     if (chosen) MaterialTheme.colorScheme.primaryContainer
@@ -463,9 +464,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     ) {
                         tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize()) }
                         if (tile?.photo == true) {
-                            FilledTonalIconButton({ a.viewing = i },Modifier.align(Alignment.BottomEnd).padding(3.dp).size(36.dp), enabled=enabled) {
-                                Icon(Icons.Default.Search,"Full-screen preview")
-                            }
                             val pair = a.files(i)
                             val saved = pair.count { a.marked[it] == true }
                             if (saved > 0 || pair.size > 1) {

@@ -105,8 +105,6 @@ class Batch(val album: Album, private val ids: List<Int>) {
             } finally {
                 ui.transfer = false
                 if (untracked > 0) ui.toast("$untracked saved without import history")
-                album.anchor = null
-                album.base = emptySet()
                 ui.feedback(if (done == ids.size) "success" else if (stopping) "tap" else "failure")
                 ui.api(
                     "batchEnd",

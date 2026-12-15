@@ -31,8 +31,6 @@ fun Album.resetView(name: String = "All", records: List<JSONObject>? = null) {
         if (day.isNotEmpty() && day !in dates) dates[day] = i
     }
     selected = emptySet()
-    base = emptySet()
-    anchor = null
 }
 fun Album.beginImport(ids: List<Int>) {
     if (ids.isEmpty() || ui.closing || ui.album !== this || ui.transfer) return
@@ -174,7 +172,7 @@ fun Album.Viewer(i: Int, total: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ viewing = null }) { Text("Close",color=Color.White) }
                     Text(tile?.name ?: "Photo ${i+1}",Modifier.weight(1f),maxLines=1)
-                    TextButton({ tap(i) }, enabled = tile?.photo == true) { Text(if(i in selected) "Deselect" else "Select",color=Color.White) }
+                    TextButton({ toggleSelection(i) }, enabled = tile?.photo == true) { Text(if(i in selected) "Deselect" else "Select",color=Color.White) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
                     .pointerInput(i) {
