@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 import org.json.*
@@ -73,8 +75,20 @@ class Ui(val host: Main, initial: String) {
     var closing by mutableStateOf(false)
     var gallery by mutableStateOf<JSONObject?>(null)
     var radio by mutableStateOf(JSONObject())
-    var ble by mutableStateOf(JSONObject())
-    var wifi by mutableStateOf(JSONObject())
+    var ble by mutableStateOf(Meter())
+    var wifi by mutableStateOf(Meter())
+    var allowPreload by mutableStateOf(false)
+    var album: Album? = null
+    private val lowRam = host.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+
+    fun previewVisibility(visible: Boolean) {
+        allowPreload = visible && !lowRam
+        if (!allowPreload) album?.trim(0L)
+    }
+
+    suspend fun whileVisible(block: suspend () -> Unit) {
+        host.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { block() }
+    }
     var measuring by mutableStateOf(false)
     var statsLog by mutableStateOf("")
     var backupLog by mutableStateOf("")
@@ -184,12 +198,18 @@ class Ui(val host: Main, initial: String) {
                 measuring = obj("intervalStatus").b("Running")
             }
             LaunchedEffect(connecting, gallery != null) {
-                ble = JSONObject()
-                wifi = JSONObject()
-                while (connecting || gallery != null) {
-                    ble = obj("wakeSignal")
-                    if (gallery != null) wifi = api("wifiSignal") as? JSONObject ?: JSONObject()
-                    delay(3000)
+                ble = Meter()
+                wifi = Meter()
+                if (connecting || gallery != null) whileVisible {
+                    while (connecting || gallery != null) {
+                        val b = obj("wakeSignal")
+                        ble = Meter(b.i("DBM"), b.s("Origin"))
+                        if (gallery != null) {
+                            val w = api("wifiSignal") as? JSONObject
+                            wifi = if (w == null) Meter() else Meter(w.i("dbm"), w.s("details"))
+                        }
+                        delay(3000)
+                    }
                 }
             }
             MaterialExpressiveTheme(colorScheme = colors) {
@@ -334,7 +354,7 @@ fun Ui.Signals() {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for ((value, res) in
-            listOf(ble.i("DBM") to R.drawable.bluetooth, wifi.i("dbm") to R.drawable.wifi)) {
+            listOf(ble.dbm to R.drawable.bluetooth, wifi.dbm to R.drawable.wifi)) {
             if (value in -126..-1) {
                 Icon(
                     painterResource(res),

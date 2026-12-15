@@ -44,6 +44,16 @@ suspend fun decode(data: String): ImageBitmap? =
 
 class Album(val ui: Ui) {
     val tiles = mutableStateMapOf<Int, Tile>()
+    private val budget = minOf(32L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)
+
+    fun trim(limit: Long = if (ui.allowPreload) budget else 0L) {
+        val start = page * PAGE_SIZE
+        val costs = tiles.mapValues { (_, tile) ->
+            tile.bitmap?.asAndroidBitmap()?.allocationByteCount?.toLong() ?: 0L
+        }
+        cacheVictims(costs, start, start + PAGE_SIZE, limit).forEach { tiles.remove(it) }
+    }
+
     val dates = mutableStateMapOf<String, Int>()
     var page by mutableIntStateOf(0)
     var anchor: Int? = null
@@ -106,6 +116,10 @@ class Album(val ui: Ui) {
 fun Ui.Gallery(gridModifier: Modifier) {
     val g = gallery ?: return
     val a = remember(g.i("version")) { Album(this) }
+    DisposableEffect(a) {
+        album = a
+        onDispose { if (album === a) album = null }
+    }
     val total = g.i("count")
     val start = a.page * PAGE_SIZE
     val end = minOf(total, start + PAGE_SIZE)
@@ -178,20 +192,23 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     }
             }
     }
-    LaunchedEffect(start, total, active, a.refresh) {
+    LaunchedEffect(start, total, active, a.refresh, allowPreload) {
         if (!active || a.refresh != "") return@LaunchedEffect
-        a.tiles.keys
-            .toList()
-            .filter { it !in start - PAGE_SIZE until end + PAGE_SIZE }
-            .forEach { a.tiles.remove(it) }
-        for (i in start until minOf(total, end + PAGE_SIZE)) {
+        a.trim()
+        val stop = if (allowPreload) minOf(total, end + PAGE_SIZE) else end
+        for (i in start until stop) {
             if (i == end) delay(800)
+            if (i >= end && !allowPreload) break
             if (i in a.tiles) continue
             try {
                 val v = obj("preview", "Index" to i, "Option" to if (i >= end) "preload" else "")
                 val day = v.s("day")
                 if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
-                a.tiles[i] = Tile(v.s("name"), v.b("photo"), decode(v.s("image")))
+                val image = decode(v.s("image"))
+                if (i >= end && !allowPreload) break
+                a.tiles[i] = Tile(v.s("name"), v.b("photo"), image)
+                a.trim()
+                if (i !in a.tiles) break
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (i >= end) break
@@ -343,8 +360,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
     ) {
         items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
             val i = offset + start
-            val tile = a.tiles[i]
-            val chosen = i in a.selected
+            val tile = remember(a, i) { derivedStateOf { a.tiles[i] } }.value
+            val chosen by remember(a, i) { derivedStateOf { i in a.selected } }
             val shape = RoundedCornerShape(14.dp)
             Surface(
                 Modifier.fillMaxWidth()
@@ -440,8 +457,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     "status" -> {
                         Title("X-E5 · Connection details")
                         Signals()
-                        Hint(ble.s("Origin"))
-                        Hint(wifi.s("details"))
+                        Hint(ble.detail)
+                        Hint(wifi.detail)
                         Hint(g.o("raw").s("Status"))
                         TextButton({
                             sheet = ""

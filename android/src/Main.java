@@ -82,10 +82,19 @@ public final class Main extends ComponentActivity {
     @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
     private boolean geoPermission,visible,geoReady;
-    @Override protected void onStart(){super.onStart();visible=true;}
+    @Override protected void onStart(){super.onStart();visible=true;screen.previewVisibility(true);}
     @Override protected void onStop(){
         visible=false;
+        screen.previewVisibility(false);
         super.onStop();
+    }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        if(screen!=null && level>=TRIM_MEMORY_RUNNING_LOW) screen.previewVisibility(false);
+    }
+    @Override public void onLowMemory(){
+        super.onLowMemory();
+        if(screen!=null) screen.previewVisibility(false);
     }
     static void geoChanged(){
         if(current!=null)current.renderGeo();

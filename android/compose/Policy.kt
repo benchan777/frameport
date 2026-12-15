@@ -33,3 +33,26 @@ fun stepTitle(step: Int, stage: Int, failed: Boolean, waiting: Boolean, auto: Bo
         else -> listOf("Connecting over Bluetooth", "Joining camera Wi-Fi", "Opening gallery")[step]
     }
 }
+
+// Keep the current page usable even on low-memory devices. Extra pages
+// compete for the remaining budget, with the next page taking priority.
+fun cacheVictims(costs: Map<Int, Long>, start: Int, end: Int, budget: Long): List<Int> {
+    var used = costs.filterKeys { it in start until end }.values.sum()
+    val extras = costs.keys.filter { it !in start until end }
+    return extras.sortedBy { if (it >= end) it - end else PAGE_SIZE + start - it }
+        .filter { index ->
+            val bytes = costs.getValue(index)
+            if (index !in start - PAGE_SIZE until end + PAGE_SIZE || budget == 0L ||
+                used + bytes > budget) true
+            else {
+                used += bytes
+                false
+            }
+        }
+}
+
+data class Meter(val dbm: Int = 0, val detail: String = "")
+data class ImportReading(
+    val name: String, val received: Long = 0, val size: Long = 0, val rate: Double = 0.0
+)
+const val PROGRESS_INTERVAL_MS = 250L

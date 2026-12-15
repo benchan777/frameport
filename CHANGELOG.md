@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.2 · Android prerelease
+
+Pause signal and progress polling while hidden, limit decoded thumbnail memory, reduce redundant gallery updates and refresh visible import progress every 250 ms. Background location sharing and camera transfers are unchanged.
+
 ## 0.50.5 · Mac prerelease
 
 Optimized Swift compilation and linking, separate debug symbols, background image decoding, memory-aware thumbnail caching and event-driven gallery updates. Signal sampling and next-page preloading pause while minimized.

@@ -22,7 +22,7 @@ class Batch(val album: Album) {
     private val ui = album.ui
     private val ids = album.selected.sorted()
     private var done by mutableIntStateOf(0)
-    private var file by mutableStateOf(JSONObject())
+    private var file by mutableStateOf(ImportReading(""))
     private var stopping by mutableStateOf(false)
     private var saving by mutableStateOf(false)
     private var message by mutableStateOf("")
@@ -40,14 +40,18 @@ class Batch(val album: Album) {
                     index = i
                     val key = ++ui.serial
                     token = key
-                    file = JSONObject().put("name", album.tiles[i]?.name ?: "")
+                    file = ImportReading(album.tiles[i]?.name ?: "")
                     val poll =
                         ui.launchUi {
-                            while (token == key) {
-                                delay(150)
-                                val snapshot =
-                                    ui.api("importProgress", "Index" to i, "Token" to key)
-                                if (snapshot is JSONObject && token == key) file = snapshot
+                            // Only the display sampler follows activity visibility.
+                            ui.whileVisible {
+                                while (token == key) {
+                                    delay(PROGRESS_INTERVAL_MS)
+                                    val v = ui.api("importProgress", "Index" to i, "Token" to key)
+                                    if (v is JSONObject && token == key)
+                                        file = ImportReading(v.s("name"), v.optLong("received"),
+                                            v.optLong("size"), v.optDouble("rate", 0.0))
+                                }
                             }
                         }
                     val result =
@@ -59,7 +63,8 @@ class Batch(val album: Album) {
                         }
                     if (result.b("offline")) album.offline = true
                     if (result.b("stopped")) break
-                    file = result.put("received", result.optLong("size"))
+                    val bytes = result.optLong("size")
+                    file = ImportReading(result.s("name"), bytes, bytes, result.optDouble("rate", 0.0))
                     savedBytes += result.optLong("size")
                     album.selected -= i
                     done++
@@ -104,9 +109,9 @@ class Batch(val album: Album) {
     @Composable
     fun Progress() {
         val running = ui.transfer
-        val n = file.optLong("received")
-        val size = file.optLong("size")
-        val rate = file.optDouble("rate", 0.0)
+        val n = file.received
+        val size = file.size
+        val rate = file.rate
         val part = if (size > 0) n.toFloat() / size else 0f
         val overall = transferProgress(done, ids.size, n, size, running)
         fun dismiss() {
@@ -132,7 +137,7 @@ class Batch(val album: Album) {
                 )
                 Hint("$done of ${ids.size} saved · ${savedBytes.mb()} · ${(overall*100).toInt()}%")
                 LinearProgressIndicator({ overall }, Modifier.fillMaxWidth())
-                Title(file.s("name").ifEmpty { "Preparing…" })
+                Title(file.name.ifEmpty { "Preparing…" })
                 if (size > 0) {
                     Hint(
                         "${n.mb()} of ${size.mb()}" +

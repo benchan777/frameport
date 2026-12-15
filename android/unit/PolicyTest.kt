@@ -5,6 +5,26 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun cachePreservesCurrentPageAndPrioritizesNext() {
+        val costs = (0..95).associateWith { 1024L }
+        fun kept(budget: Long) = costs.keys - cacheVictims(costs, 24, 48, budget).toSet()
+        assertEquals((24..47).toSet(), kept(0))
+        assertEquals((24..47).toSet(), kept(1000))
+        assertEquals((24..55).toSet(), kept(32 * 1024L))
+        assertEquals((0..71).toSet(), kept(Long.MAX_VALUE))
+        assertEquals(listOf(23, 0), cacheVictims(mapOf(0 to 8L, 23 to 2L, 24 to 8L), 24, 48, 9L))
+    }
+
+    @Test
+    fun displaySnapshotsCompareByValue() {
+        assertEquals(Meter(-63, "sleep"), Meter(-63, "sleep"))
+        assertNotEquals(Meter(-63, "sleep"), Meter(-63, "awake"))
+        assertEquals(ImportReading("a", 10), ImportReading("a", 10))
+        assertNotEquals(ImportReading("a", 10), ImportReading("a", 11))
+        assertEquals(4L, 1000 / PROGRESS_INTERVAL_MS)
+    }
+
+    @Test
     fun galleryBoundaries() {
         assertTrue(itemRange(0, 0).isEmpty())
         assertEquals(0..23, itemRange(0, 814))
