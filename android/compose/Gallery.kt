@@ -2,6 +2,7 @@
     ExperimentalMaterial3Api::class,
     ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalFoundationApi::class,
+    ExperimentalLayoutApi::class,
 )
 
 package app.frameport
@@ -386,9 +387,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
             }
         }
     }
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         AssistChip(
             onClick = { sheet = "dates" },
@@ -396,7 +398,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             label = { Text("Shooting date") },
             trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
         )
-        Spacer(Modifier.weight(1f))
+        if (count == 0) a.FormatFilter()
         if (a.scanning || a.checking) LoadingIndicator(Modifier.size(28.dp))
         if (total == 0 && a.rows == null && !a.scanning)
             TextButton({ a.refresh = "clearFilter" }) { Text("Clear filter") }
@@ -517,15 +519,12 @@ fun Ui.Gallery(gridModifier: Modifier) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
         }
         if (count == 0) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                TextButton({ sheet = "folder" }) {
-                    Text(
-                        folder.substringAfterLast('/'),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = { a.inspect(newOnly = true) },
+                enabled = a.canCheck && total > 0,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) { Text("Import new") }
         } else if (shortWindow) ImportButton(Modifier.weight(1f))
     }
     if (count > 0 && !shortWindow)

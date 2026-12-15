@@ -127,10 +127,7 @@ struct PhotoViewer: View {
     @Bindable var model:Session
     @State private var image:CGImage?
     @State private var status = ""
-    @State private var scale = 1.0
-    @State private var origin:CGSize = .zero
-    @GestureState private var pinch:CGFloat = 1
-    @GestureState private var drag:CGSize = .zero
+    @State private var transform = PreviewTransform()
     var body: some View {
         let i = model.viewing ?? 0
         let tile = model.thumbnail(i)
@@ -145,30 +142,22 @@ struct PhotoViewer: View {
             ZStack {
                 Color.black
                 if let shown = image ?? tile?.image {
-                    Image(decorative:shown,scale:1).resizable().scaledToFit()
-                        .scaleEffect(min(8,max(1,scale*pinch)))
-                        .offset(x:origin.width+drag.width,y:origin.height+drag.height)
+                    PreviewCanvas(photo: shown, transform: $transform)
                 } else if status == "Loading preview…" { ProgressView() }
-            }.clipped().contentShape(Rectangle())
-            .gesture(MagnifyGesture().updating($pinch){ v,state,_ in state = v.magnification }.onEnded{ v in
-                scale = min(8,max(1,scale*v.magnification)); if scale == 1 { origin = .zero }
-            })
-            .simultaneousGesture(DragGesture().updating($drag){ v,state,_ in if scale>1 { state = v.translation } }.onEnded { v in
-                if scale>1 { origin.width += v.translation.width; origin.height += v.translation.height }
-            })
+            }
             HStack {
                 Button("Previous") { model.viewing = i-1 }.keyboardShortcut(.leftArrow,modifiers:[]).disabled(i==0)
                 Text("\(i+1) / \(model.count)")
                 Button("Next") { model.viewing = i+1 }.keyboardShortcut(.rightArrow,modifiers:[]).disabled(i+1>=model.count)
                 Spacer()
                 Text(status).font(.caption)
-                Button("−") { scale = max(1,scale/1.5); origin = .zero }
-                Button("Fit") { scale = 1; origin = .zero }
-                Button("+") { scale = min(8,scale*1.5) }
+                Button("−") { transform.zoom(1/1.5) }
+                Button("Fit") { transform = PreviewTransform() }
+                Button("+") { transform.zoom(1.5) }
             }
         }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black).environment(\.colorScheme,.dark)
         .task(id:i) {
-            image = nil; scale = 1; origin = .zero; model.page = i/24
+            image = nil; transform = PreviewTransform(); model.page = i/24
             status = "Loading preview…"
             let args = ["Index":model.source(i),"Version":model.version]
             do {

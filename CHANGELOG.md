@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.52.2 · Mac and Android prereleases
+
+Mac · Scroll or pinch over a preview to zoom toward the pointer. Hold the left mouse button and drag to pan while zoomed in. Choose Fit to recenter the photo.
+
+Android · The format filter sits beside Shooting date. Import new is beside the page controls at the bottom of the gallery. To change the destination, choose **More options → Save location**.
+
 ## 0.52.1 · Mac and Android prereleases
 
 Mac · Previews fit the current window and leave its size and full-screen state unchanged.

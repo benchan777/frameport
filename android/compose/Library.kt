@@ -4,6 +4,8 @@ package app.frameport
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -86,34 +88,40 @@ fun Album.inspect(filter: String? = null, newOnly: Boolean = false) {
     }
 }
 
+val Album.canCheck: Boolean
+    get() = enabled && !scanning && selected.isEmpty() && refresh.isEmpty()
+
+@Composable
+fun Album.FormatFilter() {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(
+            onClick = { menu = true },
+            enabled = canCheck,
+            label = { Text(if (format == "All") "All formats" else format) },
+            trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
+        )
+        DropdownMenu(menu, { menu = false }) {
+            listOf("All","RAW","JPEG","Prefer RAW","Pairs").forEach { label ->
+                DropdownMenuItem(
+                    { Text(when(label) {
+                        "Pairs" -> "Pairs · import both"
+                        "Prefer RAW" -> "Prefer RAW · hide paired JPEGs"
+                        else -> label
+                    }) },
+                    { menu = false; inspect(label) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun Album.LibraryActions() {
-    var menu by remember { mutableStateOf(false) }
-    val canCheck = enabled && !scanning && selected.isEmpty() && refresh.isEmpty()
     if (checking && checkMessage.isNotEmpty()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
             Text(checkMessage, Modifier.weight(1f))
             TextButton({ checkJob?.cancel() }) { Text("Stop") }
-        }
-    } else if (selected.isEmpty()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                OutlinedButton({ menu = true }, enabled = canCheck) { Text("Format · $format") }
-                DropdownMenu(menu, { menu = false }) {
-                    listOf("All","RAW","JPEG","Prefer RAW","Pairs").forEach { label ->
-                        DropdownMenuItem(
-                            { Text(when(label) {
-                                "Pairs" -> "Pairs · import both"
-                                "Prefer RAW" -> "Prefer RAW · hide paired JPEGs"
-                                else -> label
-                            }) },
-                            { menu = false; inspect(label) },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            FilledTonalButton({ inspect(newOnly = true) },enabled = canCheck && rows?.isEmpty() != true) { Text("Import new") }
         }
     } else if (!ui.transfer) {
         selectionGap(selected)?.let { span ->

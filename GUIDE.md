@@ -135,7 +135,9 @@ A checkmark means this installation recorded a successful save. History starts w
 
 **RAW** and **JPEG** show one format. **Prefer RAW** hides a corresponding JPEG. **Pairs** groups matching files by camera folder, base name and capture time. Selecting the tile selects both originals. Import new checks each file independently.
 
-On Mac, click the expand icon on a thumbnail to preview the photo inside the current window. On Android, tap a thumbnail for a full-screen preview and long-press to select or deselect it. To select a range on Android, long-press the first and last photos and choose **Select photos in between** above the thumbnails. Pinch to zoom, drag to pan and use the navigation buttons to browse. You can select photos in the viewer. Frameport tries to read the embedded JPEG for RAF files (up to 16 MiB) or the original JPEG (up to 32 MiB) into memory. If unavailable, it keeps the thumbnail. Opening a preview does not import the photo.
+On Android, the format filter sits beside Shooting date. Import new is beside the page controls at the bottom of the gallery. To change the destination, choose **More options → Save location**.
+
+On Mac, click the expand icon on a thumbnail to preview the photo inside the current window. Scroll or pinch over a preview to zoom toward the pointer. Hold the left mouse button and drag to pan while zoomed in. Choose Fit to recenter the photo. On Android, tap a thumbnail for a full-screen preview and long-press to select or deselect it. To select a range on Android, long-press the first and last photos and choose **Select photos in between** above the thumbnails. Pinch to zoom, drag to pan and use the navigation buttons to browse. You can select photos in the viewer. Frameport tries to read the embedded JPEG for RAF files (up to 16 MiB) or the original JPEG (up to 32 MiB) into memory. If unavailable, it keeps the thumbnail. Opening a preview does not import the photo.
 
 In Storage settings, enable **Organize by shooting date** to save into subfolders such as `2026/2026-12-15`. This is off by default. Undated photos stay in the selected folder.
 
