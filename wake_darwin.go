@@ -206,7 +206,7 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 		return true
 	}
 	d := wakeData(msg(adv, "objectForKey:", str("kCBAdvDataManufacturerData")))
-	ok, reason := startupMatch(service, d, wake.target, peripheralID(p))
+	ok, sleeping, reason := galleryStartup(service, d, wake.target, peripheralID(p))
 	wakeNote("Startup %.4s · %d B · RSSI %d dBm · %s", service, len(d), int(msg(rssi, "integerValue")), reason)
 	if !ok {
 		wake.ignored = true
@@ -214,6 +214,8 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 		return true
 	}
 	wake.checking = false
+	wake.sleeping = sleeping
+	wakeNote("%s", wake.wakingMessage())
 	wake.requested = true
 	wake.requestedAt = time.Now()
 	setBLESignal(int(msg(rssi, "integerValue")))
@@ -221,7 +223,7 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 	device = msg(p, "retain")
 	step = "wakeLink"
 	phase = "Waking the X-E5"
-	report("Waking your X-E5…")
+	report(wake.wakingMessage())
 	wakeNote("Connecting to paired startup service · waiting up to 60 s for handoff")
 	schedule("timeout", 60)
 	msg(m, "connectPeripheral:options:", p, ID(0))
@@ -237,7 +239,7 @@ func wakeReconnect(self ID, e ID) {
 	wakeNote("Startup link ended · %s · awaiting same camera on gallery Bluetooth", bluetoothEndReason(e))
 	fallbackScan(self, "Waiting for gallery Bluetooth")
 	phase = "Waiting for the awakened X-E5"
-	report("Waking your X-E5…")
+	report(wake.wakingMessage())
 	schedule("timeout", 35)
 }
 func wakeRead(c, e ID) {

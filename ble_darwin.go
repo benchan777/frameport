@@ -56,7 +56,35 @@ func retryIdentity() {
 	report(fmt.Sprintf("Waiting for the X-E5 identifier · %d of %d", wait.attempt, maxReads))
 	schedule("retry", 1)
 }
+
+// Recover only a paired gallery handoff. Never replay settings, Wi-Fi
+// launch, or transfers. Replacing the manager retires stale callbacks.
+func recoverRegistration(reason string) bool {
+	if nativeSettings != nil || !setupBLE.quickPhoto || !wake.requested || endingWake || quitting.Load() || device == 0 || manager == 0 {
+		return false
+	}
+	switch step {
+	case "connect", "services", "write" + client, "read" + identity, "write" + identity, "retry", "read2A25", "write" + appInfo:
+	default:
+		return false
+	}
+	if !wake.canRetryRegistration(peripheralID(device)) || msg(manager, "state") != 5 {
+		return false
+	}
+	delegate := msg(manager, "delegate")
+	if delegate == 0 {
+		return false
+	}
+	wake.registrationRetries++
+	wakeNote("Wake registration failed at %.9s · %s · retry %d of 2", step, reason, wake.registrationRetries)
+	fallbackScan(delegate, "Retrying registration with the same X-E5")
+	schedule("timeout", 35)
+	return true
+}
 func failPair(reason string) {
+	if recoverRegistration("setup error or timeout") {
+		return
+	}
 	if setupBLE.quickPhoto {
 		wakeNote("Failed at %s", step)
 	}
@@ -383,7 +411,7 @@ func connected(self ID, _ SEL, m, p ID) {
 	if m == manager && p == device && step == "wakeLink" {
 		wakeNote("Startup BLE connected · waiting for expected disconnect")
 		step = "wakeHandoff"
-		report("Waking your X-E5…")
+		report(wake.wakingMessage())
 		return
 	}
 	if m != manager || p != device || (step != "connect" && step != "direct") {
@@ -435,6 +463,9 @@ func lost(self ID, _ SEL, m, p, e ID) {
 	if setupBLE.quickPhoto {
 		wakeNote("BLE disconnected at %s · %s", step, bluetoothEndReason(e))
 		wake.lost = true
+	}
+	if recoverRegistration("Bluetooth disconnected") {
+		return
 	}
 	if step == "direct" {
 		fallbackScan(self, "Direct connection failed")

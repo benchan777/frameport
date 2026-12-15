@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.6 · Mac and Android
+
+- Automatic gallery setup recognizes a paired X-E5 in sleep with the switch on. Wake messages distinguish sleep from power-off standby.
+- Retry interrupted registration with the same camera up to twice after waking. Stop cancels recovery.
+- With diagnostics enabled, copy the Bluetooth log beside Stop. Android keeps the log visible in Diagnostics during setup. Interval measurements remain unavailable during a connection.
+
 ## 0.43.5 · Android
 
 - Added touch feedback for camera connections, selection, gallery navigation, expandable rows, location sharing, completed backups and restores, and import results. Turn it off under Settings → Appearance. Android’s system touch settings still apply.

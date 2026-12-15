@@ -20,6 +20,8 @@ func (s *wakeSession) classify(phase string, n uint16) string {
 		return s.origin
 	}
 	switch {
+	case s.resumed && s.sleeping:
+		s.origin = "sleep"
 	case s.resumed:
 		s.origin = "explicit"
 	case phase == "wakeInitial" && n == 0x0201 && !s.requested:

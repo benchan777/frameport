@@ -17,26 +17,34 @@ const (
 // Manufacturer data includes the company ID in CoreBluetooth, unlike Android.
 // Match the previously paired peripheral UUID. Never log the manufacturer
 // payload, pairing key, camera UUID, Wi-Fi details or photo identifiers.
+// Interval measurements and power-off confirmation require switch OFF.
+// A gallery wake accepts either switch position on a validated startup record.
 func startupMatch(service string, data []byte, target, seen string) (bool, string) {
+	valid, sleeping, reason := galleryStartup(service, data, target, seen)
+	return valid && !sleeping, reason
+}
+func galleryStartup(service string, data []byte, target, seen string) (valid, sleeping bool, reason string) {
 	if target == "" || target != seen {
-		return false, "no matching remembered camera"
+		return false, false, "no matching remembered camera"
 	}
 	marker, pos := byte(2), 7
 	if service == startupRED {
 		marker, pos = 1, 8
 	} else if service != startupService {
-		return false, "unknown service"
+		return false, false, "unknown service"
 	}
 	if len(data) <= pos || u16(data) != 1240 || data[2] != marker {
-		return false, "unrecognized manufacturer record"
+		return false, false, "unrecognized manufacturer record"
 	}
 	if data[pos]&1 != 0 {
-		return false, "physical switch ON"
+		return true, true, "physical switch ON"
 	}
-	return true, "physical switch OFF"
+	return true, false, "physical switch OFF"
 }
 
 type wakeSession struct {
+	sleeping                                                     bool
+	registrationRetries                                          int
 	lastRSSI, lastAd                                             time.Time
 	recovered, initialZero                                       bool
 	origin                                                       string
@@ -57,7 +65,7 @@ func (s wakeSession) watchAfterRelease(quitting bool) bool {
 	return !quitting && s.observedID != ""
 }
 func (s wakeSession) fallback() wakeSession {
-	return wakeSession{target: s.target, direct: s.direct, requested: s.requested, requestedAt: s.requestedAt, recovered: s.direct && !s.requested}
+	return wakeSession{sleeping: s.sleeping, registrationRetries: s.registrationRetries, target: s.target, direct: s.direct, requested: s.requested, requestedAt: s.requestedAt, recovered: s.direct && !s.requested}
 }
 func (s wakeSession) standbyResult() string {
 	if !s.scanStarted {
@@ -68,11 +76,20 @@ func (s wakeSession) standbyResult() string {
 	}
 	return fmt.Sprintf("%d advertisements from this X-E5 without a matching standby signal", s.seen)
 }
+func (s wakeSession) wakingMessage() string {
+	if s.sleeping {
+		return "Waking your X-E5 from sleep…"
+	}
+	return "Waking your powered-off X-E5…"
+}
+func (s wakeSession) canRetryRegistration(id string) bool {
+	return s.requested && s.target != "" && id == s.target && s.registrationRetries < 2
+}
 func (s wakeSession) status(phase, message string) string {
 	if s.requested && !s.resumed {
 		switch phase {
 		case "wakeLink", "wakeHandoff", "scan", "connect":
-			return "Waking your X-E5…"
+			return s.wakingMessage()
 		}
 	}
 	return message
@@ -150,6 +167,7 @@ func init() {
 		`</script></html>`, standbyJS+"\n</script></html>",
 	).Replace(page)
 	galleryWakeLog = wakeReport
+	page = strings.Replace(page, `id="stop">Stop</button>`, `id="stop">Stop</button><button hidden id="copyConnection">Copy Bluetooth log</button>`, 1)
 	page = strings.Replace(page, `<section hidden id="gallery">`, `<details id="wakeDetails" style="margin-bottom:18px"><summary>Bluetooth interval test<span id="wakeLabel"> &amp; wake diagnostics</span></summary>
  <div id="intervalPanel" style="margin:12px 0 18px">
  <strong>Standby broadcast interval</strong>

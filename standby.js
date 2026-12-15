@@ -11,7 +11,7 @@ async function updateBLE(){
   const v=await api('wakeSignal')
   if(run!==session||ending||gallery?.offline)return
   const origin=$('startupOrigin')
-  origin.textContent=v.Origin==='already on'?'Camera was already on':v.Origin?'Woke from standby':''
+  origin.textContent=v.Origin==='already on'?'Camera was already on':v.Origin==='sleep'?'Woke from sleep':v.Origin?'Woke from standby':''
   origin.title=v.Origin==='implicit'?'Inferred from Bluetooth reconnection and remote mode with the switch off.':''
   origin.hidden=!v.Origin
   const d=v.DBM,m=$('btMeter')
@@ -61,3 +61,25 @@ function pollDiagnostics(){
 }
 $('diagnosticLogging').addEventListener('change',pollDiagnostics)
 $('wakeDetails').ontoggle=pollDiagnostics
+
+// Keep a one-tap snapshot available even when connection setup stalls.
+const copyConnection=$('copyConnection')
+function updateConnectionCopy(){
+ copyConnection.hidden=$('stop').hidden||!$('diagnosticLogging').checked
+ if(copyConnection.hidden)copyConnection.textContent='Copy Bluetooth log'
+}
+new MutationObserver(updateConnectionCopy).observe($('stop'),{attributes:true,attributeFilter:['hidden']})
+$('diagnosticLogging').addEventListener('change',updateConnectionCopy)
+updateConnectionCopy()
+copyConnection.onclick=async()=>{
+ const run=session
+ copyConnection.disabled=true
+ try{
+  const ok=await api('copyWake')
+  if(run===session)copyConnection.textContent=ok?'Copied':'No log yet'
+ }catch{if(run===session)copyConnection.textContent='Try copying again'}
+ finally{
+  copyConnection.disabled=false
+  setTimeout(()=>{if(run===session)copyConnection.textContent='Copy Bluetooth log'},1800)
+ }
+}

@@ -445,7 +445,7 @@ func TestWakeRegistrationDelay(t *testing.T) {
 }
 
 func TestWakeRecovery(t *testing.T) {
-	for _, tc := range []string{"bootStop", "recover", "stop", "exhaust", "small", "changed", "direct"} {
+	for _, tc := range []string{"bootStop", "sleep", "recover", "stop", "exhaust", "small", "changed", "direct"} {
 		t.Run(tc, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			l := &phoneLink{ctx: ctx, cancel: cancel, id: sequence.Add(1)}
@@ -456,6 +456,7 @@ func TestWakeRecovery(t *testing.T) {
 			defer func() { cancel(); phoneBLE.Store(nil); update(radio{}); diagnosticsOff.Store(off) }()
 			p := wakePolicy{registration: 180 * time.Millisecond, backoff: time.Millisecond}
 			done := make(chan error, 1)
+			l.wake.sleeping = tc == "sleep"
 			go func() { done <- l.registerCamera("fast", tc != "direct", p) }()
 			boots := 0
 			connects, resets, registered := 0, 0, 0
@@ -475,6 +476,10 @@ func TestWakeRecovery(t *testing.T) {
 					switch tc {
 					case "bootStop":
 						if err != context.Canceled || connects != 0 {
+							t.Fatal(err, log)
+						}
+					case "sleep":
+						if err != nil || connects != 2 || resets != 1 || registered != 1 || l.wake.origin != "sleep" || !strings.Contains(log, "GATT 133") {
 							t.Fatal(err, log)
 						}
 					case "recover", "small":
@@ -523,14 +528,14 @@ func TestWakeRecovery(t *testing.T) {
 						}
 					case "connect":
 						connects++
-						if tc == "exhaust" || connects == 1 && tc != "small" && tc != "changed" {
+						if tc == "exhaust" || connects == 1 && tc != "small" && tc != "changed" && tc != "sleep" {
 							r.Error = "Bluetooth disconnected (147)."
 							break
 						}
 						r.Path = "startup"
 						r.Text = "private-target"
 						r.MTU = 23
-						if connects == 3 {
+						if connects == 3 || tc == "sleep" && connects == 2 {
 							r.MTU = 255
 						}
 						if tc == "changed" && connects == 2 {
@@ -538,6 +543,9 @@ func TestWakeRecovery(t *testing.T) {
 						}
 						r.Props = map[string]uint{identity: 10, client: 8, appInfo: 8}
 					case "write":
+						if tc == "sleep" && connects == 1 {
+							r.Error = "GATT 133 on 85B9"
+						}
 						if tc == "recover" && connects == 2 {
 							continue
 						}

@@ -67,6 +67,10 @@ final class Wake {
                 p=end;
             }
         }
+        String galleryPath(){
+            if(!valid())return "";
+            return off(RED.equals(service),data)?"startup":"sleep";
+        }
         boolean valid(){
             boolean red=RED.equals(service);
             return !service.isEmpty()&&!conflict&&!malformed&&data!=null&&data.length>=(red?7:6)&&data[0]==(red?1:2);

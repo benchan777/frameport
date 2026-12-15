@@ -55,7 +55,7 @@ func TestStartupError15Handoff(t *testing.T) {
 		t.Fatal("lost wake timestamp")
 	}
 	for _, phase := range []string{"wakeLink", "wakeHandoff", "scan", "connect"} {
-		if s.status(phase, "scanning") != "Waking your X-E5…" || s.resumed {
+		if s.status(phase, "scanning") != "Waking your powered-off X-E5…" || s.resumed {
 			t.Fatal(phase)
 		}
 	}
@@ -94,5 +94,45 @@ func TestStandbyDiagnostics(t *testing.T) {
 	s.seen = 2
 	if silent == unavailable || s.standbyResult() == silent {
 		t.Fatal("ambiguous standby diagnostics")
+	}
+}
+
+func TestSleepingGalleryWake(t *testing.T) {
+	for _, tc := range []struct {
+		service string
+		data    []byte
+	}{
+		{startupRED, []byte{216, 4, 1, 0, 0, 0, 0, 0, 1}},
+		{startupService, []byte{216, 4, 2, 0, 0, 0, 0, 1}},
+	} {
+		ok, sleeping, _ := galleryStartup(tc.service, tc.data, "xe5", "xe5")
+		if !ok || !sleeping {
+			t.Fatal("missed sleeping camera")
+		}
+		if off, _ := startupMatch(tc.service, tc.data, "xe5", "xe5"); off {
+			t.Fatal("sleep counted as power off")
+		}
+		if ok, _, _ := galleryStartup(tc.service, tc.data, "xe5", "other"); ok {
+			t.Fatal("different peripheral")
+		}
+		tc.data[len(tc.data)-1] = 0
+		if ok, sleeping, _ := galleryStartup(tc.service, tc.data, "xe5", "xe5"); !ok || sleeping {
+			t.Fatal("power off")
+		}
+	}
+	s := wakeSession{target: "xe5", requested: true, sleeping: true}
+	for i := 0; i <= 2; i++ {
+		s = s.fallback()
+		if s.status("scan", "") != "Waking your X-E5 from sleep…" || s.canRetryRegistration("other") || s.canRetryRegistration("xe5") != (i < 2) {
+			t.Fatal(i, s)
+		}
+		s.galleryConnected("xe5")
+		if s.classify("handoff", 0) != "sleep" {
+			t.Fatal(s)
+		}
+		s.registrationRetries++
+	}
+	if (wakeSession{target: "xe5"}).canRetryRegistration("xe5") {
+		t.Fatal("normal connection")
 	}
 }

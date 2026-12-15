@@ -101,8 +101,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(target!==logs)$('wakeDetails').open=false
   $('settingsTitle').textContent=target===location?'Location sharing':target===logs?'Diagnostics':'Settings'
   $('logSummary').textContent=($('diagnosticLogging').checked?'Logging on':'Logging off')+' · Bluetooth interval test'
-  $('wakeGroup').hidden=photoSessionActive()||$('geoSwitch').checked
-  $('wakeNotice').hidden=!$('wakeGroup').hidden
+  const blocked=photoSessionActive()||$('geoSwitch').checked
+  $('intervalStart').disabled=blocked
+  $('wakeNotice').hidden=!blocked
   $('settingsError').textContent=''
   syncFolder()
   d.scrollTop=target===home?scroll:0

@@ -265,8 +265,10 @@ func (l *phoneLink) run(mode string) error {
 		setBLESignal(r.DBM)
 		wakeNote("Discovery · %s · %s", r.Text, rssiText(r.DBM))
 	}
-	if r.Text == "startup" {
-		l.note("Waking your X-E5…")
+	wakeGallery := j == nil && !manual && (r.Text == "startup" || r.Text == "sleep")
+	if wakeGallery {
+		l.wake.sleeping = r.Text == "sleep"
+		l.note(l.wake.wakingMessage())
 	} else {
 		l.note("Connecting to X-E5…")
 	}
@@ -275,7 +277,7 @@ func (l *phoneLink) run(mode string) error {
 	if fast {
 		key = "fast"
 	}
-	if err = l.registerCamera(key, j == nil && !manual && r.Text == "startup", defaultWakePolicy); err != nil {
+	if err = l.registerCamera(key, wakeGallery, defaultWakePolicy); err != nil {
 		return err
 	}
 	if j != nil {
@@ -324,7 +326,7 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	if !wake {
 		return l.registerOnce(key, false, false, p)
 	}
-	// Only a confirmed switch-OFF advertisement from the bonded gallery
+	// Only a confirmed standby advertisement from the bonded gallery
 	// camera reaches this path. Run the wake phase once per user action.
 	// Allow the entire 6.5 s link and 8 s scan plus Android callback latency.
 	boot, err := l.call("wakeBoot", "", nil, 18*time.Second)

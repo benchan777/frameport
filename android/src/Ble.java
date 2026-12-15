@@ -217,11 +217,11 @@ final class Ble {
                     Wake.Record ad=inspect(record);
                     if(diagnostics)debug("Discovery · "+ad.summary());
                     if(!ad.service.isEmpty()){
-                        if(!ad.valid()||!Wake.off(Wake.RED.equals(ad.service),ad.data))return;
+                        if(ad.galleryPath().isEmpty())return;
                         startup=registeringWake=true;
                     }else if(record==null||record.getServiceUuids()==null&&record.getDeviceName()==null)return;
                     stopScan();
-                    reply(q,"Text",startup?"startup":"normal","DBM",r.getRssi());
+                    reply(q,"Text",startup?ad.galleryPath():"normal","DBM",r.getRssi());
                 }catch(SecurityException e){stopScan();fail(q,"Allow nearby device access.");}
             }
         };

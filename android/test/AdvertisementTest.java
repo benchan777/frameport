@@ -18,10 +18,11 @@ public final class AdvertisementTest {
             c.matched(r);
             bytes[31]=1;
             Wake.Record on=new Wake.Record();on.parse(bytes);c.matched(on);
+            if(!"sleep".equals(on.galleryPath())||!"startup".equals(r.galleryPath()))throw new AssertionError("wrong wake path");
             if(c.on!=1||c.off!=1)throw new AssertionError(c.summary());
             for(int i=0;i<bytes.length;i++){
                 Wake.Record cut=new Wake.Record();cut.parse(Arrays.copyOf(bytes,i));
-                if(cut.valid())throw new AssertionError("truncated");
+                if(!cut.galleryPath().isEmpty()||cut.valid())throw new AssertionError("truncated");
             }
             r.service(Wake.BOOT,"list");
             if(r.valid())throw new AssertionError("conflicting UUID");
