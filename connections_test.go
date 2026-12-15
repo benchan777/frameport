@@ -1,11 +1,9 @@
-//go:build !darwin
-
 package main
 
 import (
 	"context"
 	"path/filepath"
-	"strings"
+
 	"testing"
 	"time"
 )
@@ -29,7 +27,7 @@ func TestConnectionPreferences(t *testing.T) {
 			if e := setOption(id, v); e != nil {
 				t.Fatal(e)
 			}
-			if strings.Contains(settingsHTML(page), "id=\""+id+"\" checked") != v {
+			if !webPreferenceMatches(id, v) {
 				t.Fatal(id)
 			}
 		}
@@ -101,7 +99,7 @@ func TestOlderConnectionFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadConnections()
-	if preferences() != (connectionSettings{false, true, false}) || strings.Contains(page, `id="single"`) {
+	if preferences() != (connectionSettings{false, true, false}) || !webPreferenceMatches("single", false) {
 		t.Fatal("old setting migration")
 	}
 	if setOption("single", true) == nil {

@@ -7,7 +7,7 @@ mkdir -p build
 app=build/native/Frameport.app
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp mac/Info.plist "$app/Contents/"
-cp mac/Frameport.icns Notices.txt "$app/Contents/Resources/"
+cp mac/XE5.svg mac/Frameport.icns Notices.txt "$app/Contents/Resources/"
 go build -mod=vendor -buildmode=c-archive -trimpath -ldflags='-X main.appVersion=0.50.0' -o build/Camera.a .
 xcrun swiftc -swift-version 5 -parse-as-library -target arm64-apple-macosx26.0 -import-objc-header mac/Bridge.h mac/Swift/*.swift build/Camera.a -framework CoreBluetooth -framework Security -framework SystemConfiguration -framework CoreFoundation -o "$app/Contents/MacOS/Frameport"
 codesign --force --sign - "$app"

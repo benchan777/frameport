@@ -9,6 +9,7 @@ enum Tool: String, Identifiable {
 @Observable @MainActor final class Session {
     var phase = Phase.idle
     var manual = false
+    var launchSent = false
     var autoJoin = true
     var address = "192.168.0.1"
     var radio = Value()
@@ -77,7 +78,8 @@ enum Tool: String, Identifiable {
         message = "Looking for your X-E5…"
         let quick = !manual
         sessionTask = Task {
-            var paired = false, startedWiFi = false
+            var paired = false
+            launchSent = false
             var epoch: Int?
             var probe = Date.distantPast
             do {
@@ -94,8 +96,8 @@ enum Tool: String, Identifiable {
                     if quick && !paired && r["CanPair"].flag {
                         paired = true
                         _ = try await request("pair")
-                    } else if quick && !startedWiFi && r["CanStart"].flag && !r["RAW"]["Pending"].flag {
-                        startedWiFi = true
+                    } else if quick && !launchSent && r["CanStart"].flag && !r["RAW"]["Pending"].flag {
+                        launchSent = true
                         _ = try await request("autowifi")
                     } else if !r["Network"].string.isEmpty && !join["Busy"].flag {
                         let current = r["Epoch"].int

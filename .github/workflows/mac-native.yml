@@ -10,18 +10,19 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
       - run: xcodebuild -version && xcrun --sdk macosx --show-sdk-version
       - run: bash mac/build.sh
+      - run: go test -run "Test(Mac|ConnectionPreferences|OlderConnectionFile|SettingsPackets|BLEView|CompressedSettings)" ./...
       - run: build/native/Frameport.app/Contents/MacOS/Frameport --smoke-test
         timeout-minutes: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Frameport-Mac
           path: build/Frameport-0.50.0-Mac.zip

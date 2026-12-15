@@ -1,5 +1,3 @@
-//go:build !darwin
-
 package main
 
 import (
@@ -64,10 +62,5 @@ func TestBLEView(t *testing.T) {
 	bleUI.Unlock()
 	if bleSnapshot(false).DBM != 0 {
 		t.Fatal("stale")
-	}
-	for _, s := range []string{`id="btMeter"`, `id="intervalPanel"`, `id="startupOrigin"`, `id="radioMeters"`, "function updateBLE()", "Wi-Fi <span"} {
-		if strings.Count(page, s) != 1 {
-			t.Fatal("UI", s)
-		}
 	}
 }

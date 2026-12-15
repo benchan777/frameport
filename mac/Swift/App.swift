@@ -65,7 +65,8 @@ struct MainView: View {
         .toolbar {
             ToolbarItem(placement:.principal) {
                 HStack {
-                    if model.phase == .gallery { Text("X-E5 · Gallery connected") }
+                    if model.phase == .gallery { Text(model.offline ? "X-E5 · Offline" : "X-E5 · Gallery connected") }
+                    if !model.signal["Origin"].string.isEmpty { Text(model.signal["Origin"].string) }
                     if model.signal["DBM"].int < 0 { Label("BT \(model.signal["DBM"].int) dBm",systemImage:"antenna.radiowaves.left.and.right") }
                     if model.wifi["dbm"].int < 0 { Label("\(model.wifi["dbm"].int) dBm",systemImage:"wifi").help(model.wifi["details"].string) }
                 }.font(.callout.monospacedDigit()).labelStyle(.titleAndIcon)
@@ -89,7 +90,9 @@ struct Connection: View {
         ScrollView {
             VStack(alignment:.leading,spacing:22) {
                 HStack(spacing:24) {
-                    Image(systemName:"camera").font(.system(size:42)).padding(20).glassEffect(.regular,in:.rect(cornerRadius:24))
+                    if let camera = NSImage(named:"XE5") {
+                        Image(nsImage:camera).resizable().scaledToFit().frame(width:188,height:120).shadow(color:.black.opacity(0.20),radius:10,y:6).accessibilityHidden(true)
+                    }
                     VStack(alignment:.leading,spacing:6) {
                         Text("FUJIFILM   /   X-E5").font(.caption.monospaced()).tracking(2).foregroundStyle(.secondary)
                         Text("Import your photos").font(.largeTitle.bold())
@@ -140,7 +143,7 @@ struct Connection: View {
         let r = model.radio
         if model.phase == .connecting {
             if r["CanPair"].flag && model.manual { Button("Pair") { model.command("pair") } }
-            if r["CanStart"].flag && (model.manual || r["SetupFailed"].flag || r["Message"].string.localizedCaseInsensitiveContains("timed out")) {
+            if r["CanStart"].flag && (model.manual || model.launchSent) {
                 HStack {
                     Button("Start and join Wi-Fi") { model.command("startwifi") }
                     Button("Alternate Wi-Fi start") { model.command("alternate") }
