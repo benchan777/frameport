@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.5 · Android
+
+- Added touch feedback for camera connections, selection, gallery navigation, expandable rows, location sharing, completed backups and restores, and import results. Turn it off under Settings → Appearance. Android’s system touch settings still apply.
+- Removed extra space below collapsed Wi-Fi connection tips while keeping the full tap target.
+
 ## 0.43.4 · Android
 
 - Expandable sections now use a centered 24 px Material Symbols Rounded chevron. It points up in the accent color when open and respects reduced motion.

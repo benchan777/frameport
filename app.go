@@ -48,6 +48,7 @@ type radio struct {
 	RAW                            rawTransfer
 	Message, Network, Key, Link    string
 	CanStart, CanPair              bool
+	SetupFailed                    bool `json:",omitempty"`
 	StartHistory, BluetoothHistory string
 	Launch                         uint32
 }

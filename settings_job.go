@@ -17,6 +17,7 @@ type settingsStatus struct {
 	Stats                                       bool
 	Report                                      *cameraReport `json:",omitempty"`
 	Busy, Confirm, Writing, Failed              bool
+	Completed                                  bool `json:",omitempty"`
 	Stage, Message, Firmware, Log, Ticket, Name string
 	Bytes, Total                                int
 }
@@ -217,6 +218,8 @@ func (j *settingsJob) run(name string, target savedSettings) {
 	config.Lock()
 	config.status.Busy = false
 	config.status.Confirm = false
+	// Canceling or letting confirmation expire also returns nil, but no restore was written.
+	config.status.Completed = !j.stats && err == nil && (target.ID == "" || config.status.Writing)
 	config.status.Writing = false
 	config.status.Ticket = ""
 	config.status.Failed = err != nil

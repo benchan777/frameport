@@ -164,7 +164,42 @@ public final class Main extends Activity {
             startForegroundService(new Intent(this,LocationShare.class));renderGeo();
         }catch(RuntimeException e){LocationShare.active=false;geoError("Could not start. Check app permissions.");}
     }
+    // View feedback honors the system touch setting without VIBRATE permission.
+    private void pulse(int effect){
+        if(current==this && visible && web.hasWindowFocus() && prefs.getBoolean("haptics",true))
+            web.performHapticFeedback(effect);
+    }
     private final class Bridge {
+        @JavascriptInterface public boolean hapticsEnabled(){
+            return prefs.getBoolean("haptics",true);
+        }
+        @JavascriptInterface public void setHaptics(boolean enabled){
+            prefs.edit().putBoolean("haptics",enabled).apply();
+        }
+        @JavascriptInterface public void feedback(String kind){
+            if(kind==null || !hapticsEnabled())return;
+            ui.post(()->{
+                switch(kind){
+                case "tick": pulse(HapticFeedbackConstants.CLOCK_TICK); break;
+                case "tap": pulse(HapticFeedbackConstants.VIRTUAL_KEY); break;
+                case "bulk": pulse(HapticFeedbackConstants.CONTEXT_CLICK); break;
+                case "on": case "off":
+                    pulse(Build.VERSION.SDK_INT<34 ? HapticFeedbackConstants.VIRTUAL_KEY :
+                        ("on".equals(kind) ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF));
+                    break;
+                case "success":
+                    pulse(Build.VERSION.SDK_INT>=30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
+                    break;
+                case "failure":
+                    if(Build.VERSION.SDK_INT>=30) pulse(HapticFeedbackConstants.REJECT);
+                    else {
+                        pulse(HapticFeedbackConstants.VIRTUAL_KEY);
+                        ui.postDelayed(()->pulse(HapticFeedbackConstants.VIRTUAL_KEY),100);
+                    }
+                    break;
+                }
+            });
+        }
         @JavascriptInterface public String accentPalette(){
             if(Build.VERSION.SDK_INT<31)return "";
             return String.format(java.util.Locale.ROOT,"%06x,%06x,%b",

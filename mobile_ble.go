@@ -72,6 +72,7 @@ func mobileNotice(r deviceReply) {
 				if phoneBLE.Load() == l {
 					status.Link = "Bluetooth disconnected"
 					if status.Network == "" {
+						status.SetupFailed = true
 						status.Message = "Bluetooth disconnected. Tap Stop and connect again."
 						status.CanStart = false
 						status.CanPair = false
@@ -172,7 +173,7 @@ func mobileBluetooth(cmd string) {
 			if l.job != nil {
 				l.job.fail(err)
 			} else {
-				l.show(radio{Message: err.Error() + " Tap Stop to retry."})
+				l.show(radio{SetupFailed: true, Message: err.Error() + " Tap Stop to retry."})
 			}
 		}
 	}()
@@ -669,6 +670,7 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 			code = 4
 		}
 		r.CanStart = false
+		r.SetupFailed = false
 		for {
 			startup.sent()
 			l.trace.note(fmt.Sprintf("Wi-Fi request #%d sent", startup.attempt))
@@ -716,6 +718,7 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 			}
 		}
 		r.CanStart = true
+		r.SetupFailed = true
 		r.Message = wifi.label() + ". Try starting Wi-Fi again."
 		l.show(r)
 	}

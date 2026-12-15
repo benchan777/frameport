@@ -1,3 +1,21 @@
+// Keep feedback tied to user actions and terminal outcomes, never to rendering.
+function feedback(kind){
+ if(document.hidden||document.getElementById('haptics')?.checked===false)return
+ try{window.Native?.feedback?.(kind)}catch{} // Optional on older bridges.
+}
+let setupFailureReported=false
+function setupFailed(){
+ if(!setupFailureReported)feedback('failure')
+ setupFailureReported=true
+}
+document.addEventListener('click',event=>{
+ if(event.defaultPrevented)return
+ const control=event.target.closest('button,summary')
+ if(!control||control.disabled)return
+ if(control.matches('summary,#expandStats,#prev,#next'))feedback('tick')
+ else if(control.matches('#select,#clear'))feedback('bulk')
+ else if(control.matches('#leave,#pair'))feedback('tap')
+})
 let nextFrame=0
 const pendingFrames=new Map()
 function nativeAction(q){
@@ -118,7 +136,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // Updates are pushed by the service. Only refresh the elapsed text while visible.
 document.addEventListener('DOMContentLoaded',()=>{
  const mode=$('geoAuto'),fixed=$('geoFixed'),seconds=$('geoSeconds'),action=$('geoAction')
- let state={},timer
+ let state={},timer,requestedSharing=null
  const send=op=>Native.geo(op,mode.getAttribute('aria-pressed')==='true'?0:Number(seconds.value),!!$('diagnosticLogging')?.checked)
  function choice(auto){
   mode.setAttribute('aria-pressed',String(auto))
@@ -144,11 +162,17 @@ document.addEventListener('DOMContentLoaded',()=>{
    Native.geo('busy',0,false)
    return
   }
+  requestedSharing=true
   send('start')
  }
  window.releaseGeoForGallery=()=>send('gallery')
- toggle.onchange=()=>toggle.checked?startGeo():send('stop')
+ const stopGeo=()=>{requestedSharing=false;send('stop')}
+ toggle.onchange=()=>toggle.checked?startGeo():stopGeo()
  window.showGeo=s=>{
+  if(requestedSharing!==null&&!s.pending){
+   if(!!s.active===requestedSharing&&!!state.active!==requestedSharing)feedback(s.active?'on':'off')
+   requestedSharing=null
+  }
   state=s
   $('geoLogs').hidden=!s.report
   $('geoLog').textContent=s.report||''
@@ -173,7 +197,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  mode.onclick=()=>{choice(true);send('save')}
  fixed.onclick=()=>{choice(false);send('save')}
  seconds.onchange=()=>send('save')
- action.onclick=()=>state.active?send('stop'):startGeo()
+ action.onclick=()=>state.active?stopGeo():startGeo()
  document.addEventListener('visibilitychange',tick)
  new MutationObserver(tick).observe($('preferences'),{attributes:true,attributeFilter:['open']})
  if(typeof Native.geo==='function')send('status')

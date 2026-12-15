@@ -69,6 +69,34 @@ func mobileHTML() string {
 		"Checking your previous Wi-Fi connection…", "Releasing the camera network…",
 		"Shift-click to select a range", "Tap the first photo, then hold the last to select a range",
 		"tile.onclick=e=>choosePhoto(i,e.shiftKey)", "wireTile(tile,i)",
+		`if(one){$('autoJoin')`, `setupFailureReported=false;if(one)feedback('tap')
+ if(one){$('autoJoin')`,
+		`await readRadio()
+ }catch(e){fail(e)}`, `await readRadio()
+ }catch(e){if(run===session)setupFailed();fail(e)}`,
+		`showRAW('rawSetup',r.RAW)`, `if(r.SetupFailed)setupFailed();else if(!r.Join?.Stage)setupFailureReported=false
+  showRAW('rawSetup',r.RAW)`,
+		`function renderJoin(j){`, `function renderJoin(j){
+ if(j.Stage==='starting')setupFailureReported=false
+ if(j.Stage==='manual'&&!j.Busy)setupFailed()`,
+		`openingTried=true;openingGallery=true`, `setupFailureReported=false;openingTried=true;openingGallery=true`,
+		`try{enter(await api('connect'))}`, `try{enter(await api('connect'));feedback('success')}`,
+		`available(true)
+  openError=`, `setupFailed();available(true)
+  openError=`,
+		`if(shift&&g.anchor`, `feedback('tick')
+ if(shift&&g.anchor`,
+		`page=Math.floor(i/size);load()`, `if(page!==Math.floor(i/size))feedback('tick')
+ page=Math.floor(i/size);load()`,
+		`const complete=done===count`, `const complete=done===count
+  if(complete)feedback('success');else if(failed&&!cancel)feedback('failure')`,
+		`busyUI(false);resetForm();notice(s.Message,s.Failed)`, `if(running&&s.Completed)feedback('success')
+    busyUI(false);resetForm();notice(s.Message,s.Failed)`,
+		`if(x?.error)throw Error(x.error);return x`, `if(x?.error){
+  if(['pair','autowifi','startwifi','alternate'].includes(action)&&!ending)setupFailed()
+  throw Error(x.error)
+ }
+ return x`,
 		"Press ⌘C to copy", "Touch and hold to copy",
 		"$('backupStage').textContent=s.Stage+' · '+s.Name", "renderDeviceTask('backup',s)",
 		"$('backupNote').textContent=s.Message", "",

@@ -31,6 +31,21 @@ func TestMobilePage(t *testing.T) {
 	}
 }
 
+func TestMobileFeedback(t *testing.T) {
+	html := mobileHTML()
+	for _, hook := range []string{
+		"if(one)feedback('tap')", "if(r.SetupFailed)setupFailed()", "if(run===session)setupFailed()",
+		"enter(await api('connect'));feedback('success')", "setupFailed();available(true)",
+		"if(j.Stage==='manual'&&!j.Busy)setupFailed()", "if(complete)feedback('success');else if(failed&&!cancel)",
+		"if(running&&s.Completed)feedback('success')", "if(page!==Math.floor(i/size))feedback('tick')",
+		"feedback('tick')\n if(shift&&g.anchor", "feedback(s.active?'on':'off')",
+	} {
+		if strings.Count(html, hook) != 1 {
+			t.Errorf("missing or duplicate Android feedback hook %q", hook)
+		}
+	}
+}
+
 func TestAndroidSettings(t *testing.T) {
 	html := mobileHTML()
 	if strings.Contains(html, `for="geoSwitch"`) || !strings.Contains(html, `id="geoSwitch" aria-labelledby="geoSwitchTitle"`) {
@@ -41,7 +56,7 @@ func TestAndroidSettings(t *testing.T) {
 			t.Errorf("obsolete location option %s", obsolete)
 		}
 	}
-	for _, id := range []string{"geoSwitchTitle", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "aboutApp"} {
+	for _, id := range []string{"geoSwitchTitle", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "haptics", "aboutApp"} {
 		if strings.Count(html, `id="`+id+`"`) != 1 {
 			t.Errorf("missing or duplicate settings control %s", id)
 		}

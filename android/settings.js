@@ -25,6 +25,13 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('buildVersion').textContent='Version '+document.querySelector('header strong small').textContent+' · Android'
  $('aboutApp').querySelector('summary').prepend(icon('info'))
  $('wallpaperRow').prepend(icon('palette'))
+ $('hapticRow').prepend(icon('vibration'))
+ const haptics=$('haptics')
+ haptics.checked=Native.hapticsEnabled?.()??true
+ haptics.onchange=()=>{
+  Native.setHaptics?.(haptics.checked)
+  if(haptics.checked)feedback('on')
+ }
  for(const [id,name] of [['locationLink','location_on'],['folderLink','folder'],['diagnosticLink','bug_report']]){
   $(id).prepend(icon(name))
   $(id).append(icon('chevron_right'))
