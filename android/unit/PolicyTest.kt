@@ -5,6 +5,34 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun batchEstimateSurvivesPhotoHandoff() {
+        val first = ImportReading("a", 10_000_000, 10_000_000, 2.0)
+        var seconds = batchEtaSeconds(3, 0, 0, first)
+        assertEquals(10L, seconds)
+        for (file in
+            listOf(
+                ImportReading("", rate = 2.0),
+                ImportReading("b"),
+                ImportReading("b", size = 6_000_000),
+            )) {
+            seconds = batchEtaSeconds(2, 1, 10_000_000, file) ?: seconds
+            assertEquals(10L, seconds)
+        }
+        assertEquals(
+            7L,
+            batchEtaSeconds(2, 1, 10_000_000, ImportReading("b", 2_000_000, 6_000_000, 2.0)),
+        )
+    }
+
+    @Test
+    fun batchEstimateRequiresUsefulSamples() {
+        assertNull(batchEtaSeconds(1, 0, 0, ImportReading("", rate = 1.0)))
+        assertNull(batchEtaSeconds(1, 0, 0, ImportReading("", size = 20, rate = Double.NaN)))
+        assertNull(batchEtaSeconds(0, 1, 20, ImportReading("", rate = 1.0)))
+        assertEquals(1L, batchEtaSeconds(1, 0, 0, ImportReading("", 19, 20, 1.0)))
+    }
+
+    @Test
     fun manualAddressIsIsolated() {
         assertEquals("192.168.0.1", cameraAddress(false, "192.168.5.1"))
         assertEquals("192.168.0.1", cameraAddress(true, "   "))

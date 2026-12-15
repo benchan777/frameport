@@ -24,6 +24,7 @@ class Batch(val album: Album) {
     private val ids = album.selected.sorted()
     private var done by mutableIntStateOf(0)
     private var file by mutableStateOf(ImportReading(""))
+    private var overallSeconds by mutableStateOf<Long?>(null)
     private var stopping by mutableStateOf(false)
     private var saving by mutableStateOf(false)
     private var message by mutableStateOf("")
@@ -49,7 +50,7 @@ class Batch(val album: Album) {
                                 while (token == key) {
                                     delay(PROGRESS_INTERVAL_MS)
                                     val v = ui.api("importProgress", "Index" to i, "Token" to key)
-                                    if (v is JSONObject && token == key)
+                                    if (v is JSONObject && token == key) {
                                         file =
                                             ImportReading(
                                                 v.s("name"),
@@ -57,6 +58,8 @@ class Batch(val album: Album) {
                                                 v.optLong("size"),
                                                 v.optDouble("rate", 0.0),
                                             )
+                                        updateEstimate(file)
+                                    }
                                 }
                             }
                         }
@@ -75,6 +78,7 @@ class Batch(val album: Album) {
                     savedBytes += result.optLong("size")
                     album.selected -= i
                     done++
+                    updateEstimate(ImportReading("", rate = file.rate))
                     if (album.offline) break
                 }
             } catch (e: CameraError) {
@@ -93,6 +97,12 @@ class Batch(val album: Album) {
                 )
             }
         }
+    }
+
+    private fun updateEstimate(current: ImportReading) {
+        // Keep the last estimate while the next file has no throughput sample.
+        overallSeconds =
+            batchEtaSeconds(ids.size - done, done, savedBytes, current) ?: overallSeconds
     }
 
     private fun stop() {
@@ -150,6 +160,15 @@ class Batch(val album: Album) {
                     Title("${(overall*100).toInt()}%")
                 }
                 LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
+                if (running && !stopping) {
+                    Hint(
+                        when (val seconds = overallSeconds) {
+                            null -> "Estimating time remaining…"
+                            0L -> "Finishing import…"
+                            else -> "About $seconds s left overall"
+                        }
+                    )
+                }
                 HorizontalDivider()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -171,13 +190,10 @@ class Batch(val album: Album) {
                 }
                 if (size > 0) {
                     LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
-                    if (running && rate > 0) {
-                        val remaining = (size - n) / 1e6 / rate
-                        val avg = if (done > 0) savedBytes / done else size
-                        val total = remaining + avg / 1e6 / rate * (ids.size - done - 1)
-                        Hint(
-                            "Estimated · ${remaining.toInt()} s for photo · ${total.toInt()} s overall"
-                        )
+                    if (running && !stopping && rate > 0 && rate.isFinite()) {
+                        val remaining =
+                            kotlin.math.ceil((size - n).coerceAtLeast(0) / 1e6 / rate).toLong()
+                        Hint("About $remaining s left for this photo")
                     }
                 }
                 Hint(message)

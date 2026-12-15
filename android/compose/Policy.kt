@@ -66,6 +66,17 @@ data class ImportReading(
     val rate: Double = 0.0,
 )
 
+fun batchEtaSeconds(pending: Int, done: Int, savedBytes: Long, current: ImportReading): Long? {
+    if (pending <= 0 || current.rate <= 0 || !current.rate.isFinite()) return null
+    val average = if (done > 0) savedBytes.toDouble() / done else current.size.toDouble()
+    if (current.size <= 0 && average <= 0) return null
+    val bytes =
+        if (current.size > 0) {
+            current.size - current.received.coerceIn(0, current.size) + average * (pending - 1)
+        } else average * pending
+    return kotlin.math.ceil(bytes / 1e6 / current.rate).toLong()
+}
+
 const val PROGRESS_INTERVAL_MS = 250L
 
 fun connectionFailed(

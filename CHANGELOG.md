@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.4 · Android prerelease
+
+The overall time remaining stays under the batch progress bar between photos. The current photo has its own estimate.
+
 ## 0.51.3 · Android and 0.50.6 · Mac prereleases
 
 Manual connection controls are now in Diagnostics without requiring logging. Automatic setup stays on the start screen, with retry and Wi-Fi settings available when joining fails.
