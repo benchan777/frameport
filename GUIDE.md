@@ -4,7 +4,7 @@ Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac
 
 ## Android
 
-The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. The interface runs locally in Android System WebView. Use an up-to-date WebView.
+The Android app uses the same Go camera code, gallery, progress indicators, diagnostic tools and backup format as the Mac app. Android handles Bluetooth, Wi-Fi and folder access. Android 0.50.0 uses Jetpack Compose with Material 3 Expressive. The native interface calls the camera engine locally through JNI.
 
 Close XApp before connecting. Allow nearby device access and confirm matching pairing codes. Android 10–12 may require location access and location services for discovery. Approve the system prompt for the camera Wi-Fi. Frameport binds the camera socket to that network. **Release camera Wi-Fi** is on by default. Android controls which saved network resumes.
 
@@ -16,13 +16,13 @@ After the gallery identifies an X-E5, Frameport remembers the Android network ha
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
-Tap individual photos to select them. For a range, tap the first photo and hold the last. Tap **X** or use Back to clear the selection. Tap the connection row for RAW and signal details. **More options** (⋮) contains Settings, Disconnect and gallery diagnostics when logging is enabled.
+Tap individual photos to select them. For a range, tap the first photo and hold the last. Choose **Clear selection** or use Back to clear the selection. Tap the connection row for RAW and signal details. **More options** (⋮) contains Settings, Disconnect and gallery diagnostics when logging is enabled.
 
 Tap the folder name in the bottom bar or use **More options → Save location** while selecting photos. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop now** cancels an unfinished download. Back closes the completed sheet without clearing any unsaved selections.
 
 Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 
-For a Linux build use Go 1.24.4+, JDK 17+, zip, Android SDK 35 with build tools 35.0.0 and the Android NDK r27c. Set ANDROID_HOME and NDK, then export FP_KEY with the absolute path to your signing keystore and FP_PASSWORD with its password. Keep signing materials outside the checkout. Updates require the same signing key.
+For a Linux build use Go 1.24.4+, JDK 17+, Gradle 8.14.3, Android SDK 36 with build tools 35.0.0 and the Android NDK r27c. Set ANDROID_HOME and NDK, then export FP_KEY with the absolute path to your signing keystore and FP_PASSWORD with its password. Keep signing materials outside the checkout. Updates require the same signing key.
 
 ```sh
 go test -race -tags mobiletest ./...
@@ -36,8 +36,8 @@ Use **Appearance** for light or dark mode. **Wallpaper colors** uses Android’s
 ### Location sharing on Android
 
 1. Pair the X-E5 once in Frameport, disconnect the gallery and close XApp. Turn on the camera and enable **Smartphone Location Sync** in its Bluetooth/smartphone settings.
-2. On your phone, turn on location. Tap the sliders beside **Location sharing** on the home screen. Choose **Adaptive** or **Fixed interval**.
-3. Turn on **Location sharing** on the home screen or tap **Start sharing** in Settings. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut.
+2. On your phone, turn on location. Tap the settings icon beside **Location sharing** on the home screen. Choose **Adaptive** or **Fixed interval**.
+3. Turn on **Location sharing** on the home screen or use its switch in Settings. Allow nearby devices and precise location while using the app. Allow notifications for the **Stop** shortcut.
 4. Turn on the X-E5 if needed. Wait for the first location update, take a photo and check its GPS metadata.
 
 Sharing starts only when you enable it. Frameport listens for your paired X-E5 over low-power Bluetooth even with the phone locked or after you swipe the app away. GPS starts when the camera connects and confirms location sync. It pauses on disconnect while Frameport listens for the next power-on. There is no time limit on listening. Bluetooth scanning uses some battery and Android can delay detection.
@@ -66,7 +66,7 @@ On Mac, pauses of at least 200 ms between payload reads also show the file offse
 
 ## Repository layout
 
-The root Go package contains the shared camera protocol, gallery and diagnostics. Mac-specific Go files use the `mac_` prefix and Darwin build constraints. Android uses `mobile_` files and Android platform bridges. The `mac/` directory holds SwiftUI views, app resources and packaging tools. The `android/` directory holds the manifest, native Java code, UI additions, resources, tests and build script.
+The root Go package contains the shared camera protocol, gallery and diagnostics. Mac-specific Go files use the `mac_` prefix and Darwin build constraints. Android uses `mobile_` files and Android platform bridges. The `mac/` directory holds SwiftUI views, app resources and packaging tools. The `android/` directory holds the manifest, native Java services, Kotlin screens in `compose/`, resources, tests and build script.
 
 ## Mac build and test
 

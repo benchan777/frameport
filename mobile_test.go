@@ -6,74 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestMobilePage(t *testing.T) {
-	html := mobileHTML()
-	for _, needle := range []string{"window.phoneSteps?.(n,detail,state)", "function phoneSteps(n,detail,state)", "phase(2,openError,'failed')",
-		"r.Link==='Bluetooth connected'||r.CanStart?1:0", "phase(openError||done?2:1", appVersion + "</small>", "id=\"wifiMeter\"", "id=\"locationPrefs\"", "id=\"geoSwitch\"", "id=\"geoGear\"", "window.releaseGeoForGallery?.()", "Native.geo(", "geoAction", "startMeter(gallery)", "api('wifiSignal')", "Open Wi-Fi settings", "Native.openWifiSettings()", "Fast connect", "Prioritize transfer speed", "prepareCamera(androidSave())", "beginConnection(true,fast)", "option:fast?", "Native.request(", "nativeAction({action", "wireTile(tile,i)", "backupExport", "Import file", "Camera stats", "Release camera Wi-Fi", "default-src 'none'"} {
-		if !strings.Contains(html, needle) {
-			t.Fatal(needle)
-		}
-	}
-	for _, needle := range []string{"await fetch(", "Prefer fast connect", "in Finder", "Your Mac", "macOS", "Shift-click to select"} {
-		if strings.Contains(html, needle) {
-			t.Fatal(needle)
-		}
-	}
-	if path := os.Getenv("FRAMEPORT_TEST_HTML"); path != "" {
-		if err := os.WriteFile(path, []byte(html), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestMobileFeedback(t *testing.T) {
-	html := mobileHTML()
-	for _, hook := range []string{
-		"if(one)feedback('tap')", "if(r.SetupFailed)setupFailed()", "if(run===session){setupFailed();phase(0,e.message,'failed')}",
-		"enter(await api('connect'));feedback('success')", "setupFailed();available(true)",
-		"if(j.Stage==='manual'&&!j.Busy)setupFailed()", "if(complete)feedback('success');else if(failed&&!cancel)",
-		"if(running&&s.Completed)feedback('success')", "if(page!==Math.floor(i/size))feedback('tick')",
-		"feedback('tick')\n if(shift&&g.anchor", "feedback(s.active?'on':'off')",
-	} {
-		if strings.Count(html, hook) != 1 {
-			t.Errorf("missing or duplicate Android feedback hook %q", hook)
-		}
-	}
-}
-
-func TestAndroidSettings(t *testing.T) {
-	html := mobileHTML()
-	if strings.Contains(html, `for="geoSwitch"`) || !strings.Contains(html, `id="geoSwitch" aria-labelledby="geoSwitchTitle"`) {
-		t.Fatal("Home location switch must have a non-clickable accessible name")
-	}
-	for _, obsolete := range []string{"geoDetect", "geoBg", "disableBackground", "Continue in background", "Auto-detect X-E5"} {
-		if strings.Contains(html, obsolete) {
-			t.Errorf("obsolete location option %s", obsolete)
-		}
-	}
-	for _, id := range []string{"geoSwitchTitle", "settingsHome", "locationLink", "diagnosticLink", "folderLink", "geoLogs", "wakeDetails", "wallpaper", "haptics", "aboutApp"} {
-		if strings.Count(html, `id="`+id+`"`) != 1 {
-			t.Errorf("missing or duplicate settings control %s", id)
-		}
-	}
-	for _, file := range []string{"android/AndroidManifest.xml", "android/src/Main.java", "android/location.html"} {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, removed := range []string{"LocationTile", "QS_TILE", "Quick Settings tile", "handleTile"} {
-			if bytes.Contains(data, []byte(removed)) {
-				t.Errorf("unexpected %s in %s", removed, file)
-			}
-		}
-	}
-}
 
 func postDevice(t *testing.T, r deviceReply) {
 	data, err := json.Marshal(r)
@@ -293,23 +229,6 @@ func TestMobileSavedJoin(t *testing.T) {
 		if len(outbox) != 0 {
 			t.Fatal("unexpected retry or release")
 		}
-	}
-}
-
-func TestImportAndDiagnosticControls(t *testing.T) {
-	for name, body := range map[string]string{"Mac": settingsHTML(page), "Android": mobileHTML()} {
-		t.Run(name, func(t *testing.T) {
-			for _, control := range []string{`id="stopNow"`, `id="copyTransfer"`, `id="diag"`, `id="joinDebug"`, `id="backupDebug"`, `id="statsDetails"`, "api('stopImport'"} {
-				if strings.Count(body, control) != 1 {
-					t.Errorf("expected one %s", control)
-				}
-			}
-			for _, removed := range []string{`id="cancel"`, "$('cancel')", "Stop after photo", "compareDiag", "copyComparison", "XApp diagnostics", "'compare'"} {
-				if strings.Contains(body, removed) {
-					t.Errorf("unexpected %s", removed)
-				}
-			}
-		})
 	}
 }
 
@@ -572,29 +491,6 @@ func TestWakeRecovery(t *testing.T) {
 	}
 }
 
-func TestAndroidBluetoothDialogs(t *testing.T) {
-	html := mobileHTML()
-	// Check the Android bindings against the shared template, including the
-	// existing cancellation boundary and ticketed restore confirmation.
-	for _, binding := range []string{
-		"renderDeviceTask('backup',s)", "renderDeviceTask('stats',s)",
-		"setDeviceBusy('backup',on)", "setDeviceBusy('stats',on)",
-		"$('cameraLogs').append($('backupDebug'),$('statsDetails'))",
-		"$('statsStop').hidden=s.Stage!=='Connecting'",
-		"$('backupStop').hidden=s.Stage!=='Connecting'",
-		"await api(id,0,{ticket})",
-	} {
-		if !strings.Contains(html, binding) {
-			t.Errorf("missing Android dialog binding %q", binding)
-		}
-	}
-	for _, old := range []string{"$('backupAmount').textContent=s.Bytes", "$('backupNote').textContent=s.Message", "$('backupLog').textContent=s.Stats?"} {
-		if strings.Contains(html, old) {
-			t.Errorf("shared renderer overwrites Android task state: %s", old)
-		}
-	}
-}
-
 func TestPhoneAfterRelease(t *testing.T) {
 	defer diagnosticsOff.Store(diagnosticsOff.Swap(false))
 	beginWakeLog()
@@ -607,17 +503,19 @@ func TestPhoneAfterRelease(t *testing.T) {
 		}
 	}
 }
-
-func TestPhoneGallery(t *testing.T) {
-	html := mobileHTML()
-	for _, id := range []string{"photoBar", "selectionCount", "photoFolderName", "folderName", "photoBT", "photoWifi", "photoPages", "dateChip", "photoDock", "importSheet", "importPanel", "stopNow", "save", "select", "clear", "diag"} {
-		if strings.Count(html, `id="`+id+`"`) != 1 {
-			t.Errorf("missing or duplicate gallery control %s", id)
-		}
-	}
-	for _, hook := range []string{"renderPhotoBar(pending)\n for(const tile", "return galleryBack()", "if(!busy)$('dismissImport').click()", "wireTile(tile,i)", "sheet.showModal()", "$('photoDock').append($('save'))"} {
-		if !strings.Contains(html, hook) {
-			t.Errorf("missing Android gallery behavior %s", hook)
-		}
+func TestImportAndDiagnosticControls(t *testing.T) {
+	for name, body := range map[string]string{"Mac": settingsHTML(page)} {
+		t.Run(name, func(t *testing.T) {
+			for _, control := range []string{`id="stopNow"`, `id="copyTransfer"`, `id="diag"`, `id="joinDebug"`, `id="backupDebug"`, `id="statsDetails"`, "api('stopImport'"} {
+				if strings.Count(body, control) != 1 {
+					t.Errorf("expected one %s", control)
+				}
+			}
+			for _, removed := range []string{`id="cancel"`, "$('cancel')", "Stop after photo", "compareDiag", "copyComparison", "XApp diagnostics", "'compare'"} {
+				if strings.Contains(body, removed) {
+					t.Errorf("unexpected %s", removed)
+				}
+			}
+		})
 	}
 }

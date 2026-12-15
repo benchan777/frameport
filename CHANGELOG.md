@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.0 · Android prerelease
+
+The Android interface now uses Kotlin, Jetpack Compose and Material 3 Expressive. Native screens cover connection setup, the camera gallery, import progress, camera stats, Backup & Restore, location sharing, settings and diagnostics. The Go camera protocol, Android location service, app ID and storage paths remain in place. Install over 0.45.0 to retain private app data.
+
 ## 0.45.0 · Android
 
 Android gallery redesign with Material You colors, larger uncropped thumbnails, adaptive columns and a compact Bluetooth and Wi-Fi status row. Tap the status row for RAW and connection details. More options includes Settings, Disconnect and gallery diagnostics when logging is on.

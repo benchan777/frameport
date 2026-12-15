@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 import static android.os.SystemClock.elapsedRealtime;
 
 // This service owns a separate, mutually exclusive BLE session. No Activity,
-// WebView, saved coordinates, Wi-Fi connection or always-on worker is needed.
+// saved coordinates, Wi-Fi connection or always-on worker is needed.
 public final class LocationShare extends Service implements LocationListener {
     private static final String CHANNEL="location", STOP="app.frameport.STOP_LOCATION";
     // Only a system restart of this service can consume this marker.

@@ -1,0 +1,467 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+)
+
+package app.frameport
+
+import android.graphics.ImageDecoder
+import android.util.Base64
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.dp
+import java.nio.ByteBuffer
+import kotlinx.coroutines.*
+import org.json.*
+
+data class Tile(val name: String, val photo: Boolean, val bitmap: ImageBitmap?)
+
+suspend fun decode(data: String): ImageBitmap? =
+    withContext(Dispatchers.Default) {
+        if (data.isEmpty()) return@withContext null
+        try {
+            val source =
+                ImageDecoder.createSource(ByteBuffer.wrap(Base64.decode(data, Base64.DEFAULT)))
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.setTargetSampleSize((info.size.width / 512).coerceAtLeast(1))
+                }
+                .asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+class Album(val ui: Ui) {
+    val tiles = mutableStateMapOf<Int, Tile>()
+    val dates = mutableStateMapOf<String, Int>()
+    var page by mutableIntStateOf(0)
+    var anchor: Int? = null
+    var base = setOf<Int>()
+    var selected by mutableStateOf(setOf<Int>())
+    var checking by mutableStateOf(false)
+    var offline by mutableStateOf(false)
+    var refresh by mutableStateOf("")
+    var scanning by mutableStateOf(true)
+    var batch by mutableStateOf<Batch?>(null)
+    val enabled
+        get() = !checking && !ui.transfer && !ui.closing && !offline
+
+    fun clear() {
+        ui.feedback("bulk")
+        selected = emptySet()
+        anchor = null
+        base = emptySet()
+    }
+
+    fun tap(i: Int) {
+        if (!enabled || tiles[i]?.photo != true) return
+        ui.feedback("tick")
+        base = selected
+        if (i in selected) {
+            selected -= i
+            anchor = null
+        } else {
+            selected += i
+            anchor = i
+        }
+    }
+
+    fun range(indices: IntRange, replace: Boolean) {
+        if (!enabled) return
+        checking = true
+        ui.feedback("bulk")
+        ui.launchUi {
+            try {
+                val valid = mutableSetOf<Int>()
+                for (i in indices) {
+                    if (ui.closing || ui.gallery == null) return@launchUi
+                    if (tiles[i]?.photo ?: (ui.api("photoType", "Index" to i) == true)) valid += i
+                }
+                selected = (if (replace) base else selected) + valid
+                if (!replace) anchor = null
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    fun hold(i: Int) {
+        val from = anchor
+        if (from == null) tap(i) else range(rangeFrom(from, i), true)
+    }
+}
+
+@Composable
+fun Ui.Gallery(gridModifier: Modifier) {
+    val g = gallery ?: return
+    val a = remember(g.i("version")) { Album(this) }
+    val total = g.i("count")
+    val start = a.page * PAGE_SIZE
+    val end = minOf(total, start + PAGE_SIZE)
+    var sheet by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
+    val enabled = a.enabled
+    val count = a.selected.size
+    val active = panel == "" && !closing && !transfer && !a.offline
+    LaunchedEffect(a.page) { grid.scrollToItem(0) }
+    LaunchedEffect(a.refresh, closing, a.offline) {
+        if (closing || a.offline) return@LaunchedEffect
+        var round = 0
+        var stable = 0
+        val next = a.refresh
+        a.scanning = true
+        try {
+            while (true) {
+                val v = gallery ?: break
+                if (next == "") {
+                    if (
+                        v.b("stalled") ||
+                            !(v.b("opening") ||
+                                v.b("direct") ||
+                                round < 36 &&
+                                    (v.b("waiting") ||
+                                        v.i("count") == 0 ||
+                                        v.i("expected") > v.i("count") ||
+                                        stable < 5))
+                    )
+                        break
+                    delay(
+                        when {
+                            v.b("opening") -> 10L
+                            v.b("direct") -> 120L
+                            v.b("waiting") -> 1000L
+                            round < 8 -> 650L
+                            else -> 1400L
+                        }
+                    )
+                }
+                while (transfer) delay(500)
+                val x = obj(next.ifEmpty { "scanGallery" })
+                if (!x.b("opening")) round++
+                stable = if (x.i("count") == v.i("count")) stable + 1 else 0
+                gallery = x
+                if (next != "") {
+                    a.refresh = ""
+                    return@LaunchedEffect
+                }
+            }
+        } catch (e: Exception) {
+            if (e is CameraError && e.offline) a.offline = true
+            fail(e)
+        } finally {
+            a.scanning = false
+            if (a.refresh == next) a.refresh = ""
+        }
+    }
+    LaunchedEffect(closing, a.offline) {
+        if (!closing && !a.offline)
+            while (true) {
+                delay(12000)
+                if (!transfer && !a.scanning)
+                    try {
+                        api("keepAlive")
+                    } catch (e: Exception) {
+                        fail(e)
+                        break
+                    }
+            }
+    }
+    LaunchedEffect(start, total, active, a.refresh) {
+        if (!active || a.refresh != "") return@LaunchedEffect
+        a.tiles.keys
+            .toList()
+            .filter { it !in start - PAGE_SIZE until end + PAGE_SIZE }
+            .forEach { a.tiles.remove(it) }
+        for (i in start until minOf(total, end + PAGE_SIZE)) {
+            if (i == end) delay(800)
+            if (i in a.tiles) continue
+            try {
+                val v = obj("preview", "Index" to i, "Option" to if (i >= end) "preload" else "")
+                val day = v.s("day")
+                if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
+                a.tiles[i] = Tile(v.s("name"), v.b("photo"), decode(v.s("image")))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (i >= end) break
+                if (e is CameraError && e.offline) {
+                    a.offline = true
+                    fail(e)
+                    break
+                }
+                a.tiles[i] = Tile("Unavailable", false, null)
+            }
+        }
+    }
+    if (panel != "") return
+    fun leave() {
+        if (count > 0) sheet = "leave" else connection.stop()
+    }
+    BackHandler {
+        if (!transfer) {
+            if (count > 0) a.clear() else leave()
+        }
+    }
+    Header(
+        if (count > 0) "$count selected" else "Frameport",
+        if (count > 0) ({ a.clear() }) else null,
+    ) {
+        if (count > 0)
+            TextButton({ a.range(itemRange(a.page, total), false) }, enabled = enabled) {
+                Text("Select all")
+            }
+        else
+            IconButton(
+                {
+                    a.tiles.clear()
+                    a.refresh = "refreshGallery"
+                },
+                enabled = enabled && a.refresh == "",
+            ) {
+                Icon(Icons.Default.Refresh, "Refresh")
+            }
+        Box {
+            IconButton({ menu = true }, enabled = !transfer && !closing) {
+                Icon(Icons.Default.MoreVert, "More options")
+            }
+            DropdownMenu(menu, { menu = false }) {
+                fun close() {
+                    menu = false
+                }
+                if (count == 0)
+                    DropdownMenuItem(
+                        { Text("Select all on this page") },
+                        {
+                            close()
+                            a.range(itemRange(a.page, total), false)
+                        },
+                        enabled = enabled && total > 0,
+                    )
+                else
+                    DropdownMenuItem(
+                        { Text("Clear selection") },
+                        {
+                            close()
+                            a.clear()
+                        },
+                    )
+                DropdownMenuItem(
+                    { Text("Save location") },
+                    {
+                        close()
+                        sheet = "folder"
+                    },
+                )
+                DropdownMenuItem(
+                    { Text("Settings") },
+                    {
+                        close()
+                        go("Settings")
+                    },
+                )
+                if (logs)
+                    DropdownMenuItem(
+                        { Text("Gallery diagnostics") },
+                        {
+                            close()
+                            go("Diagnostics")
+                        },
+                    )
+                DropdownMenuItem(
+                    { Text("Disconnect") },
+                    {
+                        close()
+                        leave()
+                    },
+                )
+            }
+        }
+    }
+    Surface(
+        onClick = { sheet = "status" },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    closing -> "Disconnecting…"
+                    a.offline -> "Connection lost"
+                    else -> "X-E5 · $total items"
+                },
+                Modifier.weight(1f),
+            )
+            Signals()
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            { sheet = "dates" },
+            enabled = enabled && (a.dates.isNotEmpty() || g.o("dates").length() > 0),
+        ) {
+            Text("Shooting date")
+            Icon(Icons.Default.KeyboardArrowDown, null)
+        }
+        Spacer(Modifier.weight(1f))
+        if (a.scanning || a.checking) LoadingIndicator(Modifier.size(28.dp))
+        if (total == 0 && !a.scanning)
+            TextButton({ a.refresh = "clearFilter" }) { Text("Clear filter") }
+    }
+    if (total == 0) {
+        var cover by remember { mutableStateOf<ImageBitmap?>(null) }
+        LaunchedEffect(g.s("cover")) { cover = decode(g.s("cover")) }
+        Column(Modifier.padding(20.dp)) {
+            Title(
+                if (a.scanning) g.s("stage").ifEmpty { "Reading photo list…" }
+                else "No photos received"
+            )
+            Hint(g.o("raw").s("Status"))
+            cover?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 160.dp)) }
+        }
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(104.dp),
+        gridModifier.padding(horizontal = 10.dp),
+        state = grid,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
+            val i = offset + start
+            val tile = a.tiles[i]
+            val chosen = i in a.selected
+            val shape = RoundedCornerShape(14.dp)
+            Surface(
+                Modifier.fillMaxWidth()
+                    .combinedClickable(
+                        enabled = enabled && tile?.photo == true,
+                        onLongClick = { a.hold(i) },
+                        onClick = { a.tap(i) },
+                    ),
+                color =
+                    if (chosen) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainer,
+                shape = shape,
+                border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize()) }
+                        if (chosen)
+                            Surface(
+                                Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Icon(Icons.Default.Check, "Selected")
+                            }
+                    }
+                    Text(
+                        tile?.name ?: "…",
+                        Modifier.padding(4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+    Row(Modifier.padding(8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            {
+                feedback("tick")
+                a.page--
+            },
+            enabled = enabled && a.page > 0,
+        ) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page")
+        }
+        Text("${a.page+1} / ${maxOf(1,(total+23)/24)}")
+        IconButton(
+            {
+                feedback("tick")
+                a.page++
+            },
+            enabled = enabled && end < total,
+        ) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
+        }
+        Spacer(Modifier.weight(1f))
+        if (count > 0)
+            Button({ a.batch = Batch(a).also { it.start() } }, enabled = enabled) {
+                Text("Import $count")
+            }
+        else
+            TextButton({ sheet = "folder" }, Modifier.widthIn(max = 180.dp)) {
+                Text(folder.substringAfterLast('/'), maxLines = 1)
+            }
+    }
+    if (sheet != "")
+        ModalBottomSheet({ sheet = "" }) {
+            Column(
+                Modifier.padding(18.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (sheet) {
+                    "folder" -> Folder()
+                    "dates" -> {
+                        Title("Jump to shooting date")
+                        val dates = a.dates.toMutableMap()
+                        val all = g.o("dates")
+                        all.keys().forEach { dates[it] = all.i(it) }
+                        for (day in dates.keys.sortedDescending()) TextButton(
+                            {
+                                a.page = dates.getValue(day) / PAGE_SIZE
+                                sheet = ""
+                            },
+                            Modifier.fillMaxWidth(),
+                        ) {
+                            Text(day)
+                        }
+                    }
+                    "status" -> {
+                        Title("X-E5 · Connection details")
+                        Signals()
+                        Hint(ble.s("Origin"))
+                        Hint(wifi.s("details"))
+                        Hint(g.o("raw").s("Status"))
+                        TextButton({
+                            sheet = ""
+                            leave()
+                        }) {
+                            Text("Disconnect")
+                        }
+                    }
+                    "leave" -> {
+                        Title("Disconnect and clear selection?")
+                        Button({
+                            sheet = ""
+                            connection.stop()
+                        }) {
+                            Text("Disconnect")
+                        }
+                        TextButton({ sheet = "" }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    a.batch?.let { it.Progress() }
+}

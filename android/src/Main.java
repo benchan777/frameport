@@ -1,17 +1,16 @@
 package app.frameport;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
 import android.content.*;
-import android.graphics.Color;
 import android.os.*;
 import android.view.*;
-import android.webkit.*;
+
 import org.json.*;
 import java.util.concurrent.*;
 import java.nio.charset.StandardCharsets;
 import static android.Manifest.permission.*;
 
-public final class Main extends Activity {
+public final class Main extends ComponentActivity {
     static { System.loadLibrary("frameport"); }
     private static native byte[] call(int op, byte[] in);
     static final Handler ui = new Handler(Looper.getMainLooper());
@@ -19,9 +18,8 @@ public final class Main extends Activity {
     static final ExecutorService disk = Executors.newSingleThreadExecutor();
     private static Main current;
     private static boolean running;
-    private WebView web;
-    private android.widget.FrameLayout frame;
-    boolean dark;
+    private Ui screen;
+    final Bridge bridge=new Bridge();
     private Ble ble;
     private Wifi wifi;
     private Storage files;
@@ -50,37 +48,12 @@ public final class Main extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         current=this;
-        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
         prefs=getSharedPreferences("Frameport",MODE_PRIVATE);
         ble=new Ble(this);
         wifi=new Wifi(this);
         files=new Storage(this);
-        web=new WebView(this);
-        web.setBackgroundColor(Color.rgb(246,246,247));
-        web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        WebSettings s=web.getSettings();
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
-        s.setBlockNetworkLoads(true);
-        s.setJavaScriptEnabled(true);
-        web.setWebViewClient(new WebViewClient(){
-            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){return true;}
-        });
-        web.addJavascriptInterface(new Bridge(),"Native");
-        frame=new android.widget.FrameLayout(this);
-        frame.addView(web);
-        if(Build.VERSION.SDK_INT>=35){
-            frame.setOnApplyWindowInsetsListener((v,insets)->{
-                android.graphics.Insets p=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(p.left,p.top,p.right,p.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        }
-        setContentView(frame);
-        String html=rpc(0,getFilesDir().getAbsolutePath());
-        theme(html.contains("data-theme=\"dark\""));
-        web.loadDataWithBaseURL("https://frameport.invalid/",html,"text/html","UTF-8",null);
+        screen=new Ui(this,rpc(0,getFilesDir().getAbsolutePath()));
+        screen.show();
         if(!running){
             running=true;
             new Thread(()->{
@@ -96,11 +69,8 @@ public final class Main extends Activity {
             },"Camera commands").start();
         }
     }
-    private void theme(boolean darkMode){
-        dark=darkMode;
+    private void theme(boolean dark){
         int color=dark?0xff19191b:0xfff6f6f7;
-        frame.setBackgroundColor(color);
-        web.setBackgroundColor(color);
         getWindow().setStatusBarColor(color);
         getWindow().setNavigationBarColor(color);
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -121,12 +91,12 @@ public final class Main extends Activity {
         if(current!=null)current.renderGeo();
     }
     private void renderGeo(){
-        if(current!=this||web==null)return;
+        if(current!=this||screen==null)return;
         JSONObject state=fields("active",LocationShare.active,"pending",geoPermission||geoReady,
             "report",LocationShare.report(),"message",LocationShare.message,"interval",LocationShare.interval,
             "last",LocationShare.synced,"accuracy",LocationShare.accuracy,
             "fixed",prefs.getInt("geoInterval",0));
-        web.evaluateJavascript("window.showGeo&&window.showGeo("+state+")",null);
+        screen.geoChanged(state);
     }
     private void geoError(String error){
         geoReady=false;geoPermission=false;
@@ -166,17 +136,17 @@ public final class Main extends Activity {
     }
     // View feedback honors the system touch setting without VIBRATE permission.
     private void pulse(int effect){
-        if(current==this && visible && web.hasWindowFocus() && prefs.getBoolean("haptics",true))
-            web.performHapticFeedback(effect);
+        if(current==this && visible && hasWindowFocus() && prefs.getBoolean("haptics",true))
+            getWindow().getDecorView().performHapticFeedback(effect);
     }
-    private final class Bridge {
-        @JavascriptInterface public boolean hapticsEnabled(){
+    public final class Bridge {
+        public boolean hapticsEnabled(){
             return prefs.getBoolean("haptics",true);
         }
-        @JavascriptInterface public void setHaptics(boolean enabled){
+        public void setHaptics(boolean enabled){
             prefs.edit().putBoolean("haptics",enabled).apply();
         }
-        @JavascriptInterface public void feedback(String kind){
+        public void feedback(String kind){
             if(kind==null || !hapticsEnabled())return;
             ui.post(()->{
                 switch(kind){
@@ -200,17 +170,10 @@ public final class Main extends Activity {
                 }
             });
         }
-        @JavascriptInterface public String accentPalette(){
-            if(Build.VERSION.SDK_INT<31)return "";
-            return String.format(java.util.Locale.ROOT,"%06x,%06x,%b",
-                getColor(android.R.color.system_accent1_700)&0xffffff,
-                getColor(android.R.color.system_accent1_200)&0xffffff,
-                prefs.getBoolean("wallpaperAccent",false));
-        }
-        @JavascriptInterface public void wallpaperAccent(boolean enabled){
+        public void wallpaperAccent(boolean enabled){
             prefs.edit().putBoolean("wallpaperAccent",enabled).apply();
         }
-        @JavascriptInterface public void geo(String action,int fixed,boolean diagnostics){
+        public void geo(String action,int fixed,boolean diagnostics){
             ui.post(()->{
                 if(current!=Main.this)return;
                 if("busy".equals(action)){
@@ -243,46 +206,26 @@ public final class Main extends Activity {
                 renderGeo();
             });
         }
-        @JavascriptInterface public void openWifiSettings(){
+        public void openWifiSettings(){
             ui.post(()->{if(current==Main.this)wifi.showPanel();});
         }
-        @JavascriptInterface public boolean canSaveWifi(){return Build.VERSION.SDK_INT>=30;}
-        @JavascriptInterface public boolean useOriginalWifi(){return !wifi.useSave();}
-        @JavascriptInterface public void chooseOriginalWifi(boolean enabled){
+        public boolean canSaveWifi(){return Build.VERSION.SDK_INT>=30;}
+        public boolean useOriginalWifi(){return !wifi.useSave();}
+        public void chooseOriginalWifi(boolean enabled){
             prefs.edit().putBoolean("originalWifi",enabled).apply();
         }
-        @JavascriptInterface public void checkWifi(){
-            workers.execute(()->{
-                int count=wifi.otherConnections();
-                ui.post(()->{if(current==Main.this)web.evaluateJavascript("wifiChecked("+count+")",null);});
-            });
-        }
-        @JavascriptInterface public void appearance(boolean darkMode){
+        public int otherConnections(){return wifi.otherConnections();}
+        public void appearance(boolean darkMode){
             ui.post(()->{if(current==Main.this)theme(darkMode);});
         }
-        @JavascriptInterface public void request(int id,String json){
-            workers.execute(()->{
-                String result=rpc(1,json);
-                ui.post(()->{
-                    if(current==Main.this)web.evaluateJavascript("resolveFrame("+id+","+JSONObject.quote(result)+")",null);
-                });
-            });
+        public void awake(boolean on){
+            ui.post(()->{if(current==Main.this)getWindow().getDecorView().setKeepScreenOn(on);});
         }
-        @JavascriptInterface public void awake(boolean on){
-            ui.post(()->{if(current==Main.this)web.setKeepScreenOn(on);});
-        }
-    }
-    @Override public void onBackPressed(){
-        web.evaluateJavascript("typeof phoneBack==='function'&&phoneBack()",v->{
-            if(!"true".equals(v))moveTaskToBack(true);
-        });
     }
     @Override protected void onDestroy(){
         if(current==this)current=null;
         ble.close();
         wifi.release();
-        web.removeJavascriptInterface("Native");
-        web.destroy();
         super.onDestroy();
     }
 

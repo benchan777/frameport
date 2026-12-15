@@ -648,7 +648,7 @@ func (l *phoneLink) gallery(manual, fast bool) error {
 	autoPending := fast
 	for {
 		var cmd string
-		// WebView timers may be suspended in Android Settings. Drive the
+		// The activity may be paused in Android Settings. Drive the
 		// initial Wi-Fi launch here, with the normal retry and RAW checks.
 		if autoPending {
 			cmd = "autowifi"

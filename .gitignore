@@ -21,3 +21,8 @@ FTLPTPIPLog.txt
 *.jks
 *.p12
 *.idsig
+
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/local.properties

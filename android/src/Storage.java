@@ -50,12 +50,10 @@ final class Storage {
                 else app.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(root(t),DocumentsContract.Document.MIME_TYPE_DIR)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 reply(q);break;
+            case "downloads":setDestination(q,null,0);break;
             case "choose":
-                new AlertDialog.Builder(app,app.dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Save photos to")
-                    .setItems(new String[]{DEFAULT,"Choose a folder…"},(dialog,which)->{
-                        if(which==0){setDestination(q,null,0);return;}
-                        pick(q,new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(ACCESS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION));
-                    }).setOnCancelListener(dialog->reply(q,"Text",label())).show();
+                pick(q,new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(ACCESS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION));
                 break;
             case "openBackup":
                 pick(q,new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"));break;

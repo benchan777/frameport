@@ -1,0 +1,348 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+)
+
+package app.frameport
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.*
+import org.json.*
+
+fun JSONObject.s(k: String) = if (isNull(k)) "" else optString(k)
+
+fun JSONObject.b(k: String) = optBoolean(k)
+
+fun JSONObject.i(k: String) = optInt(k)
+
+fun JSONObject.o(k: String) = optJSONObject(k) ?: JSONObject()
+
+fun Double.pretty() = "%.1f".format(this)
+
+fun Number.mb() = (toDouble() / 1e6).pretty() + " MB"
+
+class CameraError(msg: String, val offline: Boolean) : Exception(msg)
+
+class Ui(val host: Main, initial: String) {
+    val connection = Connection(this)
+    var serial = 0
+    internal val native = host.bridge
+    val scope = host.lifecycleScope
+    private val boot = JSONObject(initial)
+    var theme by mutableStateOf(boot.s("theme"))
+    var wallpaper by mutableStateOf(host.prefs.getBoolean("wallpaperAccent", false))
+    var haptics by mutableStateOf(native.hapticsEnabled())
+    var save by mutableStateOf(!native.useOriginalWifi())
+    var auto by mutableStateOf(boot.o("options").b("Gallery"))
+    var restore by mutableStateOf(boot.o("options").b("Restore"))
+    var logs by mutableStateOf(boot.o("options").b("Diagnostics"))
+    var geo by mutableStateOf(JSONObject())
+    val sharing
+        get() = geo.b("active") || geo.b("pending")
+
+    fun geoChanged(state: JSONObject) {
+        geo = state
+    }
+
+    var folder by mutableStateOf("")
+    var panel by mutableStateOf("")
+    var parent = ""
+    var error by mutableStateOf("")
+    var ip by mutableStateOf("192.168.0.1")
+    var connecting by mutableStateOf(false)
+    var opening by mutableStateOf(false)
+    var closing by mutableStateOf(false)
+    var gallery by mutableStateOf<JSONObject?>(null)
+    var radio by mutableStateOf(JSONObject())
+    var ble by mutableStateOf(JSONObject())
+    var wifi by mutableStateOf(JSONObject())
+    var measuring by mutableStateOf(false)
+    var statsLog by mutableStateOf("")
+    var backupLog by mutableStateOf("")
+    var task by mutableStateOf(JSONObject())
+    var report by mutableStateOf(JSONObject())
+    var transfer by mutableStateOf(false)
+    val idle
+        get() =
+            !connecting && gallery == null && !closing && !opening && !task.b("Busy") && !measuring
+
+    fun feedback(kind: String = "tap") = native.feedback(kind)
+
+    fun toast(text: String) {
+        android.widget.Toast.makeText(host, text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun copy(text: String) {
+        if (text.isBlank()) return toast("No log available yet")
+        host
+            .getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Frameport", text))
+        toast("Copied")
+    }
+
+    fun fail(e: Exception) {
+        if (e is CancellationException) throw e
+        feedback("failure")
+        error = e.message ?: "Camera unavailable"
+    }
+
+    fun launchUi(block: suspend () -> Unit) =
+        scope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                fail(e)
+            }
+        }
+
+    suspend fun api(action: String, vararg fields: Pair<String, Any>): Any {
+        val q = Main.fields("Action", action, "IP", ip, "Version", gallery?.i("version") ?: 0)
+        fields.forEach { q.put(it.first, it.second) }
+        return withContext(Dispatchers.IO) {
+            val r = JSONTokener(Main.rpc(1, q.toString())).nextValue()
+            if (r is JSONObject && r.has("error")) throw CameraError(r.s("error"), r.b("offline"))
+            r
+        }
+    }
+
+    suspend fun obj(action: String, vararg fields: Pair<String, Any>) =
+        api(action, *fields) as JSONObject
+
+    fun go(name: String) {
+        parent = if (panel == "Settings") panel else ""
+        panel = name
+        feedback()
+    }
+
+    fun back() {
+        panel = parent
+        parent = ""
+    }
+
+    fun show() {
+        host.setContent {
+            val dark = theme == "dark" || theme == "auto" && isSystemInDarkTheme()
+            val colors =
+                when {
+                    wallpaper && Build.VERSION.SDK_INT >= 31 ->
+                        if (dark) dynamicDarkColorScheme(host) else dynamicLightColorScheme(host)
+                    dark ->
+                        darkColorScheme(
+                            primary = Color(0xff9ecaff),
+                            onPrimary = Color(0xff003258),
+                            background = Color(0xff151518),
+                            surface = Color(0xff19191b),
+                            surfaceContainer = Color(0xff252528),
+                            primaryContainer = Color(0xff26496a),
+                        )
+                    else ->
+                        lightColorScheme(
+                            primary = Color(0xff285e95),
+                            background = Color(0xfff6f6f7),
+                            surface = Color(0xfffafafa),
+                            surfaceContainer = Color(0xffeaeaec),
+                            primaryContainer = Color(0xffd3e5ff),
+                        )
+                }
+            LaunchedEffect(dark) { native.appearance(dark) }
+            LaunchedEffect(connecting, gallery != null, transfer, task.b("Busy"), measuring) {
+                native.awake(
+                    measuring || connecting || gallery != null || transfer || task.b("Busy")
+                )
+            }
+            LaunchedEffect(measuring) {
+                while (measuring) {
+                    delay(1000)
+                    measuring = obj("intervalStatus").b("Running")
+                }
+            }
+            LaunchedEffect(Unit) {
+                folder = api("destination").toString()
+                task = obj("backupStatus")
+                if (task.has("Report")) report = task.o("Report")
+                if (task.b("Busy"))
+                    panel = if (task.b("Stats")) "Camera stats" else "Backup & Restore"
+                measuring = obj("intervalStatus").b("Running")
+            }
+            LaunchedEffect(connecting, gallery != null) {
+                ble = JSONObject()
+                wifi = JSONObject()
+                while (connecting || gallery != null) {
+                    ble = obj("wakeSignal")
+                    if (gallery != null) wifi = api("wifiSignal") as? JSONObject ?: JSONObject()
+                    delay(3000)
+                }
+            }
+            MaterialExpressiveTheme(colorScheme = colors) {
+                Surface(Modifier.fillMaxSize(), color = colors.background) {
+                    Column(Modifier.safeDrawingPadding().imePadding()) {
+                        if (gallery != null) Gallery(Modifier.weight(1f))
+                        when {
+                            panel != "" -> {
+                                BackHandler { if (!task.b("Busy")) back() }
+                                Header(panel, if (task.b("Busy")) null else ::back)
+                                when (panel) {
+                                    "Camera stats",
+                                    "Backup & Restore" -> Tools()
+                                    else -> Preferences()
+                                }
+                            }
+                            gallery != null -> Unit
+                            else -> Home()
+                        }
+                    }
+                    if (error != "")
+                        AlertDialog(
+                            onDismissRequest = { error = "" },
+                            title = { Text("Frameport") },
+                            text = { Text(error) },
+                            confirmButton = { TextButton({ error = "" }) { Text("OK") } },
+                        )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Header(
+    title: String,
+    back: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (title == "Frameport")
+            Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
+        if (back != null) IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = 6.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        actions()
+    }
+}
+
+@Composable
+fun Page(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 680.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun Title(text: String) =
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+@Composable
+fun Hint(text: String) {
+    if (text.isNotBlank())
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+}
+
+@Composable
+fun Line(label: String, detail: String = "", end: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Title(label)
+            Hint(detail)
+        }
+        end()
+    }
+}
+
+@Composable
+fun Ui.Fold(label: String, content: @Composable () -> Unit) {
+    var open by remember(label) { mutableStateOf(false) }
+    val angle by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.clickable {
+                feedback("tick")
+                open = !open
+            }
+        ) {
+            Line(label) {
+                Icon(
+                    Icons.Default.KeyboardArrowDown,
+                    if (open) "Collapse" else "Expand",
+                    Modifier.rotate(angle),
+                )
+            }
+        }
+        if (open) content()
+    }
+}
+
+@Composable
+fun Ui.Signals() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for ((value, res) in
+            listOf(ble.i("DBM") to R.drawable.bluetooth, wifi.i("dbm") to R.drawable.wifi)) {
+            if (value in -126..-1) {
+                Icon(
+                    painterResource(res),
+                    if (res == R.drawable.wifi) "Wi-Fi" else "Bluetooth",
+                    Modifier.size(18.dp),
+                )
+                Text("$value dBm", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}

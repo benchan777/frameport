@@ -1,0 +1,41 @@
+package app.frameport
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PolicyTest {
+    @Test
+    fun galleryBoundaries() {
+        assertTrue(itemRange(0, 0).isEmpty())
+        assertEquals(0..23, itemRange(0, 814))
+        assertEquals(792..813, itemRange(33, 814))
+        assertEquals(21..26, rangeFrom(26, 21))
+        assertEquals(21..26, rangeFrom(21, 26))
+    }
+
+    @Test
+    fun saveBoundary() {
+        assertEquals(0.75f, transferProgress(1, 2, 50, 100, true))
+        assertTrue(transferProgress(1, 2, 100, 100, true) < 1f)
+        assertEquals(0.5f, transferProgress(1, 2, 50, 100, false))
+        assertEquals(1f, transferProgress(2, 2, 100, 100, false))
+        assertEquals(0f, transferProgress(0, 2, 0, 0, true))
+    }
+
+    @Test
+    fun stages() {
+        assertEquals("Bluetooth connected", stepTitle(0, 1, false, false, true))
+        assertEquals("Check Bluetooth", stepTitle(0, 0, true, false, true))
+        assertEquals("Open gallery", stepTitle(2, 2, false, true, false))
+        assertEquals("Opening gallery", stepTitle(2, 2, false, false, true))
+        assertEquals("Camera Wi-Fi connected", stepTitle(1, 2, true, false, true))
+    }
+
+    @Test fun location() = GeoTest.main(emptyArray())
+
+    @Test fun wake() = WakeTest.main(emptyArray())
+
+    @Test fun advertisements() = AdvertisementTest.main(emptyArray())
+
+    @Test fun wifi() = SavedJoinTest.main(emptyArray())
+}

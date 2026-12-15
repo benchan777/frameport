@@ -1,0 +1,358 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+)
+
+package app.frameport
+
+import android.os.Build
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import org.json.*
+
+@Composable
+fun Ui.Folder() {
+    var choose by remember { mutableStateOf(false) }
+    fun destination(action: String) {
+        choose = false
+        launchUi {
+            api(action)
+            folder = api("destination").toString()
+            feedback("success")
+        }
+    }
+    if (choose)
+        AlertDialog(
+            { choose = false },
+            title = { Text("Save photos to") },
+            text = {
+                Column {
+                    TextButton({ destination("downloads") }) { Text("Downloads/Frameport") }
+                    TextButton({ destination("choose") }) { Text("Choose a folder…") }
+                }
+            },
+            confirmButton = { TextButton({ choose = false }) { Text("Cancel") } },
+        )
+    Group {
+        Line("Import folder", folder) {
+            IconButton({ launchUi { api("show") } }) {
+                Icon(Icons.AutoMirrored.Filled.ExitToApp, "Open folder")
+            }
+        }
+        OutlinedButton({ choose = true }, enabled = !transfer) { Text("Choose folder…") }
+    }
+}
+
+@Composable
+fun Ui.LocationCard() {
+    val fixed = geo.i("fixed")
+    val active = geo.b("active")
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active) {
+        while (active) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Line(
+                "Location sharing",
+                when {
+                    geo.b("pending") -> "Waiting for permission…"
+                    else ->
+                        geo.s("message").ifBlank { "Off" } +
+                            " · " +
+                            if (fixed == 0) "Adaptive" else "Every $fixed s"
+                },
+            ) {
+                Switch(
+                    active,
+                    {
+                        feedback(if (it) "on" else "off")
+                        native.geo(if (it) "start" else "stop", fixed, logs)
+                    },
+                    enabled = idle && !geo.b("pending"),
+                )
+                if (panel != "Location sharing")
+                    IconButton({ go("Location sharing") }) {
+                        Icon(Icons.Default.Settings, "Location sharing settings")
+                    }
+            }
+            if (active) {
+                val last = geo.optLong("last")
+                Hint(
+                    if (last == 0L) "No location sent yet"
+                    else
+                        "Sent ${((now-last)/1000).coerceAtLeast(0)} s ago · ±${geo.i("accuracy")} m · Every ${geo.i("interval")} s"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Ui.LogBlock(label: String, text: String) {
+    if (text.isNotBlank())
+        Fold(label) {
+            OutlinedButton({ copy(text) }) { Text("Copy") }
+            SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) }
+        }
+}
+
+@Composable
+fun Ui.Preferences() {
+    var usage by remember { mutableStateOf("Measuring…") }
+    var clear by remember { mutableStateOf(false) }
+    var interval by remember { mutableStateOf(JSONObject()) }
+    var wake by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf("") }
+    LaunchedEffect(panel, logs) {
+        if (panel == "Settings") usage = (api("thumbUsage") as Number).mb()
+        if (panel == "Diagnostics") {
+            if (logs) {
+                task = obj("backupStatus")
+                if (gallery != null) {
+                    details = api("diagnostics").toString()
+                    last = api("transferLog").toString()
+                }
+            }
+            while (true) {
+                interval = obj("intervalReport")
+                measuring = interval.b("Running")
+                if (logs) wake = api("wakeReport").toString()
+                delay(1000)
+            }
+        }
+    }
+    fun option(name: String, on: Boolean, commit: () -> Unit) {
+        launchUi {
+            api("option", "Option" to name, "Enabled" to on)
+            commit()
+            feedback(if (on) "on" else "off")
+        }
+    }
+    key(panel) {
+        Page {
+            when (panel) {
+                "Settings" -> {
+                    Title("Appearance")
+                    Group {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for ((id, label) in
+                                listOf("auto" to "System", "light" to "Light", "dark" to "Dark")) {
+                                FilterChip(
+                                    theme == id,
+                                    {
+                                        launchUi {
+                                            api("appearance", "Theme" to id)
+                                            theme = id
+                                            feedback("tick")
+                                        }
+                                    },
+                                    { Text(label) },
+                                )
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= 31)
+                            Line("Wallpaper colors") {
+                                Switch(
+                                    wallpaper,
+                                    {
+                                        wallpaper = it
+                                        native.wallpaperAccent(it)
+                                    },
+                                )
+                            }
+                        Line("Haptic feedback", "Follows Android touch feedback settings") {
+                            Switch(
+                                haptics,
+                                {
+                                    haptics = it
+                                    native.setHaptics(it)
+                                    feedback("on")
+                                },
+                            )
+                        }
+                    }
+                    Title("Camera connection")
+                    Group {
+                        if (native.canSaveWifi())
+                            Line(
+                                "Prioritize transfer speed",
+                                "Use only camera Wi-Fi for faster transfers.",
+                            ) {
+                                Switch(
+                                    save,
+                                    {
+                                        save = it
+                                        native.chooseOriginalWifi(!it)
+                                    },
+                                    enabled = idle,
+                                )
+                            }
+                        Line("Open gallery automatically", "Load previews once connected.") {
+                            Switch(auto, { option("autoGallery", it) { auto = it } })
+                        }
+                        Line("Release Wi-Fi on disconnect", "Android manages saved networks.") {
+                            Switch(restore, { option("restore", it) { restore = it } })
+                        }
+                    }
+                    LocationCard()
+                    Title("Storage")
+                    Folder()
+                    Group {
+                        Line("Thumbnail cache", usage) {
+                            TextButton({ clear = true }, enabled = !transfer) { Text("Clear") }
+                        }
+                    }
+                    FilledTonalButton({ go("Diagnostics") }, Modifier.fillMaxWidth()) {
+                        Text("Diagnostics")
+                    }
+                    Group {
+                        Fold("Frameport · ${BuildConfig.VERSION_NAME}") {
+                            var notices by remember { mutableStateOf("") }
+                            LaunchedEffect(Unit) {
+                                notices =
+                                    withContext(Dispatchers.IO) {
+                                        host.assets.open("Notices.txt").bufferedReader().use {
+                                            it.readText()
+                                        }
+                                    }
+                            }
+                            Hint("Android · Open source notices")
+                            SelectionContainer {
+                                Text(notices, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                "Location sharing" -> {
+                    LocationCard()
+                    Hint(
+                        "Frameport listens for your paired X-E5 even after you swipe the app away. GPS pauses between connections. Turn off sharing here or from the notification to stop the service."
+                    )
+                    Group {
+                        Title("Update frequency")
+                        if (sharing) Hint("Stop sharing to change the interval.")
+                        val fixed = geo.i("fixed")
+                        for (n in listOf(0, 5, 10, 15, 30, 60, 120, 300)) {
+                            val label =
+                                when {
+                                    n == 0 -> "Adaptive"
+                                    n < 60 -> "Every $n seconds"
+                                    else -> "Every ${n/60} min"
+                                }
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(!sharing) {
+                                        native.geo("save", n, logs)
+                                        feedback("tick")
+                                    }
+                                    .heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(n == fixed, null, enabled = !sharing)
+                                Spacer(Modifier.width(12.dp))
+                                Text(label)
+                            }
+                            if (n == 0)
+                                Hint(
+                                    "Every 2 min when still, 30 s walking, 15 s running or cycling and 5 s driving."
+                                )
+                        }
+                    }
+                    Group {
+                        Fold("Camera setup") {
+                            Hint(
+                                "Pair once in Frameport, disconnect the gallery and close XApp. Enable Smartphone Location Sync on your X-E5. Allow precise location, then turn sharing on."
+                            )
+                        }
+                    }
+                    if (logs) LogBlock("Location diagnostics", geo.s("report"))
+                }
+                "Diagnostics" -> {
+                    Group {
+                        Line(
+                            "Diagnostic logging",
+                            "Enable before connecting. Logs stay in memory.",
+                        ) {
+                            Switch(
+                                logs,
+                                {
+                                    option("diagnosticLogging", it) {
+                                        logs = it
+                                        if (!it) {
+                                            statsLog = ""
+                                            backupLog = ""
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (logs) {
+                            LogBlock("Bluetooth", wake)
+                            LogBlock("Wi-Fi", radio.o("Join").s("Log"))
+                            LogBlock("Gallery", details)
+                            LogBlock("Last transfer", last)
+                            LogBlock("Camera stats", statsLog)
+                            LogBlock("Backup & Restore", backupLog)
+                            LogBlock("Location", geo.s("report"))
+                        }
+                    }
+                    Group {
+                        Title("Bluetooth interval test")
+                        Hint(
+                            "Leave your paired X-E5 switched off for 60 seconds. Disconnect the gallery and stop location sharing first."
+                        )
+                        Hint(interval.s("Result"))
+                        Button(
+                            {
+                                launchUi {
+                                    interval = obj(if (measuring) "wakeCancel" else "wakeMeasure")
+                                    measuring = interval.b("Running")
+                                }
+                            },
+                            enabled = measuring || idle && !sharing,
+                        ) {
+                            Text(if (measuring) "Stop" else "Measure intervals")
+                        }
+                        LogBlock("Interval report", interval.s("Details"))
+                    }
+                }
+            }
+        }
+    }
+    if (clear)
+        AlertDialog(
+            { clear = false },
+            title = { Text("Clear cached thumbnails?") },
+            text = { Text("Your imported photos will be kept.") },
+            confirmButton = {
+                TextButton({
+                    clear = false
+                    launchUi {
+                        api("clearThumbs")
+                        usage = (api("thumbUsage") as Number).mb()
+                    }
+                }) {
+                    Text("Clear")
+                }
+            },
+            dismissButton = { TextButton({ clear = false }) { Text("Cancel") } },
+        )
+}

@@ -112,7 +112,14 @@ func mobileRPC(op int, b []byte) []byte {
 				return false
 			}
 		})
-		return []byte(mobileHTML())
+		theme := "light"
+		if followSystem.Load() {
+			theme = "auto"
+		} else if darkMode.Load() {
+			theme = "dark"
+		}
+		initial, _ := json.Marshal(map[string]any{"options": preferences(), "theme": theme})
+		return initial
 	case 1:
 		var q request
 		var val any
@@ -151,8 +158,13 @@ func phoneAction(q request) (any, error) {
 		// camera I/O. Both operations run in order on the Android UI thread.
 		outbox <- deviceCall{Op: "wifiPerformance", Session: 1}
 		defer func() { outbox <- deviceCall{Op: "wifiPerformance"} }()
-	case "choose", "destination", "show":
+	case "choose", "downloads", "destination", "show":
 		return phone(q.Action, "", "")
+	case "wakeReport":
+		if diagnosticsOff.Load() {
+			return "", nil
+		}
+		return wakeReport(), nil
 	case "copyInterval", "copyWake":
 		log := intervalLog()
 		if q.Action == "copyWake" {
