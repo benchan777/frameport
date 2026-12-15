@@ -1,5 +1,19 @@
 package app.frameport
 
+import java.nio.ByteBuffer
+
+data class GalleryPacket(val header: String, val image: ByteBuffer?)
+
+fun parseGalleryPacket(bytes: ByteArray): GalleryPacket {
+    val end = bytes.indexOf(0)
+    require(end > 0) { "Invalid gallery response" }
+    val offset = end + 1
+    return GalleryPacket(
+        String(bytes, 0, end, Charsets.UTF_8),
+        if (offset < bytes.size) ByteBuffer.wrap(bytes, offset, bytes.size - offset).slice() else null,
+    )
+}
+
 // Camera list indices stay stable while the camera discovers additional objects.
 const val PAGE_SIZE = 24
 
@@ -66,13 +80,33 @@ data class ImportReading(
     val rate: Double = 0.0,
 )
 
+// Running totals for the remaining selection. Advance once per saved
+// file, keeping the current file separate when its live size is known.
+class BatchSizes(private val sizes: List<Long>) {
+    private var known = sizes.sumOf { it.coerceAtLeast(0L) }
+    private var unknown = sizes.count { it <= 0 }
+    private var cursor = 0
+
+    fun remaining(done: Int, current: ImportReading, average: Double): Double {
+        while (cursor < done && cursor < sizes.size) {
+            val size = sizes[cursor++]
+            if (size > 0) known -= size else unknown--
+        }
+        val estimate = sizes.getOrNull(done) ?: return 0.0
+        val planned = if (estimate > 0) estimate.toDouble() else average
+        val live = if (current.size > 0) current.size.toDouble() else planned
+        return known + unknown * average - planned +
+            (live - current.received.coerceAtLeast(0)).coerceAtLeast(0.0)
+    }
+}
+
 fun batchEtaSeconds(
     pending: Int,
     done: Int,
     savedBytes: Long,
     current: ImportReading,
     history: Collection<Pair<Long, Double>> = emptyList(),
-    sizes: List<Long> = emptyList(),
+    sizes: BatchSizes? = null,
 ): Long? {
     if (pending <= 0) return null
     val live = current.rate.takeIf { it.isFinite() && it > 0 }
@@ -84,13 +118,9 @@ fun batchEtaSeconds(
         else recent ?: live ?: return null
     val average = if (done > 0) savedBytes.toDouble() / done else current.size.toDouble()
     if (current.size <= 0 && average <= 0) return null
-    var bytes = 0.0
-    for (i in done until done + pending) {
-        val size =
-            if (i == done && current.size > 0) current.size.toDouble()
-            else sizes.getOrNull(i)?.takeIf { it > 0 }?.toDouble() ?: average
-        bytes +=
-            if (i == done) (size - current.received.coerceAtLeast(0)).coerceAtLeast(0.0) else size
+    val bytes = sizes?.remaining(done, current, average) ?: run {
+        val first = if (current.size > 0) current.size.toDouble() else average
+        (pending - 1) * average + (first - current.received.coerceAtLeast(0)).coerceAtLeast(0.0)
     }
     return kotlin.math.ceil(bytes / 1e6 / rate).toLong()
 }

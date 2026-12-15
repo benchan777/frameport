@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.7 · Android prerelease
+
+Reuse verified metadata within the current gallery, send raw thumbnails across JNI and update individual tiles. Hidden galleries pause preview loading. Reduce cache maintenance and calculate remaining batch bytes incrementally.
+
 ## 0.50.10 · Mac prerelease
 
 Reuse verified thumbnail metadata within a gallery session, send image bytes directly to Swift, update individual tiles and reduce cache maintenance. Hidden windows pause thumbnail and signal work while imports continue with fewer progress updates. Batch estimates use running totals.

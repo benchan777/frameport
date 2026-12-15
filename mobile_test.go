@@ -519,3 +519,32 @@ func TestImportAndDiagnosticControls(t *testing.T) {
 		})
 	}
 }
+
+func TestAndroidGalleryPacket(t *testing.T) {
+	old, dir, size, measured := cam, thumbDir, diskBytes, measuredAt
+	defer func() { cam, thumbDir, diskBytes, measuredAt = old, dir, size, measured }()
+	thumbDir = t.TempDir()
+	diskBytes = -1
+	info := append(make([]byte, 52), ptpASCII("A.RAF")...)
+	le.PutUint32(info[8:], 42000000)
+	info = append(info, ptpASCII("20251201T142300")...)
+	key := thumbKey("X-E5", 1, info)
+	data := []byte{255, 216, 0, 2, 0, 255, 217}
+	saveThumb(key, data)
+	cam = &camera{name: "X-E5", ids: []uint32{1}, verifiedPreviews: map[uint32]previewRecord{
+		1: {key: key, name: "A.RAF", day: "2025-12-01", size: 42000000},
+	}}
+	// No camera connection. A verified revisit must come from disk.
+	input, _ := json.Marshal(request{Action: "preview", Version: version})
+	head, image, ok := bytes.Cut(mobileRPC(4, input), []byte{0})
+	if !ok || !bytes.Equal(image, data) || !json.Valid(head) || bytes.Contains(head, []byte("image")) || !bytes.Contains(head, []byte("A.RAF")) {
+		t.Fatal(string(head), image)
+	}
+	head, image, ok = bytes.Cut(mobileRPC(4, []byte("{")), []byte{0})
+	if !ok || len(image) != 0 || !json.Valid(head) || !bytes.Contains(head, []byte("error")) {
+		t.Fatal("bad error packet")
+	}
+	if _, e := action(request{Action: "clearThumbs"}); e != nil || cam.verifiedPreviews != nil {
+		t.Fatal("metadata not cleared", e)
+	}
+}

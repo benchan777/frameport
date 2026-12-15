@@ -7,7 +7,6 @@
 package app.frameport
 
 import android.graphics.ImageDecoder
-import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -33,12 +32,15 @@ data class Tile(
     val bytes: Long = 0,
 )
 
-suspend fun decode(data: String): ImageBitmap? =
+class GalleryReply(packet: GalleryPacket) : org.json.JSONObject(packet.header) {
+    val image = packet.image
+}
+
+suspend fun decode(data: ByteBuffer?): ImageBitmap? =
     withContext(Dispatchers.Default) {
-        if (data.isEmpty()) return@withContext null
+        if (data == null || !data.hasRemaining()) return@withContext null
         try {
-            val source =
-                ImageDecoder.createSource(ByteBuffer.wrap(Base64.decode(data, Base64.DEFAULT)))
+            val source = ImageDecoder.createSource(data.duplicate())
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                     decoder.setTargetSampleSize((info.size.width / 512).coerceAtLeast(1))
                 }
@@ -49,7 +51,24 @@ suspend fun decode(data: String): ImageBitmap? =
     }
 
 class Album(val ui: Ui) {
-    val tiles = mutableStateMapOf<Int, Tile>()
+    // Observe only the visible page slot. Preloading and eviction of
+    // other pages never invalidate the visible grid.
+    private val cached = mutableMapOf<Int, Tile>()
+    val tiles: Map<Int, Tile> get() = cached
+    private val slots = Array(PAGE_SIZE) { mutableStateOf<Tile?>(null) }
+
+    fun visibleTile(index: Int): Tile? =
+        if (index / PAGE_SIZE == page) slots[index % PAGE_SIZE].value else null
+
+    fun store(index: Int, tile: Tile) {
+        cached[index] = tile
+        if (index / PAGE_SIZE == page) slots[index % PAGE_SIZE].value = tile
+    }
+
+    fun resetTiles() {
+        cached.clear()
+        slots.forEach { it.value = null }
+    }
     private val budget = minOf(32L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8)
 
     fun trim(limit: Long = if (ui.allowPreload) budget else 0L) {
@@ -58,11 +77,18 @@ class Album(val ui: Ui) {
             tiles.mapValues { (_, tile) ->
                 tile.bitmap?.asAndroidBitmap()?.allocationByteCount?.toLong() ?: 0L
             }
-        cacheVictims(costs, start, start + PAGE_SIZE, limit).forEach { tiles.remove(it) }
+        cacheVictims(costs, start, start + PAGE_SIZE, limit).forEach { cached.remove(it) }
     }
 
     val dates = mutableStateMapOf<String, Int>()
-    var page by mutableIntStateOf(0)
+    private var pageIndex by mutableIntStateOf(0)
+    var page: Int
+        get() = pageIndex
+        set(value) {
+            if (pageIndex == value) return
+            pageIndex = value
+            slots.forEachIndexed { offset, state -> state.value = cached[value * PAGE_SIZE + offset] }
+        }
     var anchor: Int? = null
     var base = setOf<Int>()
     var selected by mutableStateOf(setOf<Int>())
@@ -201,30 +227,32 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     LaunchedEffect(start, total, active, a.refresh, allowPreload) {
         if (!active || a.refresh != "") return@LaunchedEffect
-        a.trim()
-        val stop = if (allowPreload) minOf(total, end + PAGE_SIZE) else end
-        for (i in start until stop) {
-            if (i == end) delay(800)
-            if (i >= end && !allowPreload) break
-            if (i in a.tiles) continue
-            try {
-                val v = obj("preview", "Index" to i, "Option" to if (i >= end) "preload" else "")
-                val day = v.s("day")
-                if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
-                val image = decode(v.s("image"))
+        whileVisible {
+            a.trim()
+            val stop = if (allowPreload) minOf(total, end + PAGE_SIZE) else end
+            for (i in start until stop) {
+                if (i == end) delay(800)
                 if (i >= end && !allowPreload) break
-                a.tiles[i] = Tile(v.s("name"), v.b("photo"), image, v.optLong("size"))
-                a.trim()
-                if (i !in a.tiles) break
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                if (i >= end) break
-                if (e is CameraError && e.offline) {
-                    a.offline = true
-                    fail(e)
-                    break
+                if (i in a.tiles) continue
+                try {
+                    val v = obj("preview", "Index" to i, "Option" to if (i >= end) "preload" else "")
+                    val day = v.s("day")
+                    if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
+                    val image = decode((v as GalleryReply).image)
+                    if (i >= end && !allowPreload) break
+                    a.store(i, Tile(v.s("name"), v.b("photo"), image, v.optLong("size")))
+                    a.trim()
+                    if (i !in a.tiles) break
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (i >= end) break
+                    if (e is CameraError && e.offline) {
+                        a.offline = true
+                        fail(e)
+                        break
+                    }
+                    a.store(i, Tile("Unavailable", false, null))
                 }
-                a.tiles[i] = Tile("Unavailable", false, null)
             }
         }
     }
@@ -249,7 +277,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         else
             IconButton(
                 {
-                    a.tiles.clear()
+                    a.resetTiles()
                     a.refresh = "refreshGallery"
                 },
                 enabled = enabled && a.refresh == "",
@@ -376,7 +404,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     if (total == 0) {
         var cover by remember { mutableStateOf<ImageBitmap?>(null) }
-        LaunchedEffect(g.s("cover")) { cover = decode(g.s("cover")) }
+        val source = (g as? GalleryReply)?.image
+        LaunchedEffect(source) { whileVisible { cover = decode(source) } }
         Column(Modifier.padding(20.dp)) {
             Title(
                 if (a.scanning) g.s("stage").ifEmpty { "Reading photo list…" }
@@ -395,7 +424,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     ) {
         items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
             val i = offset + start
-            val tile = remember(a, i) { derivedStateOf { a.tiles[i] } }.value
+            val tile = a.visibleTile(i)
             val chosen by remember(a, i) { derivedStateOf { i in a.selected } }
             val shape = RoundedCornerShape(14.dp)
             Surface(

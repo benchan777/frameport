@@ -26,6 +26,9 @@ public final class Main extends ComponentActivity {
     private JSONObject permission;
     SharedPreferences prefs;
 
+    static byte[] galleryPacket(String input) {
+        return call(4,input.getBytes(StandardCharsets.UTF_8));
+    }
     static String rpc(int op, String input) {
         return new String(call(op,input.getBytes(StandardCharsets.UTF_8)),StandardCharsets.UTF_8);
     }

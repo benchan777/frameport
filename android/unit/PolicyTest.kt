@@ -5,9 +5,36 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun binaryGalleryPacketKeepsImageBytesSeparate() {
+        val header = """{"name":"café.RAF"}"""
+        val bytes = header.toByteArray() + byteArrayOf(0, -1, -40, 0, -1, -39)
+        val packet = parseGalleryPacket(bytes)
+        assertEquals(header, packet.header)
+        val image = requireNotNull(packet.image)
+        assertEquals(5, image.remaining())
+        assertEquals(0, image.get(2).toInt())
+        assertEquals(-1, image.get(0).toInt())
+        assertNull(parseGalleryPacket(byteArrayOf(123, 125, 0)).image)
+        assertTrue(runCatching { parseGalleryPacket(header.toByteArray()) }.isFailure)
+    }
+
+    @Test
+    fun pendingByteTotalsFollowMixedSizesAndHandoffs() {
+        val sizes = BatchSizes(listOf(0L, 200L, 0L, 75L))
+        val current = ImportReading("test", size = 100, received = 25)
+        assertEquals(400.0, sizes.remaining(0, current, 50.0), 0.0)
+        assertEquals(400.0, sizes.remaining(0, current, 50.0), 0.0)
+        assertEquals(375.0, sizes.remaining(1, ImportReading(""), 100.0), 0.0)
+        assertEquals(250.0, sizes.remaining(1, current, 100.0), 0.0)
+        assertEquals(150.0, sizes.remaining(2, current, 100.0), 0.0)
+        assertEquals(75.0, sizes.remaining(3, ImportReading(""), 100.0), 0.0)
+        assertEquals(0.0, sizes.remaining(4, ImportReading(""), 100.0), 0.0)
+    }
+
+    @Test
     fun mixedBatchUsesKnownSizesAndElapsedTimes() {
         val recent = listOf(4_000_000L to 1.0, 6_000_000L to 4.0)
-        val sizes = listOf(0L, 0L, 8_000_000L, 2_000_000L)
+        val sizes = BatchSizes(listOf(0L, 0L, 8_000_000L, 2_000_000L))
         assertEquals(5L, batchEtaSeconds(2, 2, 10_000_000, ImportReading(""), recent, sizes))
         assertEquals(
             2L,

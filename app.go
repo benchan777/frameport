@@ -137,7 +137,7 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 }
 
 type request struct {
-	nativeImage           *[]byte // Mac only. Never populated by JSON.
+	nativeImage           *[]byte // Native preview output. Never populated by JSON.
 	cameraRoute           int64   // Set by Android after it selects the camera network.
 	ID, Name, Ticket      string
 	Option                string

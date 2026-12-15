@@ -25,7 +25,7 @@ class Batch(val album: Album) {
     private var done by mutableIntStateOf(0)
     private var file by mutableStateOf(ImportReading(""))
     private var overallSeconds by mutableStateOf<Long?>(null)
-    private val sizes = ids.map { album.tiles[it]?.bytes ?: 0L }
+    private val sizes = BatchSizes(ids.map { album.tiles[it]?.bytes ?: 0L })
     private val history = ArrayDeque<Pair<Long, Double>>()
     private var started = 0L
     private var stopping by mutableStateOf(false)

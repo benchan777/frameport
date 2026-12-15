@@ -142,7 +142,11 @@ class Ui(val host: Main, initial: String) {
             )
         fields.forEach { q.put(it.first, it.second) }
         return withContext(Dispatchers.IO) {
-            val r = JSONTokener(Main.rpc(1, q.toString())).nextValue()
+            val r = when (action) {
+                "preview", "connect", "scanGallery", "refreshGallery", "clearFilter" ->
+                    GalleryReply(parseGalleryPacket(Main.galleryPacket(q.toString())))
+                else -> JSONTokener(Main.rpc(1, q.toString())).nextValue()
+            }
             if (r is JSONObject && r.has("error")) throw CameraError(r.s("error"), r.b("offline"))
             r
         }

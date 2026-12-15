@@ -120,15 +120,28 @@ func mobileRPC(op int, b []byte) []byte {
 		}
 		initial, _ := json.Marshal(map[string]any{"options": preferences(), "theme": theme})
 		return initial
-	case 1:
+	case 1, 4:
+		var image []byte
 		var q request
 		var val any
 		err := json.Unmarshal(b, &q)
 		if err == nil {
+			if op == 4 || q.Action == "thumbUsage" {
+				q.nativeImage = &image
+			}
 			val, err = phoneAction(q)
 		}
 		if err != nil {
 			val = map[string]any{"error": androidLabel(err.Error()), "offline": errors.Is(err, errSessionLost)}
+		}
+		if op == 4 {
+			if fields, ok := val.(map[string]any); ok {
+				if cover, ok := fields["cover"].([]byte); ok {
+					image = cover
+					delete(fields, "cover")
+				}
+			}
+			return galleryPacket(val, image)
 		}
 		result, _ := json.Marshal(val)
 		return result
@@ -149,6 +162,20 @@ func mobileRPC(op int, b []byte) []byte {
 		}
 	}
 	return nil
+}
+
+// Operation 4 returns UTF-8 JSON, a NUL separator, then optional raw
+// image bytes. JSON escapes NUL, so only the short header needs parsing.
+func galleryPacket(val any, image []byte) []byte {
+	header, err := json.Marshal(val)
+	if err != nil {
+		header = []byte(`{"error":"Invalid gallery response"}`)
+		image = nil
+	}
+	packet := make([]byte, len(header)+1+len(image))
+	copy(packet, header)
+	copy(packet[len(header)+1:], image)
+	return packet
 }
 
 func phoneAction(q request) (any, error) {
