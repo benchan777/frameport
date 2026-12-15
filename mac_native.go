@@ -7,6 +7,8 @@ import (
 	"errors"
 )
 
+var setupSignal func(int) *signalReading
+
 // Native calls are independent so progress and Stop can bypass the camera lock.
 func nativeRequest(input string) string {
 	var q request
@@ -14,6 +16,10 @@ func nativeRequest(input string) string {
 	err := json.Unmarshal([]byte(input), &q)
 	if err == nil {
 		switch q.Action {
+		case "macSetupSignal":
+			if setupSignal != nil {
+				v = setupSignal(q.Token)
+			}
 		case "preferences":
 			theme := "light"
 			if followSystem.Load() {

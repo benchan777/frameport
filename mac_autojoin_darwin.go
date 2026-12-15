@@ -208,7 +208,38 @@ func startPreparation() {
 		state.report.Store(&result)
 	}()
 }
+
+// Before a gallery socket exists, only use RSSI from the active, matching
+// camera network. This never scans or requests location permission.
+func setupReading(epoch int) *signalReading {
+	radioLock.Lock()
+	network := status.Network
+	valid := epoch == status.Epoch && network != ""
+	radioLock.Unlock()
+	if !valid || !wifiAllowed() || !signalLock.TryLock() {
+		return nil
+	}
+	defer signalLock.Unlock()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pool := msg(cls("NSAutoreleasePool"), "new")
+	defer msg(pool, "drain")
+	if !loadWiFi() {
+		return nil
+	}
+	a := adapterFor(network)
+	if a == nil || !a.current() {
+		return nil
+	}
+	n := int(msg(a.iface, "rssiValue"))
+	if n >= 0 || n <= -127 || !a.current() {
+		return nil
+	}
+	return &signalReading{DBM: n, Details: radioDetailsAt(a.iface, n)}
+}
+
 func init() {
+	setupSignal = setupReading
 	prepareWiFi = startPreparation
 	joinDriver = func(ctx context.Context, target joinTarget, progress joinProgress) joinState {
 		return runMacJoins(ctx, progress, func(attempt int) joinState {

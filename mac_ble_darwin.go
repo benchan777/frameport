@@ -96,7 +96,7 @@ func failPair(reason string) {
 	}
 	wait.advance()
 	step = "failed"
-	update(radio{RAW: rawBLE, Link: link, SetupFailed: true, Message: reason + " Choose Stop and restart pairing."})
+	update(radio{RAW: rawBLE, Link: link, SetupFailed: true, Message: reason + " Choose Cancel and restart pairing."})
 }
 func resetRadio() {
 	if measurement != nil {
@@ -202,7 +202,7 @@ func pollCameraWiFi(action string) {
 				message = "Timed out waiting for camera Wi-Fi. " + wifi.label() + ". Check the camera before retrying."
 			}
 		}
-		update(radio{RAW: rawBLE, Link: link, CanStart: true, Message: message})
+		update(radio{RAW: rawBLE, Link: link, CanStart: true, SetupFailed: true, Message: message})
 		return
 	}
 	if readable(ap) {

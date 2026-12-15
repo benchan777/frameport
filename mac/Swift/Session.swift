@@ -8,6 +8,7 @@ enum Tool: String, Identifiable {
 
 @Observable @MainActor final class Session {
     var phase = Phase.idle
+    var galleryFailed = false
     var manual = false
     var launchSent = false
     var autoJoin = true
@@ -82,6 +83,7 @@ enum Tool: String, Identifiable {
         guard phase == .idle, tool == nil else { return }
         generation += 1
         let id = generation
+        galleryFailed = false
         phase = .connecting
         problem = ""
         message = "Looking for your X-E5…"
@@ -135,6 +137,7 @@ enum Tool: String, Identifiable {
 
     func openGallery() {
         guard phase == .connecting || phase == .idle else { return }
+        galleryFailed = false
         phase = .opening
         sessionTask?.cancel()
         message = "Opening gallery… Check the camera for an approval prompt."
@@ -144,11 +147,14 @@ enum Tool: String, Identifiable {
                 let data = try await request("connect", ["IP":ip])
                 summary = data
                 version = data["version"].int
+                guard !Task.isCancelled else { return }
                 phase = .gallery
                 message = ""
                 offline = false
                 startGallery()
             } catch {
+                guard !Task.isCancelled else { return }
+                galleryFailed = true
                 phase = .connecting
                 message = ""
                 fail(error)
@@ -157,7 +163,7 @@ enum Tool: String, Identifiable {
     }
 
     func leave() {
-        guard !importing, phase == .connecting || phase == .gallery else { return }
+        guard !importing, phase == .connecting || phase == .opening || phase == .gallery else { return }
         phase = .leaving
         generation += 1
         sessionTask?.cancel()
@@ -170,6 +176,7 @@ enum Tool: String, Identifiable {
             if version != 0 { _ = try? await request("disconnect", ["Version":version]) }
             do { message = try await request("stop").string }
             catch { message = ""; fail(error) }
+            galleryFailed = false
             radio = Value()
             wifi = Value()
             signal = Value()

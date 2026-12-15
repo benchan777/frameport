@@ -198,7 +198,13 @@ struct Gallery: View {
     var body: some View {
         VStack(spacing:12) {
             HStack {
-                Text("\(model.count) camera items").font(.title2.bold())
+                VStack(alignment:.leading,spacing:2) {
+                    Text("\(model.count) camera items").font(.title2.bold())
+                    if !model.offline {
+                        Text("X-E5 · Gallery connected" + (model.origin.isEmpty ? "" : " · " + model.origin))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if model.scanning { ProgressView().controlSize(.small) }
                 Text(model.summary["raw"]["Status"].string).foregroundStyle(.secondary)
                 Spacer()

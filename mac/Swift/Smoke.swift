@@ -3,7 +3,7 @@ import SwiftUI
 // Exercise the native bridge on a clean runner without scanning or touching a camera.
 @MainActor func smokeTest(_ model: Session) async throws {
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.0")
+    precondition(prefs["version"].string == "0.50.1")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -30,6 +30,7 @@ import SwiftUI
     test.total = 3
     test.progress = Value(["name":"Example.RAF","received":512,"size":1024,"rate":1.5])
     for scheme in [ColorScheme.light,.dark] {
+        checkConnectionPanel(scheme)
         for screen in [AnyView(Gallery(model:test)),AnyView(CameraTool(model:model,tool:.stats)),
                        AnyView(CameraTool(model:model,tool:.backups)),AnyView(NativeSettings(model:model)),AnyView(Connection(model:model))] {
             let view = NSHostingView(rootView:screen.environment(\.colorScheme,scheme).frame(width:760,height:540))
@@ -39,4 +40,53 @@ import SwiftUI
     }
     print("Native bridge, selection and view layout passed")
     exit(0)
+}
+
+@MainActor private func checkConnectionPanel(_ scheme: ColorScheme) {
+    let session = Session()
+    session.ready = true
+    session.diagnostics = true
+    func layout() {
+        let view = NSHostingView(rootView: Connection(model:session)
+            .environment(\.colorScheme,scheme)
+            .frame(width:740,height:460))
+        view.layoutSubtreeIfNeeded()
+        precondition(view.fittingSize.width == 740)
+    }
+    layout()
+    session.phase = .connecting
+    session.signal = Value(["DBM":-67])
+    precondition(session.activeStep == 0 && !session.setupIssue)
+    layout()
+    func network(_ stage:String, busy:Bool) {
+        session.radio = Value(["Network":"FUJIFILM-X-E5","Key":"example",
+            "Link":"Bluetooth connected","Join":["Stage":stage,"Busy":busy] as [String:Any],
+            "RAW":["Status":"RAW transfer acknowledged","Confirmed":true] as [String:Any]] as [String:Any])
+    }
+    network("address",busy:true)
+    session.wifi = Value(["dbm":-55])
+    precondition(session.activeStep == 1 && !session.showNetworkActions && !session.showGalleryAction && !session.waitingForUser)
+    layout()
+    network("manual",busy:false)
+    precondition(session.setupIssue && session.showNetworkActions && session.showGalleryAction)
+    layout()
+    network("joined",busy:false)
+    session.autoGallery = false
+    precondition(session.activeStep == 2 && session.showGalleryAction && !session.showNetworkActions)
+    layout()
+    session.phase = .opening
+    precondition(!session.showGalleryAction)
+    layout()
+    session.phase = .connecting
+    session.galleryFailed = true
+    precondition(session.setupIssue && session.showGalleryAction)
+    session.galleryFailed = false
+    session.manual = true
+    session.autoJoin = false
+    network("",busy:false)
+    precondition(session.showNetworkActions && session.showGalleryAction)
+    layout()
+    session.radio = Value(["SetupFailed":true,"CanStart":true])
+    precondition(session.activeStep == 1 && session.setupIssue)
+    layout()
 }

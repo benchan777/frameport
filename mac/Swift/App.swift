@@ -48,7 +48,7 @@ struct MainView: View {
     @Bindable var model: Session
     var body: some View {
         VStack(spacing:0) {
-            if !model.problem.isEmpty {
+            if !model.problem.isEmpty && model.phase != .connecting {
                 HStack {
                     Label(model.problem,systemImage:"exclamationmark.triangle").textSelection(.enabled)
                     Spacer()
@@ -71,108 +71,22 @@ struct MainView: View {
             }.foregroundStyle(.secondary).padding().disabled(model.importing)
         }
         .toolbar {
-            ToolbarItem(placement:.principal) {
-                HStack {
-                    if model.phase == .gallery { Text(model.offline ? "X-E5 · Offline" : "X-E5 · Gallery connected") }
-                    if !model.origin.isEmpty { Text(model.origin).foregroundStyle(.secondary) }
-                    if model.signal["DBM"].int < 0 { Label("BT \(model.signal["DBM"].int) dBm",systemImage:"antenna.radiowaves.left.and.right") }
-                    if model.wifi["dbm"].int < 0 { Label("\(model.wifi["dbm"].int) dBm",systemImage:"wifi").help(model.wifi["details"].string) }
-                }.font(.callout.monospacedDigit()).labelStyle(.titleAndIcon)
-            }
             if model.phase == .gallery {
-                ToolbarItem { Button("Disconnect",action:model.leave).disabled(model.importing) }
+                ToolbarItem(placement:.primaryAction) {
+                    HStack(spacing:14) {
+                        if model.offline { Text("Offline") }
+                        else {
+                            Meter(reading:model.signal,bluetooth:true)
+                            Meter(reading:model.wifi,bluetooth:false)
+                        }
+                        Button("Disconnect",action:model.leave).disabled(model.importing)
+                    }.padding(.leading,6)
+                }
             }
             ToolbarItem { SettingsLink { Label("Settings",systemImage:"gearshape") } }
         }
         .sheet(item:$model.tool) { tool in
             CameraTool(model:model,tool:tool).preferredColorScheme(model.appearance)
-        }
-    }
-}
-
-struct Connection: View {
-    @Bindable var model: Session
-    @State private var reveal = false
-    @Environment(\.accessibilityReduceTransparency) var solid
-    var body: some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:22) {
-                HStack(spacing:24) {
-                    if let camera = NSImage(named:"XE5") {
-                        Image(nsImage:camera).resizable().scaledToFit().frame(width:188,height:120).shadow(color:.black.opacity(0.20),radius:10,y:6).accessibilityHidden(true)
-                    }
-                    VStack(alignment:.leading,spacing:6) {
-                        Text("FUJIFILM   /   X-E5").font(.caption.monospaced()).tracking(2).foregroundStyle(.secondary)
-                        Text("Import your photos").font(.largeTitle.bold())
-                    }
-                }
-                VStack(alignment:.leading,spacing:18) {
-                    Label("Connect over Bluetooth",systemImage:"antenna.radiowaves.left.and.right")
-                    Label("Join camera Wi-Fi",systemImage:"wifi")
-                    Label(model.autoGallery ? "Open the gallery automatically" : "Open the gallery", systemImage:"photo.on.rectangle")
-                    if model.phase == .idle {
-                        if model.manual {
-                            Toggle("Join Wi-Fi automatically when ready",isOn:$model.autoJoin)
-                            TextField("Camera IP address",text:$model.address).textFieldStyle(.roundedBorder)
-                            Button("Open existing Wi-Fi gallery",action:model.openGallery)
-                        }
-                        Button(action:model.connect) {
-                            Text(model.manual ? "Find X-E5" : "Connect to X-E5").frame(maxWidth:.infinity)
-                        }.buttonStyle(.glassProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
-                        Button(model.manual ? "Use automatic setup" : "Use manual steps") {
-                            model.manual.toggle(); model.autoJoin = true
-                        }.buttonStyle(.link).frame(maxWidth:.infinity)
-                    } else {
-                        setup
-                    }
-                    if !model.message.isEmpty {
-                        HStack {
-                            if model.phase != .idle && !model.radio["SetupFailed"].flag { ProgressView().controlSize(.small) }
-                            Text(model.message).textSelection(.enabled)
-                        }
-                    }
-                }.padding(24).background(Color(nsColor:.controlBackgroundColor),in:.rect(cornerRadius:22))
-                if model.phase == .idle {
-                    HStack {
-                        ForEach([Tool.stats,.backups]) { tool in
-                            Button { model.tool = tool } label: {
-                                Label(tool.rawValue,systemImage:tool == .stats ? "chart.bar" : "archivebox").frame(maxWidth:.infinity)
-                            }.controlSize(.large).buttonStyle(.glass)
-                        }
-                    }
-                }
-                DisclosureGroup("Connection tips") {
-                    Text("For first pairing, turn on the X-E5, hold its Bluetooth button and choose Pairing. Confirm matching codes only. Disconnect XApp and keep the camera nearby.\n\nFrameport requests RAW transfer over Bluetooth before starting Wi-Fi. If Wi-Fi fails, join the camera network in System Settings and allow Local Network access.").foregroundStyle(.secondary).padding(.top,8)
-                }
-            }.frame(maxWidth:580).padding(32).frame(maxWidth:.infinity).disabled(!model.ready)
-        }.background(solid ? Color(nsColor:.windowBackgroundColor) : Color.accentColor.opacity(0.035))
-    }
-    @ViewBuilder var setup: some View {
-        let r = model.radio
-        if model.phase == .connecting {
-            if r["CanPair"].flag && model.manual { Button("Pair") { model.command("pair") } }
-            if r["CanStart"].flag && (model.manual || model.launchSent) {
-                HStack {
-                    Button("Start and join Wi-Fi") { model.command("startwifi") }
-                    Button("Alternate Wi-Fi start") { model.command("alternate") }
-                }
-            }
-            if !r["Network"].string.isEmpty {
-                Text(r["Network"].string).bold().textSelection(.enabled)
-                if !r["Key"].string.isEmpty {
-                    Toggle("Show password",isOn:$reveal)
-                    if reveal { Text(r["Key"].string).monospaced().textSelection(.enabled) }
-                }
-                HStack {
-                    Button("Retry automatic join") { model.command("joinWiFi") }
-                    Button("Open gallery",action:model.openGallery).buttonStyle(.glassProminent)
-                }.disabled(r["Join"]["Busy"].flag)
-            }
-            if !r["RAW"]["Status"].string.isEmpty { Text(r["RAW"]["Status"].string).foregroundStyle(.secondary) }
-            HStack {
-                Button("Stop",action:model.leave).keyboardShortcut(.cancelAction)
-                if model.diagnostics { Button("Copy Bluetooth log") { model.command("copyWake") } }
-            }
         }
     }
 }

@@ -1,0 +1,224 @@
+import SwiftUI
+
+struct Meter: View {
+    let reading: Value
+    let bluetooth: Bool
+    var body: some View {
+        let dbm = reading[bluetooth ? "DBM" : "dbm"].int
+        let name = bluetooth ? "Bluetooth" : "Wi-Fi"
+        if dbm < 0 && dbm > -127 {
+            HStack(spacing:5) {
+                Image(systemName:bluetooth ? "antenna.radiowaves.left.and.right" : "wifi")
+                Text("\(dbm) dBm").monospacedDigit()
+            }
+            .font(.callout).foregroundStyle(.secondary).fixedSize()
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel("\(name) signal strength")
+            .accessibilityValue("\(dbm) dBm")
+            .help(reading["details"].string.isEmpty ? name : reading["details"].string)
+        }
+    }
+}
+
+extension Session {
+    var hasNetwork: Bool { !radio["Network"].string.isEmpty }
+    var joined: Bool { radio["Join"]["Stage"].string == "joined" }
+    var setupIssue: Bool {
+        phase == .connecting && (galleryFailed || !problem.isEmpty || radio["SetupFailed"].flag ||
+            radio["Join"]["Stage"].string == "manual" ||
+            (!hasNetwork && radio["Link"].string == "Bluetooth disconnected"))
+    }
+    var showNetworkActions: Bool {
+        phase == .connecting && hasNetwork && !radio["Join"]["Busy"].flag &&
+            (setupIssue || (manual && !autoJoin && !joined))
+    }
+    var showGalleryAction: Bool {
+        phase == .connecting && (galleryFailed || showNetworkActions || (joined && !autoGallery))
+    }
+    var activeStep: Int {
+        if phase == .opening || galleryFailed || joined { return 2 }
+        if hasNetwork || radio["CanStart"].flag || launchSent || (manual && radio["Link"].string == "Bluetooth connected" && !radio["RAW"]["Status"].string.isEmpty) { return 1 }
+        return 0
+    }
+    var waitingForUser: Bool {
+        setupIssue || showGalleryAction || (manual && (radio["CanPair"].flag || radio["CanStart"].flag))
+    }
+    var detail: String {
+        if !problem.isEmpty { return problem }
+        if phase == .opening { return "Check your X-E5 for an approval prompt." }
+        if setupIssue { return message }
+        if joined { return autoGallery ? "Preparing the gallery…" : "Open the gallery when you’re ready." }
+        if radio["Join"]["Stage"].string == "address" { return "Waiting for a network address…" }
+        if showNetworkActions { return "Join this network in System Settings, then open the gallery." }
+        if radio["CanStart"].flag { return manual ? "Start Wi-Fi on your X-E5." : "Starting camera Wi-Fi…" }
+        if radio["CanPair"].flag { return "Confirm only matching codes on both devices." }
+        if message == "Joining camera Wi-Fi…" { return "" }
+        return message
+    }
+}
+
+struct Connection: View {
+    @Bindable var model: Session
+    @State private var reveal = false
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                HStack(spacing:24) {
+                    if let camera = NSImage(named:"XE5") {
+                        Image(nsImage:camera).resizable().scaledToFit().frame(width:178,height:110)
+                            .shadow(color:.black.opacity(0.18),radius:9,y:5).accessibilityHidden(true)
+                    }
+                    VStack(alignment:.leading,spacing:6) {
+                        Text("FUJIFILM   /   X-E5").font(.caption.monospaced()).tracking(2).foregroundStyle(.secondary)
+                        Text("Import your photos").font(.largeTitle.bold())
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                VStack(alignment:.leading,spacing:14) {
+                    if model.phase == .idle { start }
+                    else if model.phase == .leaving {
+                        ProgressView("Disconnecting…").frame(maxWidth:.infinity,minHeight:220)
+                    } else { steps }
+                }
+                .padding(22).frame(maxWidth:.infinity,alignment:.leading)
+                .background {
+                    RoundedRectangle(cornerRadius:22).fill(.regularMaterial)
+                    if solid { RoundedRectangle(cornerRadius:22).fill(Color(nsColor:.controlBackgroundColor)) }
+                }
+                .overlay { RoundedRectangle(cornerRadius:22).strokeBorder(.primary.opacity(0.09)) }
+                if model.phase == .idle {
+                    HStack(spacing:12) {
+                        ForEach([Tool.stats,.backups]) { tool in
+                            Button { model.tool = tool } label: {
+                                Label(tool.rawValue,systemImage:tool == .stats ? "chart.bar" : "archivebox")
+                                    .frame(maxWidth:.infinity,minHeight:26)
+                            }.controlSize(.large).buttonStyle(.glass)
+                        }
+                    }
+                }
+                DisclosureGroup("Connection tips") {
+                    Text("For first pairing, turn on the X-E5, hold its Bluetooth button and choose Pairing. Confirm matching codes only. Disconnect XApp and keep the camera nearby.\n\nFrameport requests RAW transfer over Bluetooth before starting Wi-Fi. If Wi-Fi fails, join the camera network in System Settings and allow Local Network access.")
+                        .foregroundStyle(.secondary).padding(.top,8).fixedSize(horizontal:false,vertical:true)
+                }.padding(.horizontal,8)
+            }.frame(width:510).padding(.vertical,24).frame(maxWidth:.infinity).disabled(!model.ready)
+        }
+        .background(Color.accentColor.opacity(solid ? 0 : 0.035))
+        .onChange(of:model.phase) { reveal = false }
+        .task(id:model.radio["Epoch"].int) {
+            model.wifi = Value()
+            while !Task.isCancelled && model.hasNetwork && (model.phase == .connecting || model.phase == .opening) {
+                let reading = try? await request("macSetupSignal",["Token":model.radio["Epoch"].int])
+                guard !Task.isCancelled, model.phase != .gallery else { return }
+                model.wifi = reading ?? Value()
+                await pause(2500)
+            }
+        }
+    }
+
+    @ViewBuilder var start: some View {
+        if model.manual {
+            Toggle("Join Wi-Fi automatically when ready",isOn:$model.autoJoin)
+            LabeledContent("Camera IP address") {
+                TextField("192.168.0.1",text:$model.address).textFieldStyle(.roundedBorder).frame(width:152)
+            }
+            Button("Open existing Wi-Fi gallery",action:model.openGallery)
+        } else {
+            Text("Connect over Bluetooth, then join camera Wi-Fi to browse and import originals.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+        Button(action:model.connect) {
+            Text(model.manual ? "Find X-E5" : "Connect to X-E5").fontWeight(.semibold).frame(maxWidth:.infinity)
+        }.buttonStyle(.glassProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
+        Button(model.manual ? "Use automatic setup" : "Use manual steps") {
+            model.manual.toggle()
+            model.autoJoin = true
+        }.buttonStyle(.link).frame(maxWidth:.infinity)
+        if !model.message.isEmpty { Text(model.message).font(.callout).foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder var steps: some View {
+        VStack(spacing:0) {
+            row(0,"antenna.radiowaves.left.and.right","Connect over Bluetooth","Connecting over Bluetooth","Bluetooth connected")
+            row(1,"wifi","Join camera Wi-Fi","Joining camera Wi-Fi","Wi-Fi connected")
+            row(2,"photo.on.rectangle",model.autoGallery ? "Open gallery automatically" : "Open gallery",
+                model.phase == .opening ? "Opening gallery" : "Open gallery","Gallery connected")
+        }
+        Divider()
+        HStack(spacing:12) {
+            let raw = model.radio["RAW"]
+            if !raw["Status"].string.isEmpty {
+                if raw["Confirmed"].flag && !raw["AlreadyOn"].flag {
+                    Label("RAW transfer enabled",systemImage:"checkmark.circle").foregroundStyle(.secondary)
+                } else { Text(raw["Status"].string).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            if model.diagnostics && model.setupIssue {
+                Button("Copy Bluetooth log") { model.command("copyWake") }.controlSize(.small)
+            }
+            Button("Cancel",action:model.leave).keyboardShortcut(.cancelAction).controlSize(.large)
+        }.font(.callout)
+    }
+
+    func row(_ index: Int,_ icon: String,_ future: String,_ current: String,_ done: String) -> some View {
+        let active = model.activeStep == index
+        let complete = model.activeStep > index
+        let skipped = index == 0 && model.manual && !model.hasNetwork && model.activeStep == 2
+        let title = skipped ? "Bluetooth skipped" : complete ? done : active ? current : future
+        return HStack(alignment:.top,spacing:12) {
+            ZStack {
+                if skipped { Image(systemName:"minus.circle").foregroundStyle(.secondary) }
+                else if complete { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
+                else if active && model.setupIssue { Image(systemName:"exclamationmark.circle.fill").foregroundStyle(.orange) }
+                else if active && !model.waitingForUser { ProgressView().controlSize(.small) }
+                else { Image(systemName:icon).foregroundStyle(active ? Color.accentColor : .secondary) }
+            }.font(.title3).frame(width:24,height:24).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:5) {
+                HStack {
+                    Text(title).font(.system(size:15,weight:.semibold)).foregroundStyle(active || complete ? Color.primary : Color.secondary)
+                    Spacer()
+                    if index == 0 && !skipped { Meter(reading:model.signal,bluetooth:true) }
+                    if index == 1 && model.hasNetwork { Meter(reading:model.wifi,bluetooth:false) }
+                }.frame(minHeight:24)
+                if index == 0 && complete && !model.origin.isEmpty { Text(model.origin).foregroundStyle(.secondary) }
+                if index == 1 && model.hasNetwork {
+                    Text(model.radio["Network"].string).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                if active {
+                    if !model.detail.isEmpty {
+                        Text(model.detail).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
+                    }
+                    actions
+                }
+            }.padding(.bottom,index == 2 ? 0 : 12)
+        }.frame(maxWidth:.infinity,minHeight:index == 2 ? 40 : 72,alignment:.topLeading)
+        .overlay(alignment:.leading) {
+            if index < 2 { Rectangle().fill(.secondary.opacity(0.3)).frame(width:1).padding(.top,29).padding(.bottom,5).padding(.leading,11.5) }
+        }
+        .accessibilityElement(children:.contain)
+    }
+
+    @ViewBuilder var actions: some View {
+        if model.phase == .connecting {
+            if model.radio["CanPair"].flag && model.manual { Button("Pair") { model.command("pair") } }
+            if model.radio["CanStart"].flag && (model.manual || model.setupIssue) {
+                HStack {
+                    Button(model.autoJoin ? "Start and join Wi-Fi" : "Start Wi-Fi") { model.command("startwifi") }
+                    Button("Alternate Wi-Fi start") { model.command("alternate") }
+                }
+            }
+            if model.showNetworkActions && !model.radio["Key"].string.isEmpty {
+                Toggle("Show password",isOn:$reveal)
+                if reveal { Text(model.radio["Key"].string).monospaced().textSelection(.enabled) }
+            }
+            HStack {
+                if model.showNetworkActions && !model.galleryFailed {
+                    Button("Retry automatic join") { model.command("joinWiFi") }
+                }
+                if model.showGalleryAction {
+                    Button(model.galleryFailed ? "Retry gallery" : "Open gallery",action:model.openGallery).buttonStyle(.glassProminent)
+                }
+            }
+        }
+    }
+}
