@@ -2,6 +2,11 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.43.7 · Mac and Android
+
+- Bluetooth diagnostics distinguish sleep (switch ON) from standby (switch OFF) after disconnecting. Listening ends on the first valid startup broadcast from the same camera.
+- Group Mac resources and packaging under `mac/` and prefix Mac-specific Go files with `mac_`. The original root build command still works.
+
 ## 0.43.6 · Mac and Android
 
 - Automatic gallery setup recognizes a paired X-E5 in sleep with the switch on. Wake messages distinguish sleep from power-off standby.

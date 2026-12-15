@@ -53,7 +53,7 @@ func wakeCommand(self ID, action string) bool {
 		return true
 	}
 	if action == fmt.Sprintf("wakeVerify:%d", wait.serial) && step == "verifyStandby" {
-		wakeNote("Standby unconfirmed · %s · %.3f s since release", wake.standbyResult(), time.Since(wake.releasedAt).Seconds())
+		wakeNote("Sleep or standby unconfirmed · %s · %.3f s since release", wake.standbyResult(), time.Since(wake.releasedAt).Seconds())
 		step = ""
 		resetRadio()
 		return true
@@ -125,7 +125,7 @@ func finishWake(reason string) {
 		wake.target = target
 		step = "standbyDelay"
 		wake.releasedAt = time.Now()
-		wakeNote("Listening for standby for up to 20 s after release · no reconnection")
+		wakeNote("Listening for sleep or standby for up to %d s · no reconnection", standbyWindow)
 		schedule("wakeListen", 1)
 	}
 	endingWake = false
@@ -147,16 +147,15 @@ func observeStandby(p, adv, rssi ID) {
 		gap = fmt.Sprintf("%.1f ms", float64(now.Sub(wake.lastAd))/1e6)
 	}
 	wake.lastAd = now
-	ok, why := startupMatch(service, d, wake.target, peripheralID(p))
+	why, ok := afterRelease(service, d, wake.target, peripheralID(p))
 	if service == "" {
 		service = "none"
 		why = "no startup service"
 	}
-	wakeNote("Standby %.4s · manufacturer %d B · %s · gap %s · %s", service, len(d), rssiText(int(msg(rssi, "integerValue"))), gap, why)
+	wakeNote("After release · %.4s · manufacturer %d B · %s · gap %s · %s · %.3f s since release", service, len(d), rssiText(int(msg(rssi, "integerValue"))), gap, why, now.Sub(wake.releasedAt).Seconds())
 	if !ok {
 		return
 	}
-	wakeNote("Standby observed · matched startup %.4s · physical switch OFF · %.3f s since release", service, time.Since(wake.releasedAt).Seconds())
 	step = ""
 	resetRadio()
 }

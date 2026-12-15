@@ -106,7 +106,7 @@ func resetRadio() {
 	setBLESignal(0)
 	showOrigin("")
 	if step == "standbyDelay" || step == "verifyStandby" {
-		wakeNote("Standby check interrupted · Bluetooth session reset after %.3f s", time.Since(wake.releasedAt).Seconds())
+		wakeNote("Power check interrupted · Bluetooth session reset after %.3f s", time.Since(wake.releasedAt).Seconds())
 	}
 	wake = wakeSession{}
 	setupBLE = bluetoothSetup{}
@@ -297,7 +297,7 @@ func command(self ID, _ SEL, arg ID) {
 			wakeStart()
 		}
 		if interrupted {
-			wakeNote("Previous standby check interrupted by new connection · result unknown")
+			wakeNote("Previous power check interrupted by new connection · result unknown")
 		}
 		step = "scan"
 		report("Looking for an X-E5 nearby…")
@@ -315,11 +315,11 @@ func changed(_ ID, _ SEL, m ID) {
 		return
 	}
 	if step == "verifyStandby" {
-		wakeNote("Standby observer · Bluetooth state %d", msg(m, "state"))
+		wakeNote("Post-disconnect observer · Bluetooth state %d", msg(m, "state"))
 		if msg(m, "state") == 5 {
 			wake.scanStarted = true
 			if repeatedScan(m) {
-				wakeNote("Standby scan · duplicate reporting enabled")
+				wakeNote("Post-disconnect scan · duplicate reporting enabled")
 			} else {
 				wakeNote("Duplicate reporting unavailable · ordinary scan")
 				msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))

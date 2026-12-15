@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-//go:embed preferences_mac.js
+//go:embed mac/preferences.js
 var macSettingsJS string
 
 func init() {

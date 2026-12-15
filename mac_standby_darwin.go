@@ -37,7 +37,7 @@ func measurementCommand(self ID, action string) bool {
 			return true
 		}
 		if step != "" || device != 0 || manager != 0 || endingWake || nativeSettings != nil || quitting.Load() {
-			intervalDone(nil, "Wait for the current Bluetooth session or standby check to finish.")
+			intervalDone(nil, "Wait for the current Bluetooth session or post-disconnect scan to finish.")
 			return true
 		}
 		target := rememberedCamera()

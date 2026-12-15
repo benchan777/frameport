@@ -17,7 +17,7 @@ const (
 // Manufacturer data includes the company ID in CoreBluetooth, unlike Android.
 // Match the previously paired peripheral UUID. Never log the manufacturer
 // payload, pairing key, camera UUID, Wi-Fi details or photo identifiers.
-// Interval measurements and power-off confirmation require switch OFF.
+// Only the manual standby interval measurement requires switch OFF.
 // A gallery wake accepts either switch position on a validated startup record.
 func startupMatch(service string, data []byte, target, seen string) (bool, string) {
 	valid, sleeping, reason := galleryStartup(service, data, target, seen)
@@ -40,6 +40,18 @@ func galleryStartup(service string, data []byte, target, seen string) (valid, sl
 		return true, true, "physical switch ON"
 	}
 	return true, false, "physical switch OFF"
+}
+
+// Classify the new broadcast independently of the switch position at wake.
+func afterRelease(service string, data []byte, target, seen string) (string, bool) {
+	valid, sleeping, reason := galleryStartup(service, data, target, seen)
+	if !valid {
+		return reason, false
+	}
+	if sleeping {
+		return "Sleep observed · physical switch ON", true
+	}
+	return "Standby observed · physical switch OFF", true
 }
 
 type wakeSession struct {
@@ -74,7 +86,7 @@ func (s wakeSession) standbyResult() string {
 	if s.seen == 0 {
 		return "no advertisements from this X-E5"
 	}
-	return fmt.Sprintf("%d advertisements from this X-E5 without a matching standby signal", s.seen)
+	return fmt.Sprintf("%d advertisements from this X-E5 without a valid sleep or standby signal", s.seen)
 }
 func (s wakeSession) wakingMessage() string {
 	if s.sleeping {
@@ -192,7 +204,7 @@ on('copyWake',async()=>{await api('copyWake');$('copyWake').textContent='Copied'
 
 	page = strings.NewReplacer(
 		"</style>", `body:has(#diagnosticLogging:not(:checked)) :is(#diag,#joinDebug,#statsDetails,#backupDebug,#transferText,#copyTransfer,#copyWake,#wakeText,#wakeLabel){display:none!important}</style>`,
-		"</section>\n<section id=\"previewSettings\">", `<label><span><b>Diagnostics</b><small>Record troubleshooting logs in memory and check standby after disconnecting. Enable before connecting. The interval test is always available.</small></span><input type="checkbox" role="switch" class="toggle" id="diagnosticLogging" checked></label>
+		"</section>\n<section id=\"previewSettings\">", `<label><span><b>Diagnostics</b><small>Record troubleshooting logs in memory and check for sleep or standby after disconnecting. Enable before connecting. The interval test is always available.</small></span><input type="checkbox" role="switch" class="toggle" id="diagnosticLogging" checked></label>
 </section>
 <section id="previewSettings">`,
 		"async function logs(){", "async function logs(){if(!$('diagnosticLogging').checked)return;",

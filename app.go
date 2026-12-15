@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var appVersion = "0.43.6"
+var appVersion = "0.43.7"
 var bleAction func(string) (any, error)
 var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()

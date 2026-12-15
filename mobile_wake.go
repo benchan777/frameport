@@ -29,8 +29,8 @@ func phoneObservation(r deviceReply) bool {
 		}
 	case "standbyAd":
 		if !diagnosticsOff.Load() {
-			_, label := startupMatch(r.Text, append([]byte{0xd8, 4}, r.Data...), "paired", "paired")
-			wakeNote("After release · %.4s · %s · %s", r.Text, rssiText(r.DBM), label)
+			label, _ := afterRelease(r.Text, append([]byte{0xd8, 4}, r.Data...), "paired", "paired")
+			wakeNote("After release · %.4s · %s · %s · %.3f s since scan start", r.Text, rssiText(r.DBM), label, time.Duration(r.Elapsed).Seconds())
 		}
 	case "standbyEnd":
 		wakeNote("%s", r.Text)

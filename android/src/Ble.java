@@ -50,18 +50,18 @@ final class Ble {
     private void finishObservation(String why){
         if(!measuring&&!watching)return;
         stopScan();
-        if(counts!=null)why+="\n"+counts.summary();
+        if(counts!=null)why+=(why.isEmpty()?"":"\n")+counts.summary();
         event(measuring?"intervalEnd":"standbyEnd",why,0);
         counts=null;
         measuring=watching=false;
     }
-    void disableDiagnostics(){diagnostics=false;if(releasing)close();else if(watching)finishObservation("Standby check stopped");}
+    void disableDiagnostics(){diagnostics=false;if(releasing)close();else if(watching)finishObservation("Sleep or standby check stopped");}
     void observe(boolean measure){
         if(gatt!=null||pending!=null||(scan!=null&&!watching)){
             if(measure)event("intervalEnd","Finish the current Bluetooth task first.",0);
             return;
         }
-        finishObservation("Standby check stopped");
+        finishObservation("Sleep or standby check stopped");
         measuring=measure;watching=!measure;counts=new Wake.Counts();
         try{
             BluetoothAdapter a=app.getSystemService(BluetoothManager.class).getAdapter();
@@ -107,13 +107,14 @@ final class Ble {
                         }
                         send(fields("Key",measure?"intervalAd":"standbyAd","Text",r.service,
                             "Data",encode(safe),"DBM",result.getRssi(),"Elapsed",elapsed));
-                        if(!measure&&Wake.off(Wake.RED.equals(r.service),safe))finishObservation("Standby observed");
+                        // The shared decoder logs the result. Keep interval scans running.
+                        if(!measure&&r.valid())finishObservation("");
                     }catch(SecurityException e){finishObservation("Allow nearby device access.");}
                 }
             };
             ScanCallback active=scan;
             scanner.startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);
-            ui.postDelayed(()->{if(scan==active)finishObservation(measure?"Measurement complete":"Standby unconfirmed");},60000);
+            ui.postDelayed(()->{if(scan==active)finishObservation(measure?"Measurement complete":"Sleep or standby unconfirmed");},60000);
         }catch(RuntimeException e){finishObservation("Bluetooth scan unavailable.");}
     }
     void cancelMeasurement(){if(measuring)finishObservation("Measurement canceled");}

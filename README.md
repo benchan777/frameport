@@ -2,7 +2,7 @@
 
 Browse your Fujifilm X-E5 wirelessly and import original photos, including RAF files, straight into a folder on your Mac or Android device. Frameport is an independent app. It uses Bluetooth for setup and camera Wi-Fi for photos.
 
-[Download Frameport](https://github.com/xiliav/frameport/releases) · [Setup and troubleshooting](GUIDE.md) · [Release notes](CHANGELOG.md)
+[Download Frameport](https://github.com/benchan777/frameport/releases) · [Setup and troubleshooting](GUIDE.md) · [Release notes](CHANGELOG.md)
 
 ## Frameport or FUJIFILM XApp?
 

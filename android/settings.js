@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  const logging=$('diagnosticLogging').closest('label')
  logging.querySelector('b').textContent='Record diagnostics'
- logging.querySelector('small').textContent='Include the standby check after disconnecting.'
+ logging.querySelector('small').textContent='Check for sleep or standby after disconnecting.'
  $('logGroup').append(logging)
  $('wakeGroup').append($('wakeDetails'))
  logs.append($('geoLogs'))

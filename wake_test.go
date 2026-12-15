@@ -136,3 +136,31 @@ func TestSleepingGalleryWake(t *testing.T) {
 		t.Fatal("normal connection")
 	}
 }
+
+func TestAfterRelease(t *testing.T) {
+	for _, ad := range []struct {
+		service string
+		data    []byte
+	}{
+		{startupRED, []byte{0xd8, 4, 1, 0, 0, 0, 0, 0, 1}},
+		{startupService, []byte{0xd8, 4, 2, 0, 0, 0, 0, 1}},
+	} {
+		for _, d := range [][]byte{nil, ad.data[:len(ad.data)-1]} {
+			if _, ok := afterRelease(ad.service, d, "xe5", "xe5"); ok {
+				t.Fatal("incomplete record ended scan")
+			}
+		}
+		if _, ok := afterRelease(ad.service, ad.data, "xe5", "other"); ok {
+			t.Fatal("other camera")
+		}
+		if _, ok := afterRelease("", ad.data, "xe5", "xe5"); ok {
+			t.Fatal("missing startup service")
+		}
+		for _, want := range []string{"Sleep observed · physical switch ON", "Standby observed · physical switch OFF"} {
+			if got, ok := afterRelease(ad.service, ad.data, "xe5", "xe5"); !ok || got != want {
+				t.Fatalf("%s: %q", ad.service, got)
+			}
+			ad.data[len(ad.data)-1] = 0
+		}
+	}
+}

@@ -58,13 +58,17 @@ For the camera socket only, Frameport requests a receive buffer of up to 2 MiB a
 
 On Mac, pauses of at least 200 ms between payload reads also show the file offset, time spent inside and outside the socket read, spacing between pauses and passive samples taken approximately every 50 ms. The log includes socket backlog, TCP receive counters, receive window, smoothed RTT and system-wide AWDL traffic totals when available. The sampling interval and coverage matter. The counters cannot determine which device caused a radio pause.
 
+## Repository layout
+
+The root Go package contains the shared camera protocol, gallery and diagnostics. Mac-specific Go files use the `mac_` prefix and Darwin build constraints. Android uses `mobile_` files and Android platform bridges. The `mac/` directory holds app resources, preferences JavaScript and packaging tools. The `android/` directory holds the manifest, native Java code, UI additions, resources, tests and build script.
+
 ## Mac build and test
 
 Install Go 1.24.4 or later and Apple's command line tools on the Mac. The Go dependency is vendored. From the repository root, run
 
 ```sh
 go test ./...
-bash build.sh
+bash mac/build.sh
 open build/Frameport.app
 ```
 
@@ -82,7 +86,9 @@ Open **Frameport → About Frameport** for the version, camera model, repository
 
 ## Diagnostics
 
-Diagnostics is off by default. On Mac, use **Settings → Advanced → Record diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and standby scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+Diagnostics is off by default. On Mac, use **Settings → Advanced → Record diagnostics**. On Android, open **Settings → Advanced → Diagnostics**. Turn it on before connecting or starting a camera task to collect detailed logs. Transfer monitoring follows the setting at the start of each photo. Logs stay in memory and existing entries can remain until you quit. When disabled, Frameport skips the extra power read and Bluetooth scan at disconnect. Camera wake, live meters, normal error messages and the manual interval test still work.
+
+After disconnecting, the passive Bluetooth scan ends on the first valid startup broadcast from the same camera. **Sleep observed** means the switch is ON. **Standby observed** means it is OFF. An unconfirmed result means the scan lacked sufficient evidence. Frameport sends no power command. The separate interval test still requires switch OFF.
 
 ## Transfer diagnostics
 
@@ -123,11 +129,11 @@ On Android, use automatic setup with the bonded X-E5. Frameport first opens a de
 
 Frameport shows **Waking your X-E5 from sleep…** or **Waking your powered-off X-E5…**. Mac and Android allow up to three gallery connection attempts after wake. With diagnostics enabled, use **Copy Bluetooth log** beside Stop during setup. A Bluetooth error during startup can still be followed by a successful connection. Frameport confirms the handoff when the same paired camera connects for gallery access.
 
-Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable **Settings → Advanced → Record diagnostics** before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s standby advertisement in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
+Choose **Disconnect**. Frameport releases Bluetooth and lets the X-E5 manage its own power. To check the result, enable **Settings → Advanced → Record diagnostics** before connecting and leave Frameport open for 22 seconds on Mac or 65 seconds on Android. It listens for the same camera’s sleep or standby broadcast in the background. You can reconnect immediately, which cancels the check. A timeout or interruption leaves the result unknown.
 
 The header shows **Camera was already on** for a normal ON reading or **Woke from sleep** or **Woke from standby** after a confirmed startup handoff. Frameport can also infer a wake when a direct attempt falls back to the same camera and the camera reports remote mode with the switch off. Hover over the message to see when it was inferred. Ambiguous sessions leave this line blank. Bluetooth signal strength comes from nearby advertisements during discovery and from the active Bluetooth link while browsing. A less negative dBm reading indicates a stronger signal. Stale readings disappear.
 
-**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and **Settings → Advanced** on Mac) includes **Measure interval**. On Mac, enabling diagnostics also reveals the Bluetooth wake log on the connection screen. Wait for any active standby check to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
+**Bluetooth interval test** (under **Settings → Advanced → Diagnostics** on Android and **Settings → Advanced** on Mac) includes **Measure interval**. On Mac, enabling diagnostics also reveals the Bluetooth wake log on the connection screen. Wait for any active post-disconnect scan to finish, leave the saved X-E5 switched off and start the test. Frameport listens for 60 seconds without connecting. **Copy interval log** includes reception times, signal strength, the first detection delay and the minimum, median and maximum gaps between valid reports. Incomplete packets and callbacks less than 10 ms apart do not count toward the interval. The operating system may miss or batch broadcasts, so these are estimates. Repeat after a longer standby to compare. Cancel the test or start a connection at any time.
 
 Automatic photo setup initially subscribes only to Wi-Fi and transfer status. It adds the other notifications if the camera still reports Wi-Fi off at the first retry. **Use manual steps** always scans with the full setup. Backup and restore also keep the full setup.
 

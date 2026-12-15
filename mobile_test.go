@@ -593,3 +593,16 @@ func TestAndroidBluetoothDialogs(t *testing.T) {
 		}
 	}
 }
+
+func TestPhoneAfterRelease(t *testing.T) {
+	defer diagnosticsOff.Store(diagnosticsOff.Swap(false))
+	beginWakeLog()
+	for _, flag := range []byte{1, 0} {
+		phoneObservation(deviceReply{Key: "standbyAd", Text: startupRED, Data: []byte{1, 0, 0, 0, 0, 0, flag}, Elapsed: 37824000000})
+	}
+	for _, want := range []string{"Sleep observed · physical switch ON", "Standby observed · physical switch OFF", "37.824 s since scan start"} {
+		if !strings.Contains(wakeReport(), want) {
+			t.Fatal(wakeReport())
+		}
+	}
+}
