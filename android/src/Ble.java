@@ -168,6 +168,7 @@ final class Ble {
         device=null;
         direct=false;
         session=0;
+        app.resumeAfterGallery();
     }
     // Retire the old GATT before disconnecting, so even delayed callbacks
     // cannot complete a request on the next link.

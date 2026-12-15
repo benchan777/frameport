@@ -82,13 +82,9 @@ public final class Main extends ComponentActivity {
     @Override protected void onResume(){super.onResume();wifi.onResume();
         if(geoReady)beginGeo(false);else renderGeo();}
     private boolean inGallery;
-    private void resumeAfterGallery(){
-        if(inGallery || !LocationShare.pausedForGallery())return;
-        if(ble.busyForLocation()){
-            ui.postDelayed(()->{if(current==this)resumeAfterGallery();},200);
-            return;
-        }
-        LocationShare.resumeGallery();
+    void resumeAfterGallery(){
+        // The BLE close callback handles a final read still in flight.
+        if(current==this && !inGallery && !ble.busyForLocation())LocationShare.resumeGallery();
     }
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;screen.previewVisibility(true);}
@@ -244,8 +240,10 @@ public final class Main extends ComponentActivity {
         }
     }
     @Override protected void onDestroy(){
-        if(current==this){current=null;LocationShare.resumeGallery();}
+        boolean owner=current==this;
+        if(owner)current=null;
         ble.close();
+        if(owner)LocationShare.resumeGallery();
         wifi.release();
         super.onDestroy();
     }

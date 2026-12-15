@@ -349,7 +349,7 @@ fun Ui.Preferences() {
                             )
                             if (sharing)
                                 Hint(
-                                    "Scanning stops location sharing. Turn sharing off to open an existing Wi-Fi gallery."
+                                    "Scanning pauses location sharing until disconnect. Turn sharing off to open an existing Wi-Fi gallery."
                                 )
                             Button(
                                 { connection.startManual(address, join, false) },
