@@ -1,15 +1,15 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")/.."
-app=build/Frameport.app
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+[[ $(uname -s) = Darwin && $(uname -m) = arm64 ]] || { echo 'Requires Apple silicon and Xcode 26'; exit 1; }
+export MACOSX_DEPLOYMENT_TARGET=26.0 CGO_ENABLED=1
+mkdir -p build
+app=build/native/Frameport.app
+mkdir -p "$app/Contents/"{MacOS,Resources}
 cp mac/Info.plist "$app/Contents/"
 cp mac/Frameport.icns Notices.txt "$app/Contents/Resources/"
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -mod=vendor -trimpath -buildvcs=false -ldflags='-s -w' -o "$app/Contents/MacOS/Frameport" .
-if [ "$(uname -s)" = Darwin ]; then
- codesign --force --sign - "$app"
- codesign --verify --strict --verbose=2 "$app"
-else
- rcodesign sign "$app"
- python3 mac/signature.py
-fi
+go build -mod=vendor -buildmode=c-archive -trimpath -ldflags='-X main.appVersion=0.50.0' -o build/Camera.a .
+xcrun swiftc -swift-version 5 -parse-as-library -target arm64-apple-macosx26.0 -import-objc-header mac/Bridge.h mac/Swift/*.swift build/Camera.a -framework CoreBluetooth -framework Security -framework SystemConfiguration -framework CoreFoundation -o "$app/Contents/MacOS/Frameport"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+ditto -c -k --keepParent "$app" build/Frameport-0.50.0-Mac.zip

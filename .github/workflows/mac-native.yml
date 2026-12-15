@@ -18,7 +18,9 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: xcodebuild -version && xcrun --sdk macosx --show-sdk-version
-      - run: bash mac/native.sh
+      - run: bash mac/build.sh
+      - run: build/native/Frameport.app/Contents/MacOS/Frameport --smoke-test
+        timeout-minutes: 1
       - uses: actions/upload-artifact@v4
         with:
           name: Frameport-Mac

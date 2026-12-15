@@ -1,0 +1,37 @@
+//go:build darwin || mactest
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+)
+
+// Native calls are independent so progress and Stop can bypass the camera lock.
+func nativeRequest(input string) string {
+	var q request
+	var v any
+	err := json.Unmarshal([]byte(input), &q)
+	if err == nil {
+		switch q.Action {
+		case "preferences":
+			theme := "light"
+			if followSystem.Load() {
+				theme = "auto"
+			} else if darkMode.Load() {
+				theme = "dark"
+			}
+			v = map[string]any{"theme": theme, "options": preferences(), "version": appVersion}
+		default:
+			v, err = action(q)
+		}
+	}
+	if err != nil {
+		v = map[string]any{"error": err.Error(), "offline": errors.Is(err, errSessionLost)}
+	}
+	b, e := json.Marshal(v)
+	if e != nil {
+		return `{"error":"Invalid camera response"}`
+	}
+	return string(b)
+}

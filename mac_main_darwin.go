@@ -1,8 +1,11 @@
 package main
 
+import "C"
 import (
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
+	"os"
+	"path/filepath"
 	"runtime"
 )
 
@@ -20,28 +23,25 @@ func text(x ID) string {
 	}
 	return objc.Send[string](x, sel("UTF8String"))
 }
-func init() { runtime.LockOSThread() }
+func main() {}
 
-type rect struct{ X, Y, W, H float64 }
-
-var webView, mainWindow ID
-
-func showSettings(_ ID, _ SEL, _ ID) {
-	openPreferences()
-}
-
-func main() {
-	for _, s := range []string{"Cocoa", "WebKit", "CoreBluetooth"} {
+//export FPStart
+func FPStart() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		panic(err)
+	}
+	initFolder(home)
+	thumbDir = filepath.Join(home, "Library", "Caches", "local.frameport.camera", "Thumbnails")
+	loadAppearance()
+	loadConnections()
+	galleryWakeLog = wakeReport
+	for _, s := range []string{"Cocoa", "CoreBluetooth"} {
 		if _, e := purego.Dlopen("/System/Library/Frameworks/"+s+".framework/"+s, purego.RTLD_GLOBAL|purego.RTLD_LAZY); e != nil {
 			panic(e)
 		}
 	}
-	msg(cls("NSAutoreleasePool"), "new")
-	app := msg(cls("NSApplication"), "sharedApplication")
-	msg(app, "setActivationPolicy:", 0)
 	delegate := makeDelegate()
-	prefsDelegate = delegate
-	msg(app, "setDelegate:", delegate)
 	bluetooth = func(s string) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -49,59 +49,38 @@ func main() {
 		msg(delegate, "performSelectorOnMainThread:withObject:waitUntilDone:", sel("radioAction:"), str(s), true)
 		msg(pool, "drain")
 	}
-	menu := msg(cls("NSMenu"), "new")
-	item := msg(menu, "addItemWithTitle:action:keyEquivalent:", str("Frameport"), SEL(0), str(""))
-	sub := msg(cls("NSMenu"), "new")
-	about := msg(sub, "addItemWithTitle:action:keyEquivalent:", str("About Frameport"), sel("frameportAbout:"), str(""))
-	msg(about, "setTarget:", delegate)
-	msg(sub, "addItem:", msg(cls("NSMenuItem"), "separatorItem"))
-	settings := msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Settings…"), sel("openFrameportSettings:"), str(","))
-	msg(settings, "setTarget:", delegate)
-	msg(sub, "addItem:", msg(cls("NSMenuItem"), "separatorItem"))
-	msg(sub, "addItemWithTitle:action:keyEquivalent:", str("Quit Frameport"), sel("terminate:"), str("q"))
-	msg(item, "setSubmenu:", sub)
-	fileItem := msg(menu, "addItemWithTitle:action:keyEquivalent:", str("File"), SEL(0), str(""))
-	fileMenu := msg(msg(cls("NSMenu"), "alloc"), "initWithTitle:", str("File"))
-	msg(fileMenu, "addItemWithTitle:action:keyEquivalent:", str("Close Window"), sel("performClose:"), str("w"))
-	msg(fileItem, "setSubmenu:", fileMenu)
-	msg(app, "setMainMenu:", menu)
-	address := serve()
-	applyAppAppearance = func() {
-		if followSystem.Load() {
-			msg(app, "setAppearance:", ID(0))
-			return
-		}
-		name := "NSAppearanceNameAqua"
-		if darkMode.Load() {
-			name = "NSAppearanceNameDarkAqua"
-		}
-		appearance := msg(cls("NSAppearance"), "appearanceNamed:", str(name))
-		if appearance != 0 {
-			msg(app, "setAppearance:", appearance)
-		}
+}
+
+//export FPQuit
+func FPQuit() C.int {
+	if currentPhoto.Load() != nil {
+		return 0
 	}
-	applyAppAppearance()
-	bounds := rect{0, 0, 1024, 716}
-	win := msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", bounds, 15, 2, false)
-	msg(win, "setDelegate:", delegate)
-	msg(win, "setTitle:", str("Frameport"))
-	mainWindow = win
-	prefsURL = address
-	config := msg(cls("WKWebViewConfiguration"), "new")
-	msg(msg(config, "userContentController"), "addScriptMessageHandler:name:", delegate, str("frameportSettings"))
-	view := msg(msg(cls("WKWebView"), "alloc"), "initWithFrame:configuration:", bounds, config)
-	webView = view
-	msg(win, "setContentView:", view)
-	url := msg(cls("NSURL"), "URLWithString:", str(address))
-	msg(view, "loadRequest:", msg(cls("NSURLRequest"), "requestWithURL:", url))
-	// Keep the autosave name stable across app updates. Let AppKit adjust the
-	// saved frame for display changes before showing the window.
-	frameName := str("FrameportMainWindow")
-	if !objc.Send[bool](win, sel("setFrameUsingName:"), frameName) || msg(win, "screen") == 0 {
-		msg(win, "center")
+	return C.int(shouldQuit(0, 0, 0))
+}
+
+//export FPRequest
+func FPRequest(input *C.char) *C.char {
+	return C.CString(nativeRequest(C.GoString(input)))
+}
+
+func chooseBackupFile(export bool) string {
+	var panel ID
+	if export {
+		panel = msg(cls("NSSavePanel"), "savePanel")
+		msg(panel, "setNameFieldStringValue:", str("X-E5 Backup.fpbackup"))
+		msg(panel, "setCanCreateDirectories:", true)
+		msg(panel, "setTitle:", str("Export Backup"))
+		msg(panel, "setMessage:", str("Choose a new filename. Existing backups are never overwritten."))
+	} else {
+		panel = msg(cls("NSOpenPanel"), "openPanel")
+		msg(panel, "setCanChooseDirectories:", false)
+		msg(panel, "setAllowsMultipleSelection:", false)
+		msg(panel, "setPrompt:", str("Import"))
 	}
-	msg(win, "setFrameAutosaveName:", frameName)
-	msg(win, "makeKeyAndOrderFront:", ID(0))
-	msg(app, "activateIgnoringOtherApps:", true)
-	msg(app, "run")
+	msg(panel, "setAllowedFileTypes:", msg(cls("NSArray"), "arrayWithObject:", str("fpbackup")))
+	if msg(panel, "runModal") == 1 {
+		return text(msg(msg(panel, "URL"), "path"))
+	}
+	return ""
 }

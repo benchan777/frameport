@@ -7,9 +7,9 @@
 <key>CFBundleExecutable</key><string>Frameport</string>
 <key>CFBundleIconFile</key><string>Frameport.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>44.0</string>
-<key>CFBundleShortVersionString</key><string>0.44.0</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleVersion</key><string>50.0</string>
+<key>CFBundleShortVersionString</key><string>0.50.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your X-E5 to read camera stats, transfer settings or open the Wi-Fi gallery.</string>
 <key>NSBluetoothPeripheralUsageDescription</key><string>Connect to your camera to start photo transfer.</string>
@@ -17,5 +17,4 @@
 <key>NSLocationWhenInUseUsageDescription</key><string>Identify and join the X-E5 Wi-Fi network. Frameport does not request your coordinates.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Connect to the camera over Wi-Fi to browse and import photos.</string>
 <key>NSRemovableVolumesUsageDescription</key><string>Save selected photos to the external drive you choose.</string>
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

@@ -934,11 +934,7 @@ func writeDone(k string) {
 }
 func makeDelegate() ID {
 	table := map[string]any{
-		"windowShouldClose:":                                            allowWindowClose,
-		"applicationShouldTerminate:":                                   shouldQuit,
 		"locationManagerDidChangeAuthorization:":                        locationChanged,
-		"applicationShouldTerminateAfterLastWindowClosed:":              func(ID, SEL, ID) bool { return true },
-		"openFrameportSettings:":                                        showSettings,
 		"radioAction:":                                                  command,
 		"centralManagerDidUpdateState:":                                 changed,
 		"centralManager:didDiscoverPeripheral:advertisementData:RSSI:":  discovered,
@@ -952,7 +948,6 @@ func makeDelegate() ID {
 		"peripheral:didWriteValueForCharacteristic:error:":              wrote,
 		"peripheral:didUpdateNotificationStateForCharacteristic:error:": notified,
 	}
-	addPreferenceMethods(table)
 	var methods []objc.MethodDef
 	for s, f := range table {
 		methods = append(methods, objc.MethodDef{Cmd: sel(s), Fn: f})

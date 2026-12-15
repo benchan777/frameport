@@ -227,13 +227,3 @@ func firmwareRead(b []byte) {
 	}
 	settingsReady(fw)
 }
-func allowWindowClose(_ ID, _ SEL, window ID) bool {
-	if window != mainWindow {
-		return true
-	}
-	if configActive() {
-		msg(msg(cls("NSApplication"), "sharedApplication"), "activateIgnoringOtherApps:", true)
-		return false
-	}
-	return true
-}

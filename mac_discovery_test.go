@@ -3,7 +3,6 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -20,37 +19,9 @@ func TestMacJoinRequiresReadyNetwork(t *testing.T) {
 	}
 }
 
-func TestMacSettingsBridge(t *testing.T) {
-	for _, hook := range []string{"messageHandlers?.frameportSettings", "window.macPreferences=", "window.macStorageVisible", "prefers-color-scheme: dark", "await destination('choose')", "await $('clearThumbs').onclick()", "api('intervalStatus')", "api('copyInterval')"} {
-		if !strings.Contains(page, hook) {
-			t.Errorf("missing Mac settings hook %q", hook)
-		}
-	}
-	if strings.Count(page, "window.macPreferences=") != 1 {
-		t.Fatal("expected a single settings bridge")
-	}
-}
-
-func TestMacPage(t *testing.T) {
-	html := settingsHTML(page)
-	if !strings.Contains(html, appVersion+"</small>") || !strings.Contains(html, "Gallery diagnostics") {
-		t.Fatal("wrong page")
-	}
-	for _, needle := range []string{`id="wifiMeter"`, "startMeter(gallery)", "gallery.offline=true;stopMeter()", "gallery=null;stopMeter()", "api('wifiSignal')"} {
-		if !strings.Contains(html, needle) {
-			t.Fatal("missing signal meter hook", needle)
-		}
-	}
-	if dst := os.Getenv("MAC_TEST_HTML"); dst != "" {
-		if err := os.WriteFile(dst, []byte(html), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func TestOptInDiagnostics(t *testing.T) {
 	preferencesInTemp(t)
-	if !diagnosticsOff.Load() || !strings.Contains(settingsHTML(page), `id="diagnosticLogging">`) {
+	if !diagnosticsOff.Load() {
 		t.Fatal("expected diagnostics off")
 	}
 	c := &camera{}
@@ -64,7 +35,7 @@ func TestOptInDiagnostics(t *testing.T) {
 	}
 	loadConnections()
 	c.traceLine("enabled")
-	if diagnosticsOff.Load() || !strings.Contains(settingsHTML(page), `id="diagnosticLogging" checked`) || !strings.Contains(c.history(), "enabled") {
+	if diagnosticsOff.Load() || !strings.Contains(c.history(), "enabled") {
 		t.Fatal("diagnostics not enabled after reload")
 	}
 }

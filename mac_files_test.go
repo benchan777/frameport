@@ -73,10 +73,3 @@ func TestMacReportsAfterDisconnect(t *testing.T) {
 		t.Fatal("disabled")
 	}
 }
-func TestMacTools(t *testing.T) {
-	for _, s := range []string{"tools.append($('statsLaunch'),$('backupLaunch'))", "macBackupActions(item,controls,choose,notice);", "macProgress('stats',s);", "macProgress('backup',s);", "api('macExport'", "api('macImport'", "updateConnectionCopy()", "api('macGallery')", "api('macPhoto')", "$('pairingTip').hidden=!r.SetupFailed"} {
-		if !strings.Contains(page, s) {
-			t.Error(s)
-		}
-	}
-}
