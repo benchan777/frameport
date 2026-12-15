@@ -68,6 +68,7 @@ func wakeCommand(self ID, action string) bool {
 			wakeDone <- struct{}{}
 			return true
 		}
+		rediscovery.report(time.Now(), "session ended")
 		wakeNote("End session · direct attempted %t · startup requested %t · handoff confirmed %t · link lost %t · identity verified %t", wake.direct, wake.requested, wake.resumed, wake.lost, identified)
 		if diagnosticsOff.Load() || quitting.Load() || wake.pending || !powerReadable() {
 			finishWake("Skipping final power sample · quitting, prior read pending or link unavailable")
@@ -192,13 +193,15 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 			return true
 		}
 		if wake.requested && id == wake.target {
-			wakeNote("Paired camera rediscovered · normal advertisement")
+			wakeNote("Paired camera rediscovered · normal advertisement · %s", rssiText(int(msg(rssi, "integerValue"))))
 			return false
 		}
 		return false
 	}
 	if wake.requested {
-		wakeNote("Startup advertisement still present · waiting for normal services")
+		if peripheralID(p) == wake.target {
+			wakeNote("Paired startup advertisement still present · waiting for normal services")
+		}
 		return true
 	}
 	if !setupBLE.quickPhoto {

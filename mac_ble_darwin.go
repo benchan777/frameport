@@ -86,6 +86,7 @@ func failPair(reason string) {
 		return
 	}
 	if setupBLE.quickPhoto {
+		rediscovery.report(time.Now(), "failed")
 		wakeNote("Failed at %s", step)
 	}
 	if nativeSettings != nil {
@@ -108,6 +109,7 @@ func resetRadio() {
 	if step == "standbyDelay" || step == "verifyStandby" {
 		wakeNote("Power check interrupted · Bluetooth session reset after %.3f s", time.Since(wake.releasedAt).Seconds())
 	}
+	rediscovery = rediscoveryStats{}
 	wake = wakeSession{}
 	setupBLE = bluetoothSetup{}
 	launchMode.Store(0)
@@ -351,6 +353,10 @@ func changed(_ ID, _ SEL, m ID) {
 				setupBLE.directID = ""
 				lookupLog("Remembered X-E5 unavailable")
 			}
+			if !rediscovery.started.IsZero() && rediscovery.scanning.IsZero() {
+				rediscovery.scanning = time.Now()
+				rediscovery.report(rediscovery.scanning, "scan requested")
+			}
 			lookupLog("Scanning for X-E5")
 			report("Looking for an X-E5 nearby…")
 			msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
@@ -375,6 +381,13 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if m != manager || step != "scan" {
 		return
 	}
+	if !rediscovery.scanning.IsZero() && !diagnosticsOff.Load() {
+		paired := peripheralID(p) == wake.target
+		now := time.Now()
+		if rediscovery.record(now, paired, paired && startupUUID(adv) != "") {
+			rediscovery.report(now, "scan update")
+		}
+	}
 	if handleWakeAd(m, p, adv, rssi) {
 		return
 	}
@@ -394,6 +407,8 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if nativeSettings == nil {
 		setBLESignal(int(msg(rssi, "integerValue")))
 	}
+	rediscovery.report(time.Now(), "camera selected")
+	rediscovery = rediscoveryStats{}
 	msg(m, "stopScan")
 	device = msg(p, "retain")
 	if nativeSettings != nil || setupBLE.quickPhoto {

@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.2")
+    precondition(prefs["version"].string == "0.50.3")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -17,6 +17,14 @@ import SwiftUI
     } catch let error as CameraError { precondition(error.message.contains("expired")) }
     precondition(NSImage(named:"XE5") != nil, "Missing camera art")
     let test = Session()
+    for (input, expected) in [("", "192.168.0.1"), ("   ", "192.168.0.1"), (" 192.168.5.1 ", "192.168.5.1")] {
+        test.address = input
+        for epoch in [1, 27] {
+            let args = test.joinArguments(epoch:epoch)
+            precondition(args["Token"] as? Int == epoch && args["IP"] as? String == expected)
+        }
+    }
+    test.address = "192.168.0.1"
     test.summary = Value(["count":49,"dates":["2026-12-01":24]])
     test.select(2,shift:false)
     test.select(7,shift:true)

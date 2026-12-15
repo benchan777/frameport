@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net"
 )
 
 var setupSignal func(int) *signalReading
@@ -16,6 +17,14 @@ func nativeRequest(input string) string {
 	err := json.Unmarshal([]byte(input), &q)
 	if err == nil {
 		switch q.Action {
+		case "joinWiFi":
+			// An absent or invalid address can never pass containsCamera.
+			host := net.ParseIP(q.IP)
+			if host.To4() == nil || !host.IsPrivate() {
+				err = errors.New("Check the camera IP address. Enter a private IPv4 address.")
+			} else {
+				v, err = action(q)
+			}
 		case "macSetupSignal":
 			if setupSignal != nil {
 				v = setupSignal(q.Token)

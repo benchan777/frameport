@@ -1,5 +1,5 @@
-The connection window starts at 620 × 660 points and expands for the gallery. Drag the edges to set your preferred size for each view. Frameport remembers both sizes and respects full screen and Reduce Motion.
+Fixed automatic Wi-Fi joining and Retry automatic join on Mac. Both use the configured camera IP address, falling back to 192.168.0.1 when blank. Invalid addresses now produce an immediate error instead of waiting for network verification to time out.
 
-The gallery uses larger previews with the original aspect ratio, a compact toolbar and selection controls beside the date menu. Each page still holds 24 items.
+With diagnostics enabled, Bluetooth rediscovery reports how long macOS took to start scanning, how many callbacks arrived and when the paired X-E5 was seen. Photo transfers and Bluetooth timing are unchanged.
 
 For Apple silicon and macOS Tahoe 26 or later. This prerelease is ad hoc signed and has no Apple notarization.

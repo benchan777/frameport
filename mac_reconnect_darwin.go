@@ -73,6 +73,9 @@ func fallbackScan(self ID, reason string) {
 	setupBLE = route
 	if route.quickPhoto {
 		wake = previous
+		if wake.target != "" && !diagnosticsOff.Load() {
+			rediscovery.started = time.Now()
+		}
 		wakeNote("%s · fallback scan · target retained %t · direct attempted %t", reason, wake.target != "", wake.direct)
 	}
 	lookupLog(reason + " · scanning")

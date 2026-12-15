@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,9 @@ func TestMacRetryHistory(t *testing.T) {
 	defer func() { joinDriver = old; prepareWiFi = prep; update(radio{}) }()
 	prepareWiFi = func() {}
 	count := 0
-	joinDriver = func(_ context.Context, _ joinTarget, p joinProgress) joinState {
+	var hosts []string
+	joinDriver = func(_ context.Context, target joinTarget, p joinProgress) joinState {
+		hosts = append(hosts, target.host)
 		count++
 		if count == 1 {
 			p("First scan", "")
@@ -83,12 +86,16 @@ func TestMacRetryHistory(t *testing.T) {
 	}
 	r := radio{Network: "Test-Camera", Key: "fictional-key"}
 	update(r)
-	for i := 0; i < 2; i++ {
-		if _, e := startJoin(request{Token: status.Epoch}); e != nil {
-			t.Fatal(e)
+	for i, ip := range []string{"192.168.0.1", "10.0.1.1"} {
+		reply := nativeRequest(fmt.Sprintf(`{"Action":"joinWiFi","Token":%d,"IP":%q}`, status.Epoch, ip))
+		if strings.Contains(reply, `"error"`) {
+			t.Fatal(reply)
 		}
 		nativeJoin.Lock()
 		nativeJoin.Unlock()
+		if len(hosts) != i+1 || hosts[i] != ip {
+			t.Fatalf("join %d: got %v, want %s", i, hosts, ip)
+		}
 		update(r)
 	}
 	log := status.Join.Log
