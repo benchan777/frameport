@@ -1,8 +1,7 @@
-Mac performance update for Apple silicon and macOS Tahoe 26 or later.
+Mac 0.50.6 for Apple silicon and macOS Tahoe 26 or later.
 
-- Optimized Swift builds, dead code removal and separate debug symbols.
-- Background thumbnail decoding, memory-aware caching and fewer redundant view updates.
-- The gallery sleeps between work and keep-alive requests. Minimizing the window pauses signal sampling and next-page preloading.
-- Camera protocols, Bluetooth wake, Wi-Fi joining and transfer settings are unchanged.
+- Connect to X-E5 now always starts automatic setup from the home screen.
+- For troubleshooting, use Settings → Advanced → Diagnostics → Manual connection. Scan over Bluetooth or open an existing camera Wi-Fi gallery. Recording logs is optional.
+- Manual IP and automatic-join overrides reset after disconnect. Automatic Wi-Fi recovery remains available in the connection steps.
 
 This prerelease is ad hoc signed and has no Apple notarization.

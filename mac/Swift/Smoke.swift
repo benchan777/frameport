@@ -7,7 +7,7 @@ import SwiftUI
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.50.5")
+    precondition(prefs["version"].string == "0.50.6")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -25,7 +25,10 @@ import SwiftUI
             precondition(args["Token"] as? Int == epoch && args["IP"] as? String == expected)
         }
     }
-    test.address = "192.168.0.1"
+    test.manual = true
+    test.autoJoin = false
+    test.resetManualSetup()
+    precondition(!test.manual && test.autoJoin && test.ip == "192.168.0.1")
     test.summary = Value(["count":49,"dates":["2026-12-01":24]])
     test.select(2,shift:false)
     test.select(7,shift:true)

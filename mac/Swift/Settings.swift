@@ -3,6 +3,9 @@ import SwiftUI
 struct NativeSettings: View {
     @Bindable var model: Session
     @AppStorage("macSettingsSection") private var section = 0
+    @Environment(\.openWindow) private var openWindow
+    @State private var cameraAddress = "192.168.0.1"
+    @State private var joinAutomatically = true
     @State private var usage = ""
     @State private var result = ""
     @State private var interval = Value()
@@ -46,6 +49,21 @@ struct NativeSettings: View {
             if view { snapshot = text; showing = true }
             else { copyText(text); result = "Copied \(kind) log." }
         }
+    }
+
+    private var canStartManual: Bool {
+        model.ready && model.phase == .idle && model.tool == nil && !interval["Running"].flag
+    }
+
+    private func startManual(existing: Bool) {
+        guard canStartManual else { return }
+        model.address = cameraAddress
+        model.manual = true
+        model.autoJoin = joinAutomatically
+        let settingsWindow = NSApp.keyWindow
+        openWindow(id:"FrameportMainWindow")
+        settingsWindow?.performClose(nil)
+        if existing { model.openGallery() } else { model.connect() }
     }
 
     var body: some View {
@@ -93,6 +111,17 @@ struct NativeSettings: View {
                 Tab("Advanced",systemImage:"slider.horizontal.3",value:2) {
                     Form {
                         Section("Diagnostics") {
+                            DisclosureGroup("Manual connection") {
+                                Text("For troubleshooting only. These options apply to one connection.").font(.caption)
+                                Toggle("Join Wi-Fi automatically when ready",isOn:$joinAutomatically)
+                                LabeledContent("Camera IP address") {
+                                    TextField("192.168.0.1",text:$cameraAddress).textFieldStyle(.roundedBorder).frame(width:152)
+                                }
+                                HStack {
+                                    Button("Find X-E5") { startManual(existing:false) }
+                                    Button("Open existing Wi-Fi gallery") { startManual(existing:true) }
+                                }
+                            }.disabled(!canStartManual)
                             Toggle("Record diagnostics",isOn:preference("diagnosticLogging",\.diagnostics))
                             Text("Enable before connecting. Reports stay in memory until you quit.").font(.caption)
                             HStack {

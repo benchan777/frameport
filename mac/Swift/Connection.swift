@@ -140,23 +140,11 @@ struct Connection: View {
     }
 
     @ViewBuilder var start: some View {
-        if model.manual {
-            Toggle("Join Wi-Fi automatically when ready",isOn:$model.autoJoin)
-            LabeledContent("Camera IP address") {
-                TextField("192.168.0.1",text:$model.address).textFieldStyle(.roundedBorder).frame(width:152)
-            }
-            Button("Open existing Wi-Fi gallery",action:model.openGallery)
-        } else {
-            Text("Connect over Bluetooth, then join camera Wi-Fi to browse and import originals.")
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-        }
+        Text("Connect over Bluetooth, then join camera Wi-Fi to browse and import originals.")
+            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         Button(action:model.connect) {
-            Text(model.manual ? "Find X-E5" : "Connect to X-E5").fontWeight(.semibold).frame(maxWidth:.infinity)
+            Text("Connect to X-E5").fontWeight(.semibold).frame(maxWidth:.infinity)
         }.buttonStyle(.glassProminent).controlSize(.extraLarge).keyboardShortcut(.defaultAction)
-        Button(model.manual ? "Use automatic setup" : "Use manual steps") {
-            model.manual.toggle()
-            model.autoJoin = true
-        }.buttonStyle(.link).frame(maxWidth:.infinity)
         if !model.message.isEmpty { Text(model.message).font(.callout).foregroundStyle(.secondary) }
     }
 
@@ -237,6 +225,11 @@ struct Connection: View {
             HStack {
                 if model.showNetworkActions && !model.galleryFailed {
                     Button("Retry automatic join") { model.retryJoin() }
+                    Button("Wi-Fi Settings…") {
+                        if let url = URL(string:"x-apple.systempreferences:com.apple.Wi-Fi-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
                 }
                 if model.showGalleryAction {
                     Button(model.galleryFailed ? "Retry gallery" : "Open gallery",action:model.openGallery).buttonStyle(.glassProminent)

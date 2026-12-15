@@ -106,6 +106,12 @@ enum Tool: String, Identifiable {
         if (error as? CameraError)?.offline == true { offline = true }
     }
 
+    func resetManualSetup() {
+        manual = false
+        autoJoin = true
+        address = "192.168.0.1"
+    }
+
     func connect() {
         guard phase == .idle, tool == nil else { return }
         generation += 1
@@ -221,6 +227,7 @@ enum Tool: String, Identifiable {
             refresh = ""
             scanning = false
             version = 0
+            resetManualSetup()
             phase = .idle
         }
     }
