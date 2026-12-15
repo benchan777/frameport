@@ -298,39 +298,60 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             go("Diagnostics")
                         },
                     )
-                DropdownMenuItem(
-                    { Text("Disconnect") },
-                    {
-                        close()
-                        leave()
-                    },
-                )
             }
         }
     }
     Surface(
-        onClick = { sheet = "status" },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        FlowRow(
-            Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                when {
-                    closing -> "Disconnecting…"
-                    a.offline -> "Connection lost"
-                    else -> "X-E5 · $total items"
-                },
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Signals()
+        val canDisconnect = !transfer && !closing
+        @Composable
+        fun Details(modifier: Modifier) {
+            FlowRow(
+                modifier
+                    .clickable(enabled = canDisconnect, onClickLabel = "Connection details") {
+                        sheet = "status"
+                    }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when {
+                        closing -> "Disconnecting…"
+                        a.offline -> "Connection lost"
+                        else -> "X-E5 · $total items"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Signals()
+            }
+        }
+        @Composable
+        fun Disconnect(modifier: Modifier) {
+            TextButton(::leave, modifier.heightIn(min = 48.dp), enabled = canDisconnect) {
+                Text("Disconnect")
+            }
+        }
+        BoxWithConstraints {
+            if (
+                maxWidth < 276.dp ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+            ) {
+                Column {
+                    Details(Modifier.fillMaxWidth())
+                    Disconnect(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Details(Modifier.weight(1f))
+                    Disconnect(Modifier.padding(end = 4.dp))
+                }
+            }
         }
     }
     Row(
@@ -491,12 +512,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         Hint(ble.detail)
                         Hint(wifi.detail)
                         Hint(g.o("raw").s("Status"))
-                        TextButton({
-                            sheet = ""
-                            leave()
-                        }) {
-                            Text("Disconnect")
-                        }
                     }
                     "leave" -> {
                         Title("Disconnect and clear selection?")

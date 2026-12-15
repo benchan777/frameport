@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.1 · Android prerelease
+
+The gallery connection row now has a visible Disconnect action. Tap the camera name or signal readings for connection details. The Bluetooth symbol is shorter and centered beside Wi-Fi.
+
 ## 0.51.0 · Android prerelease
 
 Compact camera shortcuts, folder controls and camera stats confirmation. Improved connection steps and retry actions, segmented location frequency controls, backup menus, gallery selection and import progress. The import sheet uses cached previews when available. Camera communication and background sharing are unchanged.
