@@ -2,6 +2,7 @@ name: Mac native
 on:
   push:
     branches: [mac/swiftui-tahoe]
+    tags: ['v0.50.0']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,3 +28,26 @@ jobs:
           name: Frameport-Mac
           path: build/Frameport-0.50.0-Mac.zip
           if-no-files-found: error
+  prerelease:
+    if: github.ref == 'refs/tags/v0.50.0' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Frameport-Mac
+      - name: Publish tested Mac ZIP and compare the downloaded file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=Frameport-0.50.0-Mac.zip
+          unzip -tq "$asset"
+          sha256sum "$asset"
+          gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag --prerelease --title "Frameport 0.50.0 · Mac" --notes-file mac/RELEASE.md
+          gh release download "$GITHUB_REF_NAME" --pattern "$asset" --dir verified
+          cmp "$asset" "verified/$asset"

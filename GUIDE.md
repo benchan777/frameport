@@ -1,6 +1,6 @@
 # Frameport setup and troubleshooting
 
-Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac running macOS 14 or later or to a 64-bit Android device running Android 10 or later. This independent app uses Bluetooth to prepare the camera and Wi-Fi to browse thumbnails and fetch originals, including RAF files.
+Frameport imports photos wirelessly from a Fujifilm X-E5 to an Apple silicon Mac running macOS Tahoe 26 or later or to a 64-bit Android device running Android 10 or later. This independent app uses Bluetooth to prepare the camera and Wi-Fi to browse thumbnails and fetch originals, including RAF files.
 
 ## Android
 
@@ -52,7 +52,7 @@ The X-E5 may retain the last coordinates. Check the camera's location setting be
 
 Frameport requests up to 12,582,880 bytes at a time and respects smaller limits reported by the X-E5.
 
-For a comparison, import the same RAF once in each mode without moving the camera or Mac. Choose **Copy transfer log** after each import. Each log shows the mode, actual request limit, roughly one-second payload rates, file position and the final partial interval. Compare the same region of the file in both runs. The Mac reports local TCP recovery and reordering flags, retransmission timeout (RTO), outgoing retransmitted bytes and incoming out-of-order bytes when available. These readings cannot establish the camera’s retransmission count or prove a cause for pauses.
+For a comparison, import the same RAF twice without moving the camera or Mac. Choose **Settings → Advanced → Photo transfer → Copy Log** after each import. Each log shows the mode, actual request limit, roughly one-second payload rates, file position and the final partial interval. Compare the same region of the file in both runs. The Mac reports local TCP recovery and reordering flags, retransmission timeout (RTO), outgoing retransmitted bytes and incoming out-of-order bytes when available. These readings cannot establish the camera’s retransmission count or prove a cause for pauses.
 
 For the camera socket only, Frameport requests a receive buffer of up to 2 MiB and more frequent TCP acknowledgments. If macOS declines the options, imports can continue. Use **Copy transfer log** after an import to check the actual receive buffer and available TCP window, RTT and out-of-order counters.
 
@@ -60,29 +60,29 @@ On Mac, pauses of at least 200 ms between payload reads also show the file offse
 
 ## Repository layout
 
-The root Go package contains the shared camera protocol, gallery and diagnostics. Mac-specific Go files use the `mac_` prefix and Darwin build constraints. Android uses `mobile_` files and Android platform bridges. The `mac/` directory holds app resources, preferences JavaScript and packaging tools. The `android/` directory holds the manifest, native Java code, UI additions, resources, tests and build script.
+The root Go package contains the shared camera protocol, gallery and diagnostics. Mac-specific Go files use the `mac_` prefix and Darwin build constraints. Android uses `mobile_` files and Android platform bridges. The `mac/` directory holds SwiftUI views, app resources and packaging tools. The `android/` directory holds the manifest, native Java code, UI additions, resources, tests and build script.
 
 ## Mac build and test
 
-Install Go 1.24.4 or later and Apple's command line tools on the Mac. The Go dependency is vendored. From the repository root, run
+Install Go 1.24.4 or later and Xcode 26 with the macOS 26 SDK on the Mac. The Go dependency is vendored. From the repository root, run
 
 ```sh
 go test ./...
 bash mac/build.sh
-open build/Frameport.app
+open build/native/Frameport.app
 ```
 
-The script creates a locally ad hoc signed app. It does not notarize it. The optional Linux cross-build path uses rcodesign and Python 3.
+The script creates a locally ad hoc signed app. It does not notarize it. The Mac app links the Go camera engine as a C archive. SwiftUI calls it directly through the functions in `mac/Bridge.h`. The Mac target excludes the embedded web interface and local HTTP server.
 
 ## Mac settings
 
 Use **Frameport → Settings…** or **⌘,**. Changes take effect immediately. Close Settings with **⌘W**. Frameport remembers the last section.
 
-- **General** offers Light, Dark and Auto appearance. Auto follows macOS. Choose whether to open the gallery automatically and restore your previous Wi-Fi on disconnect.
+- **General** offers Light, Dark and System appearance. System follows macOS. Choose whether to open the gallery automatically and restore your previous Wi-Fi on disconnect.
 - **Storage** shows the import folder and thumbnail cache usage. Changing the destination also updates the main window.
 - **Advanced** contains diagnostic logging and the 60-second Bluetooth interval test.
 
-Open **Frameport → About Frameport** for the version, camera model, repository and licenses.
+Open **Frameport → About Frameport** for the version. The Frameport menu also offers links to the repository and licenses.
 
 ## Diagnostics
 
@@ -104,12 +104,12 @@ With transfer diagnostics enabled, Frameport samples the camera connection every
 
 1. Turn on the X-E5 and disconnect any phone using the camera. Select **Connect to X-E5**. If needed, enable pairing on the camera and confirm matching codes on both devices.
 2. Allow Bluetooth and local network access. macOS may require Location Services permission to identify Wi-Fi networks. Frameport does not request coordinates. The camera network may interrupt internet access.
-3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop now** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
+3. Use **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
-Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Clear Thumbnail Cache** in Storage settings removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
+Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Clear thumbnails** in Storage settings removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
 
-Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items before enabling import. **Clear** resets the selection.
+Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items during import. **Clear** resets the selection.
 
 Frameport remembers the window size and position between launches.
 

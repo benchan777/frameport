@@ -10,7 +10,7 @@ Frameport lets you jump to a shooting date, select a range of photos and track e
 
 | X-E5 feature | Frameport for Mac | Frameport for Android | [FUJIFILM XApp](https://www.fujifilm-x.com/en-us/products/software/xapp/) |
 | --- | --- | --- | --- |
-| Platform | Apple silicon, macOS 14+ | 64-bit Android 10+ | Android and iOS |
+| Platform | Apple silicon, macOS Tahoe 26+ | 64-bit Android 10+ | Android and iOS |
 | Wireless photo and RAF import | Yes | Yes | Yes |
 | Bluetooth wake with the switch off | Yes | Yes | Yes |
 | Camera stats | Camera report | Camera report | Activity history |
