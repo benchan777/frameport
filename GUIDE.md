@@ -29,6 +29,8 @@ go test -race -tags mobiletest ./...
 bash android/build.sh
 ```
 
+The release build shrinks code and resources for a single ARM64 and x86-64 APK. Keep `android/build/outputs/mapping/release/mapping.txt` with each build to retrace obfuscated crash reports. The JNI entry point in `android/proguard-rules.pro` must match `bridge_android.c`.
+
 ### Settings on Android
 
 Use **Appearance** for light or dark mode. **Wallpaper colors** uses Android’s system accent on Android 12 and later. Under **Storage**, change the import folder or clear cached previews without deleting original photos. The back arrow and Android Back return to the previous screen.

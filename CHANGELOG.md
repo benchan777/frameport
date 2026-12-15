@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.50.1 · Android prerelease
+
+Release builds use R8 code shrinking and Android resource shrinking. One signed APK still supports ARM64 and x86-64. The native camera entry point keeps its original name.
+
 ## 0.50.0 · Android prerelease
 
 The Android interface now uses Kotlin, Jetpack Compose and Material 3 Expressive. Native screens cover connection setup, the camera gallery, import progress, camera stats, Backup & Restore, location sharing, settings and diagnostics. The Go camera protocol, Android location service, app ID and storage paths remain in place. Install over 0.45.0 to retain private app data.
