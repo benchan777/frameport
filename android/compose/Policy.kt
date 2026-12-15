@@ -80,3 +80,44 @@ fun connectionFailed(
         (setupFailed || (stage == 1 && joinStage == "manual") || (stage == 2 && tried))
 
 fun importLabel(count: Int) = if (count == 1) "Import 1 photo" else "Import $count photos"
+
+// Each segment represents the transition to the following step.
+fun segmentReached(index: Int, stage: Int) = index in 0..1 && stage > index
+
+fun connectionDetail(
+    stage: Int,
+    closing: Boolean,
+    opening: Boolean,
+    failed: Boolean,
+    auto: Boolean,
+    network: String,
+    radioMessage: String,
+    joinMessage: String,
+    galleryError: String,
+): String {
+    if (closing) return "Disconnecting…"
+    return when (stage) {
+        0 ->
+            radioMessage.ifBlank {
+                if (failed) "Keep the camera nearby and check Bluetooth." else "Looking for X-E5…"
+            }
+        1 ->
+            joinMessage.ifBlank {
+                radioMessage.ifBlank {
+                    if (network.isBlank()) "Starting camera Wi-Fi…"
+                    else "Waiting for the camera network…"
+                }
+            }
+        2 ->
+            when {
+                opening -> "Check your X-E5 for an approval prompt."
+                failed ->
+                    galleryError.ifBlank {
+                        "Check the camera Wi-Fi connection and retry opening the gallery."
+                    }
+                auto -> "Preparing the gallery…"
+                else -> "Open the gallery when you’re ready."
+            }
+        else -> ""
+    }
+}

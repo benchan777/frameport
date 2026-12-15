@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +32,7 @@ class Connection(val ui: Ui) {
     var manual by mutableStateOf(false)
     var join by mutableStateOf(true)
     var tried by mutableStateOf(false)
+    var galleryError by mutableStateOf("")
 
     fun start(quick: Boolean, fast: Boolean = false) =
         with(ui) {
@@ -39,6 +42,7 @@ class Connection(val ui: Ui) {
             feedback()
             connecting = true
             radio = JSONObject()
+            galleryError = ""
             tried = false
             native.geo("gallery", 0, logs)
             poll = launchUi {
@@ -100,6 +104,7 @@ class Connection(val ui: Ui) {
     fun open() =
         with(ui) {
             if (opening || closing || gallery != null) return@with
+            galleryError = ""
             tried = true
             opening = true
             launchUi {
@@ -108,6 +113,9 @@ class Connection(val ui: Ui) {
                     connecting = false
                     poll?.cancel()
                     feedback("success")
+                } catch (e: CameraError) {
+                    if (!connecting) throw e
+                    galleryError = e.message.orEmpty()
                 } finally {
                     opening = false
                 }
@@ -138,6 +146,88 @@ class Connection(val ui: Ui) {
                 if (retry) start(quick, quick && save)
             }
         }
+}
+
+@Composable
+private fun ConnectionStep(
+    index: Int,
+    stage: Int,
+    failed: Boolean,
+    waiting: Boolean,
+    auto: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val current = index == stage
+    val complete = segmentReached(index, stage)
+    val colors = MaterialTheme.colorScheme
+    val tone =
+        when {
+            current && failed -> colors.error
+            current || complete -> colors.primary
+            else -> colors.onSurfaceVariant
+        }
+    val line by
+        androidx.compose.animation.animateColorAsState(
+            if (complete) colors.primary else colors.outlineVariant,
+            label = "Connection progress",
+        )
+    val label = stepTitle(index, stage, failed, waiting, auto)
+    // Rows touch. Draw from just below this icon to just above the next one,
+    // using the measured row height so multi-line instructions cannot break the line.
+    Row(
+        Modifier.fillMaxWidth()
+            .drawBehind {
+                if (index < 2) {
+                    val inset = 14.dp.toPx()
+                    val x =
+                        if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) inset
+                        else size.width - inset
+                    drawLine(
+                        line,
+                        Offset(x, 30.dp.toPx()),
+                        Offset(x, size.height - 2.dp.toPx()),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            .heightIn(min = if (index == 2) 36.dp else if (stage < 0) 48.dp else 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            when {
+                complete -> Icon(Icons.Default.CheckCircle, "Completed", tint = tone)
+                current && failed -> Icon(Icons.Default.Warning, "Needs attention", tint = tone)
+                current && !waiting ->
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                index == 2 -> Icon(Icons.AutoMirrored.Filled.List, null, tint = tone)
+                else ->
+                    Icon(
+                        painterResource(if (index == 0) R.drawable.bluetooth else R.drawable.wifi),
+                        null,
+                        tint = tone,
+                    )
+            }
+        }
+        Column(
+            Modifier.weight(1f).padding(bottom = if (index < 2) 16.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    label,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                    color =
+                        when {
+                            current && failed -> tone
+                            stage >= 0 && index > stage -> colors.onSurfaceVariant
+                            else -> LocalContentColor.current
+                        },
+                )
+            }
+            content()
+        }
+    }
 }
 
 @Composable
@@ -199,68 +289,138 @@ fun Ui.Home() {
             }
             HorizontalDivider()
             Title(if (connecting) "Connecting to your X-E5" else "Connect your X-E5")
-            Hint(
-                if (connecting) "Confirm a pairing code only if it matches on both devices."
-                else
+            if (!connecting)
+                Hint(
                     "Turn on your X-E5 for first pairing. Hold the camera’s Bluetooth button and choose Pairing if needed."
-            )
+                )
             val stage =
                 when {
                     !connecting -> -1
-                    opening || j.s("Stage") == "joined" -> 2
+                    opening || j.s("Stage") == "joined" || c.tried && c.galleryError.isNotBlank() ->
+                        2
                     network != "" || r.b("CanStart") || r.s("Link") == "Bluetooth connected" -> 1
                     else -> 0
                 }
             val failed = connectionFailed(stage, r.b("SetupFailed"), j.s("Stage"), busy, c.tried)
-            val waiting = stage == 2 && !opening || stage == 1 && network != "" && !busy
+            val waiting =
+                when (stage) {
+                    0 -> c.manual && r.b("CanPair")
+                    1 -> !busy && (network.isNotEmpty() || c.manual && r.b("CanStart"))
+                    2 -> !opening && (!auto || c.tried)
+                    else -> false
+                }
             LaunchedEffect(failed) { if (failed) feedback("failure") }
-            for (i in 0..2) {
-                val label = stepTitle(i, stage, failed, waiting, auto)
-                val current = i == stage
-                val accent = MaterialTheme.colorScheme.primary
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                val tone =
-                    when {
-                        current && failed -> MaterialTheme.colorScheme.error
-                        stage >= i -> accent
-                        else -> muted
-                    }
-                if (connecting && i > 0) HorizontalDivider()
-                Row(
-                    Modifier.heightIn(min = if (connecting) 44.dp else 36.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            val detail =
+                connectionDetail(
+                    stage,
+                    closing,
+                    opening,
+                    failed,
+                    auto,
+                    network,
+                    r.s("Message"),
+                    j.s("Message"),
+                    c.galleryError,
+                )
+            @Composable
+            fun galleryAction() {
+                Button(
+                    { c.open() },
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy && !sharing && !measuring,
                 ) {
-                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                        when {
-                            stage > i -> Icon(Icons.Default.CheckCircle, "Completed", tint = tone)
-                            current && failed ->
-                                Icon(Icons.Default.Warning, "Needs attention", tint = tone)
-                            current && !waiting ->
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                            i == 2 -> Icon(Icons.AutoMirrored.Filled.List, null, tint = tone)
-                            else ->
-                                Icon(
-                                    painterResource(
-                                        if (i == 0) R.drawable.bluetooth else R.drawable.wifi
-                                    ),
-                                    null,
-                                    tint = tone,
-                                )
+                    Text(if (failed && stage == 2) "Retry gallery" else "Open gallery")
+                }
+            }
+            Column {
+                for (i in 0..2) {
+                    ConnectionStep(i, stage, failed, waiting, auto) {
+                        if (i == 0 && stage > 0) {
+                            Hint(ble.detail)
+                            Hint(r.o("RAW").s("Status"))
                         }
-                    }
-                    Column {
-                        Text(
-                            label,
-                            fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
-                            color =
-                                when {
-                                    current && failed -> tone
-                                    connecting && i > stage -> muted
-                                    else -> LocalContentColor.current
-                                },
-                        )
-                        if (i == 1 && network.isNotEmpty()) Hint(network)
+                        if (i == 1 && network.isNotEmpty()) SelectionContainer { Hint(network) }
+                        if (i == stage) {
+                            if (detail != stepTitle(i, stage, failed, waiting, auto) + "…")
+                                Hint(detail)
+                            if (
+                                i == 0 &&
+                                    !failed &&
+                                    !closing &&
+                                    !detail.contains("code", ignoreCase = true)
+                            )
+                                Hint("Confirm a pairing code only if it matches on both devices.")
+                            if (i == 0 && failed)
+                                Button({ c.stop(retry = true) }, enabled = !busy) {
+                                    Text("Retry Bluetooth")
+                                }
+                            if (failed && i == 1 && network.isNotBlank())
+                                Hint("Retry or select the camera network in Android settings.")
+                            if (failed && i == 1 && network.isBlank())
+                                Hint("Keep the camera awake and try starting Wi-Fi again.")
+                            if (failed)
+                                Fold("Connection details") {
+                                    listOf(r.s("Message"), j.s("Message"), r.o("RAW").s("Status"))
+                                        .filter { it.isNotBlank() && it != detail }
+                                        .distinct()
+                                        .forEach { Hint(it) }
+                                    Hint(
+                                        when (i) {
+                                            0 ->
+                                                "Keep the X-E5 nearby and disconnect other camera apps."
+                                            1 ->
+                                                "Stay connected even if Android reports no internet."
+                                            else -> "Check the camera for a confirmation prompt."
+                                        }
+                                    )
+                                }
+                            if (i == 2 && !opening && (c.manual || network.isNotEmpty()))
+                                galleryAction()
+                            if (i == 0 && r.b("CanPair") && c.manual)
+                                Button({ launchUi { api("pair") } }) { Text("Pair") }
+                            if (
+                                i == 1 &&
+                                    network.isEmpty() &&
+                                    r.b("CanStart") &&
+                                    !busy &&
+                                    !r.o("RAW").b("Pending")
+                            ) {
+                                FlowRow {
+                                    Button({ launchUi { api("startwifi") } }) {
+                                        Text(if (failed) "Retry Wi-Fi" else "Start Wi-Fi")
+                                    }
+                                    TextButton({ launchUi { api("alternate") } }) {
+                                        Text("Alternate request")
+                                    }
+                                }
+                            }
+                        }
+                        if (i == 1 && network != "") {
+                            if (r.s("Key") != "")
+                                Fold("Wi-Fi password") { SelectionContainer { Text(r.s("Key")) } }
+                            if (!busy && !r.o("RAW").b("Pending") && j.s("Stage") != "joined") {
+                                Button(
+                                    {
+                                        c.tried = false
+                                        launchUi { api("joinWiFi", "Token" to r.i("Epoch")) }
+                                    },
+                                    Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Retry Wi-Fi")
+                                }
+                                TextButton(
+                                    {
+                                        launchUi {
+                                            api("manualWiFi")
+                                            native.openWifiSettings()
+                                        }
+                                    },
+                                    Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Open Wi-Fi settings")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -284,72 +444,6 @@ fun Ui.Home() {
                     Text(if (c.manual) "Use automatic setup" else "Use manual steps")
                 }
             } else {
-                val detail =
-                    when {
-                        closing -> "Disconnecting…"
-                        opening -> "Opening gallery…"
-                        else ->
-                            j.s("Message").ifEmpty {
-                                r.s("Message").ifEmpty { "Looking for X-E5…" }
-                            }
-                    }
-                if (failed && stage == 0) {
-                    Hint("Keep your X-E5 nearby and check that Bluetooth is enabled.")
-                    Button({ c.stop(retry = true) }, Modifier.fillMaxWidth(), enabled = !busy) {
-                        Text("Retry Bluetooth")
-                    }
-                }
-                if (failed && stage == 1 && network.isNotBlank())
-                    Hint(
-                        "Stay near your camera. Retry or select the camera network in Android settings."
-                    )
-                if (failed && stage == 1 && network.isBlank())
-                    Hint("The camera did not start Wi-Fi. Keep it awake and try again.")
-                if (failed && stage == 2)
-                    Hint("Check the camera Wi-Fi connection and retry opening the gallery.")
-                if (!failed) Hint(detail)
-                if (failed)
-                    Fold("Connection details") {
-                        Hint(detail)
-                        Hint(r.o("RAW").s("Status"))
-                    }
-                else Hint(r.o("RAW").s("Status"))
-                if (r.b("CanPair") && c.manual)
-                    Button({ launchUi { api("pair") } }) { Text("Pair") }
-                if (network.isEmpty() && r.b("CanStart") && !busy && !r.o("RAW").b("Pending")) {
-                    FlowRow {
-                        Button({ launchUi { api("startwifi") } }) {
-                            Text(if (failed) "Retry Wi-Fi" else "Start Wi-Fi")
-                        }
-                        TextButton({ launchUi { api("alternate") } }) { Text("Alternate request") }
-                    }
-                }
-                if (network != "") {
-                    if (r.s("Key") != "")
-                        Fold("Wi-Fi password") { SelectionContainer { Text(r.s("Key")) } }
-                    if (!busy && !r.o("RAW").b("Pending") && j.s("Stage") != "joined") {
-                        Button(
-                            {
-                                c.tried = false
-                                launchUi { api("joinWiFi", "Token" to r.i("Epoch")) }
-                            },
-                            Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Retry Wi-Fi")
-                        }
-                        TextButton(
-                            {
-                                launchUi {
-                                    api("manualWiFi")
-                                    native.openWifiSettings()
-                                }
-                            },
-                            Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Open Wi-Fi settings")
-                        }
-                    }
-                }
                 if (logs) TextButton({ go("Diagnostics") }) { Text("Connection diagnostics") }
                 OutlinedButton(
                     { c.stop() },
@@ -368,14 +462,7 @@ fun Ui.Home() {
                     singleLine = true,
                 )
             }
-            if (c.manual || network != "")
-                Button(
-                    { c.open() },
-                    Modifier.fillMaxWidth(),
-                    enabled = !busy && !sharing && !measuring,
-                ) {
-                    Text(if (failed && stage == 2) "Retry gallery" else "Open gallery")
-                }
+            if (stage != 2 && (c.manual || network != "")) galleryAction()
             HorizontalDivider()
             Fold("Wi-Fi connection tips") {
                 Hint(

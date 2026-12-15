@@ -5,6 +5,43 @@ import org.junit.Test
 
 class PolicyTest {
     @Test
+    fun progressLinesFollowReachedSteps() {
+        for (stage in -1..2) {
+            assertEquals(stage >= 1, segmentReached(0, stage))
+            assertEquals(stage == 2, segmentReached(1, stage))
+            assertFalse(segmentReached(2, stage))
+        }
+    }
+
+    @Test
+    fun activeStepUsesItsOwnStatus() {
+        fun status(
+            stage: Int,
+            closing: Boolean = false,
+            opening: Boolean = false,
+            failed: Boolean = false,
+        ) =
+            connectionDetail(
+                stage,
+                closing,
+                opening,
+                failed,
+                false,
+                "X-E5",
+                "Pairing",
+                "Joining",
+                "Camera refused",
+            )
+        assertEquals("", status(-1))
+        assertEquals("Pairing", status(0))
+        assertEquals("Joining", status(1))
+        assertEquals("Open the gallery when you’re ready.", status(2))
+        assertEquals("Check your X-E5 for an approval prompt.", status(2, opening = true))
+        assertEquals("Camera refused", status(2, failed = true))
+        assertEquals("Disconnecting…", status(1, closing = true))
+    }
+
+    @Test
     fun cachePreservesCurrentPageAndPrioritizesNext() {
         val costs = (0..95).associateWith { 1024L }
         fun kept(budget: Long) = costs.keys - cacheVictims(costs, 24, 48, budget).toSet()

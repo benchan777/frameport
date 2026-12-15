@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.51.2 · Android prerelease
+
+Connection updates appear under the active Bluetooth, Wi-Fi or gallery step. The connecting line changes to the theme accent as each step is reached. Pairing, Wi-Fi recovery and gallery retry controls appear with their steps.
+
 ## 0.51.1 · Android prerelease
 
 The gallery connection row now has a visible Disconnect action. Tap the camera name or signal readings for connection details. The Bluetooth symbol is shorter and centered beside Wi-Fi.
