@@ -142,6 +142,14 @@ class PolicyTest {
     }
 
     @Test
+    fun onlyBriefSingleFingerTapsToggleViewerControls() {
+        assertTrue(isViewerTap(false, 3f, 150, 8f, 500))
+        assertFalse(isViewerTap(true, 0f, 50, 8f, 500))
+        assertFalse(isViewerTap(false, 9f, 50, 8f, 500))
+        assertFalse(isViewerTap(false, 1f, 500, 8f, 500))
+    }
+
+    @Test
     fun dragAcrossPhotos() {
         assertTrue(startsSelection(-15f, 3f))
         assertFalse(startsSelection(5f, -20f))

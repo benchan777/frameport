@@ -1,5 +1,7 @@
 package app.frameport
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -16,9 +18,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-// Keep chrome legible on the black photo canvas in either app theme.
-private val chrome = Color(0xFF252629)
-
 @Composable
 internal fun ViewerHeader(
     name: String,
@@ -29,16 +28,12 @@ internal fun ViewerHeader(
     toggle: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        FilledIconButton(
-            onClick = close,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = chrome, contentColor = Color.White),
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(Icons.Default.Close, "Close preview")
+        IconButton(onClick = close, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, "Close preview", Modifier.size(20.dp), tint = Color.White)
         }
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -48,47 +43,54 @@ internal fun ViewerHeader(
             }
         }
         val scheme = MaterialTheme.colorScheme
-        Button(
+        TextButton(
             onClick = toggle,
             enabled = selectable,
             modifier = Modifier.heightIn(min = 48.dp).semantics {
                 selected = chosen
                 onClick(label = if (chosen) "Deselect photo" else "Select photo for import", action = null)
             },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (chosen) scheme.primaryContainer else chrome,
-                contentColor = if (chosen) scheme.onPrimaryContainer else Color.White,
-                disabledContainerColor = chrome,
-                disabledContentColor = Color.Gray,
-            ),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.Gray),
+            contentPadding = PaddingValues(horizontal = 10.dp),
         ) {
-            if (chosen) {
-                Icon(Icons.Default.Check, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier.size(18.dp).then(
+                    if (chosen) Modifier.background(scheme.primary, CircleShape)
+                    else Modifier.border(1.5.dp, LocalContentColor.current, CircleShape)
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (chosen) Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = scheme.onPrimary)
             }
+            Spacer(Modifier.width(8.dp))
             Text(if (chosen) "Selected" else "Select", maxLines = 1)
         }
     }
 }
 
 @Composable
-internal fun ViewerNavigation(index: Int, total: Int, move: (Int) -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = chrome, contentColor = Color.White) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val colors = IconButtonDefaults.iconButtonColors(
-                    contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.32f),
-                )
-                IconButton({ move(-1) }, Modifier.size(52.dp), enabled = index > 0, colors = colors) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous photo", Modifier.size(28.dp))
-                }
-                Box(Modifier.widthIn(min = 92.dp).weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                    Text("${index + 1} / $total", style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                }
-                IconButton({ move(1) }, Modifier.size(52.dp), enabled = index + 1 < total, colors = colors) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next photo", Modifier.size(28.dp))
-                }
+internal fun ViewerNavigation(index: Int, total: Int, zoomed: Boolean, fit: () -> Unit, move: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val colors = IconButtonDefaults.iconButtonColors(
+            contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.32f),
+        )
+        IconButton({ move(-1) }, Modifier.size(48.dp), enabled = index > 0, colors = colors) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous photo", Modifier.size(22.dp))
+        }
+        Box(Modifier.widthIn(min = 76.dp).weight(1f, fill = false), contentAlignment = Alignment.Center) {
+            Text("${index + 1} / $total", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+        IconButton({ move(1) }, Modifier.size(48.dp), enabled = index + 1 < total, colors = colors) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next photo", Modifier.size(22.dp))
+        }
+        if (zoomed) {
+            TextButton(onClick = fit, modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                Text("Fit to screen", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

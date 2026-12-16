@@ -22,6 +22,10 @@ fun itemRange(page: Int, total: Int): IntRange {
     return start until minOf(total, start + PAGE_SIZE)
 }
 
+// Measure maximum displacement, so a pan ending at its start is never a tap.
+fun isViewerTap(multiple: Boolean, farthest: Float, elapsed: Long, slop: Float, longPress: Long) =
+    !multiple && farthest <= slop && elapsed < longPress
+
 fun startsSelection(dx: Float, dy: Float) = kotlin.math.abs(dx) > kotlin.math.abs(dy)
 
 fun dragSelection(initial: Set<Int>, start: Int, end: Int, selectable: (Int) -> Boolean): Set<Int> =

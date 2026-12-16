@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.52.5 · Android prerelease
+
+The Android photo viewer now uses borderless controls on black. A checkmark in an accent-colored circle marks selected photos. Tap the photo to hide or restore the controls. You can still swipe between photos while the controls are hidden. When zoomed in, use **Fit to screen** beside the navigation arrows.
+
 ## 0.52.4 · Android prerelease
 
 Use the circular close button to return to the gallery. A checkmark and a highlighted **Selected** button show which photos are queued for import. Browse with the arrows beside the photo count. **Fit to screen** appears when zoomed in. Loading and thumbnail warnings now appear beneath the filename.

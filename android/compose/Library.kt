@@ -13,6 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import kotlinx.coroutines.*
@@ -160,6 +162,7 @@ fun Album.Viewer(i: Int, total: Int) {
         val tile = visibleTile(i)
         var image by remember(i) { mutableStateOf<ImageBitmap?>(null) }
         var status by remember(i) { mutableStateOf<String?>("Loading preview…") }
+        var controls by remember { mutableStateOf(true) }
         var zoom by remember(i) { mutableFloatStateOf(1f) }
         var pan by remember(i) { mutableStateOf(Offset.Zero) }
         LaunchedEffect(i) {
@@ -185,7 +188,7 @@ fun Album.Viewer(i: Int, total: Int) {
         }
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Column(Modifier.safeDrawingPadding()) {
-                ViewerHeader(
+                if (controls) ViewerHeader(
                     name = tile?.name ?: "Photo ${i + 1}",
                     status = status,
                     chosen = i in selected,
@@ -193,46 +196,62 @@ fun Album.Viewer(i: Int, total: Int) {
                     close = { viewing = null },
                     toggle = { toggleSelection(i) },
                 )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.fillMaxSize().clipToBounds()
-                        .pointerInput(i) {
-                            awaitEachGesture {
-                                awaitFirstDown()
-                                var swipe = Offset.Zero
-                                var navigating = zoom == 1f
-                                do {
-                                    val event = awaitPointerEvent()
-                                    if (event.changes.size > 1) navigating = false
-                                    val delta = event.calculatePan()
-                                    if (navigating) {
-                                        swipe += delta
-                                    } else {
-                                        zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
-                                        val x = size.width * (zoom-1)/2
-                                        val y = size.height * (zoom-1)/2
-                                        pan = Offset((pan.x+delta.x).coerceIn(-x,x),(pan.y+delta.y).coerceIn(-y,y))
-                                    }
-                                    event.changes.forEach { it.consume() }
-                                } while (event.changes.any { it.pressed })
-                                if (navigating && kotlin.math.abs(swipe.x) > maxOf(60.dp.toPx(), kotlin.math.abs(swipe.y))) {
-                                    move(if (swipe.x < 0) 1 else -1)
-                                }
-                            }
-                        }, contentAlignment = Alignment.Center) {
-                        (image ?: tile?.bitmap)?.let {
-                            Image(it, tile?.name, Modifier.fillMaxSize().graphicsLayer {
-                                scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
-                            })
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
+                    .semantics {
+                        onClick(if (controls) "Hide controls" else "Show controls") {
+                            controls = !controls
+                            true
                         }
                     }
-                    if (zoom > 1f) {
-                        FilledTonalButton(
-                            onClick = { zoom = 1f; pan = Offset.Zero },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).heightIn(min = 48.dp),
-                        ) { Text("Fit to screen") }
+                    .pointerInput(i) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            var farthest = 0f
+                            var multiple = false
+                            var elapsed: Long
+                            var swipe = Offset.Zero
+                            var navigating = zoom == 1f
+                            do {
+                                val event = awaitPointerEvent()
+                                val finger = event.changes.first()
+                                elapsed = finger.uptimeMillis - down.uptimeMillis
+                                farthest = maxOf(farthest, (finger.position - down.position).getDistance())
+                                if (event.changes.size > 1) {
+                                    multiple = true
+                                    navigating = false
+                                }
+                                val delta = event.calculatePan()
+                                if (navigating) {
+                                    swipe += delta
+                                } else if (multiple || farthest > viewConfiguration.touchSlop) {
+                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
+                                    val x = size.width * (zoom-1)/2
+                                    val y = size.height * (zoom-1)/2
+                                    pan = Offset((pan.x+delta.x).coerceIn(-x,x),(pan.y+delta.y).coerceIn(-y,y))
+                                }
+                                event.changes.forEach { it.consume() }
+                            } while (event.changes.any { it.pressed })
+                            if (isViewerTap(multiple, farthest, elapsed, viewConfiguration.touchSlop,
+                                    viewConfiguration.longPressTimeoutMillis)) {
+                                controls = !controls
+                            } else if (navigating && kotlin.math.abs(swipe.x) > maxOf(60.dp.toPx(), kotlin.math.abs(swipe.y))) {
+                                move(if (swipe.x < 0) 1 else -1)
+                            }
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                    (image ?: tile?.bitmap)?.let {
+                        Image(it, tile?.name, Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
+                        })
                     }
                 }
-                ViewerNavigation(i, total, ::move)
+                if (controls) ViewerNavigation(
+                    index = i,
+                    total = total,
+                    zoomed = zoom > 1f,
+                    fit = { zoom = 1f; pan = Offset.Zero },
+                    move = ::move,
+                )
             }
         }
     }
