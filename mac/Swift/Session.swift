@@ -18,6 +18,10 @@ enum Tool: String, Identifiable {
     var wifi = Value()
     var summary = Value()
     var version = 0
+    var receipt: Receipt?
+    var hideReceipt = false
+    var suggestedSize = 186.0
+    var currentPhoto: Int?
     var message = ""
     var problem = ""
     var folder = ""
@@ -136,6 +140,7 @@ enum Tool: String, Identifiable {
         galleryFailed = false
         phase = .connecting
         problem = ""
+        receipt = nil
         message = "Looking for your X-E5…"
         let quick = !manual
         sessionTask = Task {
@@ -224,12 +229,16 @@ enum Tool: String, Identifiable {
         pressureSource = nil
         underPressure = false
         meters?.cancel()
-        message = "Disconnecting…"
+        message = "Closing camera session…"
         problem = ""
         Task {
             await sessionTask?.value
             if version != 0 { _ = try? await request("disconnect", ["Version":version]) }
-            do { message = try await request("stop").string }
+            message = restore && joined ? "Disconnecting from camera Wi-Fi and restoring previous Wi-Fi…" : "Disconnecting from X-E5…"
+            do {
+                let status = try await request("stop").string
+                message = status.isEmpty ? "Disconnected successfully" : status
+            }
             catch { message = ""; fail(error) }
             galleryFailed = false
             radio = Value()

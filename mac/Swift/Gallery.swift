@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 // Consume estimates in selection order. The live progress calculation
 // only needs the current file, total known bytes and unknown file count.
@@ -184,6 +185,10 @@ extension Session {
         let positions = Dictionary(uniqueKeysWithValues:(0..<count).flatMap { i in files(i).map { ($0,i) } })
         let importingIDs = Set(items)
         var missing = 0
+        receipt = nil
+        hideReceipt = false
+        let batchStart = ProcessInfo.processInfo.systemUptime
+        UNUserNotificationCenter.current().requestAuthorization(options:[.alert]) { _,_ in }
         importing = true
         stopped = false
         recentPhotos = []
@@ -203,12 +208,14 @@ extension Session {
                 token += 1
                 let args = ["Index":i,"Token":token,"Version":version]
                 let position = positions[i] ?? i
+                currentPhoto = position
                 progress = Value(["name":previews[position]?.name ?? "Preparing photo…"])
+                updateDock()
                 let monitor = Task {
                     while !Task.isCancelled {
                         if stopped { _ = try? await request("stopImport",args) }
                         if let sample = try? await request("importProgress",args), !Task.isCancelled, sample["size"].int > 0 {
-                            if !progress.matches(sample) { progress = sample }
+                            if !progress.matches(sample) { progress = sample; updateDock() }
                         }
                         guard !Task.isCancelled else { return }
                         let interval = progressInterval
@@ -235,6 +242,12 @@ extension Session {
             _ = try? await request("batchEnd",["Version":version,"Count":total,"Done":done,"Stopped":stopped])
             message = (stopped ? "Stopped · " : "") + "\(done) of \(total) saved" + (done == 1 ? " · \(message)" : "")
             if missing > 0 { message += " · \(missing) without import history" }
+            currentPhoto = nil
+            NSApp.dockTile.badgeLabel = nil
+            if done == total && !stopped && problem.isEmpty {
+                finishedImport(since:batchStart)
+                if missing == 0 { message = "" }
+            }
             importing = false
         }
     }
@@ -252,16 +265,20 @@ struct ImportPanel: View {
         let rate = p["rate"].raw as? Double ?? 0
         let size = p["size"].int, received = p["received"].int
         let fraction = min(1,Double(received)/Double(max(1,size)))
-        let overall = (Double(model.done)+fraction)/Double(max(model.total,1))
+        let overall = min(1,(Double(model.done)+fraction)/Double(max(model.total,1)))
         VStack(alignment:.leading,spacing:8) {
             HStack {
-                Text("\(model.done) of \(model.total) saved · \(Int(overall*100))%").bold()
+                Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes)) · \(Int(overall*100))%").font(.headline)
                 Spacer()
-                Text(eta(model.remainingSeconds(size:size,received:received,rate:rate)))
-                Button(model.stopped ? "Stopping…" : "Stop", role:.destructive) { model.stopped = true }.disabled(model.stopped)
+                Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.headline)
+                Button(model.stopped ? "Stopping…" : "Stop import", role:.destructive) { model.stopped = true }.disabled(model.stopped)
             }
-            ProgressView(value:overall).accessibilityLabel("Overall import")
+            ProgressView(value:overall).controlSize(.large).accessibilityLabel("Overall import")
+            Divider()
             HStack {
+                if let i = model.currentPhoto, let image = model.thumbnail(i)?.image {
+                    Image(decorative:image,scale:1).resizable().scaledToFit().frame(width:60,height:42)
+                }
                 Text(p["name"].string).lineLimit(1)
                 Spacer()
                 if size > 0 {
@@ -269,14 +286,15 @@ struct ImportPanel: View {
                     if rate > 0 { Text(String(format:"%.2f MB/s",rate)); Text(eta(Double(size-received)/1e6/rate)) }
                 }
             }
-            ProgressView(value:fraction).accessibilityLabel("Current photo")
+            ProgressView(value:fraction).controlSize(.small).accessibilityLabel("Current photo")
         }.monospacedDigit().padding().background(Color(nsColor:.controlBackgroundColor),in:.rect(cornerRadius:16))
     }
 }
 
 struct Gallery: View {
     @Bindable var model: Session
-    @AppStorage("galleryTileSize") private var tileSize = 186.0
+    @AppStorage("galleryTileSize") private var preferredSize = 0.0
+    private var tileSize: Double { preferredSize > 0 ? preferredSize : model.suggestedSize }
     @State private var scroll = ScrollPosition(edge:.top)
     var body: some View {
         VStack(spacing:12) {
@@ -288,16 +306,31 @@ struct Gallery: View {
                 }
             }.disabled(model.importing || model.offline)
             if model.importing { ImportPanel(model:model) }
-            if model.count == 0 {
-                GalleryCover(imageData:model.summary.imageData)
+            if !model.importing && !model.hideReceipt, let result = model.receipt { ImportReceipt(model:model,result:result) }
+            if model.scanning { ProgressView().progressViewStyle(.linear).controlSize(.small) }
+            if model.count == 0 && !model.scanning {
                 ContentUnavailableView(model.rows != nil ? "No matching photos" : model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:tileSize),spacing:12)],spacing:14) {
+                    if model.scanning && model.count == 0 {
+                        ForEach(0..<24,id:\.self) { _ in
+                            RoundedRectangle(cornerRadius:10).fill(.secondary.opacity(0.18)).frame(height:tileSize*0.78)
+                                .padding(.bottom,26).accessibilityHidden(true)
+                        }
+                    }
                     ForEach(model.visible,id:\.self) { i in
                         GalleryTile(model:model,i:i,height:tileSize*0.78)
                     }
                 }.scrollTargetLayout().padding(4)
+            }.onGeometryChange(for:CGSize.self) { $0.size } action: { size in
+                if preferredSize == 0 && !model.importing && size.width > 400 {
+                    let best = (4...8).map { columns -> Double in
+                        let rows = ceil(24 / Double(columns))
+                        return min((size.width - 8) / Double(columns) - 12, (size.height / rows - 46) / 0.78)
+                    }.max() ?? 186
+                    model.suggestedSize = min(280,max(154,best.rounded(.down)))
+                }
             }.scrollPosition($scroll).onChange(of:model.page) { scroll.scrollTo(edge:.top) }
         }.padding(.horizontal,16).padding(.vertical,10)
         .background {
@@ -312,13 +345,13 @@ struct Gallery: View {
     private var heading: some View {
             HStack {
                 VStack(alignment:.leading,spacing:2) {
-                    Text(model.count == 1 ? "1 photo" : "\(model.count) photos").font(.title2.bold())
+                    Text(model.scanning && model.count == 0 ? "Loading photos…" : model.count == 1 ? "1 photo" : "\(model.count) photos").font(.title2.bold())
                     if !model.offline {
                         Text("X-E5 · Connected")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if model.scanning { ProgressView().controlSize(.small) }
+                if !model.importing && !model.selection.isEmpty { Text("\(model.selection.count) selected").foregroundStyle(.secondary) }
 
             }
     }
@@ -343,13 +376,13 @@ struct Gallery: View {
     private var actions: some View {
         HStack(spacing:10) {
                 Divider().frame(height:18)
-                Button("Select all") {
+                Button("Select page") {
                     model.anchor = nil
                     model.selection.formUnion(model.visible.filter { model.thumbnail($0)?.photo != false })
                 }.help("Select all photos on this page")
                 Button("Clear") { model.selection.removeAll(); model.anchor = nil }.disabled(model.selection.isEmpty)
                 Divider().frame(height:18)
-                Button(model.selection.isEmpty ? "Import" : "Import \(model.selection.count)",systemImage:"square.and.arrow.down",action:{ model.inspect() })
+                Button(model.importing ? "Importing…" : model.selection.isEmpty ? "Import" : model.selection.count == 1 ? "Import 1 photo" : "Import \(model.selection.count) photos",systemImage:"square.and.arrow.down",action:{ model.inspect() })
                     .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
         }.fixedSize().disabled(!model.checking.isEmpty)
     }
@@ -365,28 +398,36 @@ private struct GalleryTile: View {
         let thumb = model.thumbnail(i)
         let selected = model.selection.contains(i)
         Button {
+            guard !model.importing else { return }
             let event = NSApp.currentEvent
             let mouse = event?.type == .leftMouseUp || event?.type == .leftMouseDown
             model.clickTile(i,shift:NSEvent.modifierFlags.contains(.shift),double:mouse && event?.clickCount == 2)
         } label: {
             VStack {
                 ZStack {
-                    Color(nsColor:.controlBackgroundColor)
+                    Color.secondary.opacity(0.16)
                     if let image = thumb?.image { Image(decorative:image,scale:1).resizable().scaledToFit() }
                     else if thumb == nil { ProgressView().controlSize(.small) }
                     else { Image(systemName:"photo") }
                 }.frame(height:height).clipShape(.rect(cornerRadius:10))
-                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.callout.monospaced())
+                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.body.monospaced())
             }.padding(5)
             .background(Color.primary.opacity(hovering ? 0.07 : 0),in:.rect(cornerRadius:14))
             .overlay { RoundedRectangle(cornerRadius:14).stroke(selected ? Color.accentColor : .clear,lineWidth:3) }
             .overlay(alignment:.topTrailing) {
                 if selected { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.accentColor).font(.title2).padding(8) }
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(thumb?.photo != true || model.importing)
+        }.buttonStyle(.plain).disabled(thumb?.photo != true)
+        .allowsHitTesting(!model.importing)
+        .overlay(alignment:.bottom) {
+            if model.currentPhoto == i {
+                ProgressView(value:min(1,Double(model.progress["received"].int)/Double(max(1,model.progress["size"].int))))
+                    .padding(.horizontal,10).padding(.bottom,22).allowsHitTesting(false)
+            }
+        }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .overlay(alignment:.bottomTrailing) {
-            if hovering && thumb?.photo == true {
+            if !model.importing && hovering && thumb?.photo == true {
                 Button { model.viewing = i } label: { Image(systemName:"arrow.up.left.and.arrow.down.right").padding(6) }
                     .buttonStyle(.borderless).background(.regularMaterial,in:Circle()).help("Open preview in window").padding(.bottom,24)
             }
@@ -398,14 +439,15 @@ private struct GalleryTile: View {
             }.padding(4).background(.regularMaterial,in:Capsule()).opacity(model.files(i).count > 1 || model.marked.contains(model.source(i)) ? 1 : 0)
         }
         .onHover { hovering = $0 }
-        .accessibilityAction(named:"Preview") { if thumb?.photo == true { model.viewing = i } }
-        .disabled(model.importing || !model.checking.isEmpty)
+        .accessibilityAction(named:"Preview") { if !model.importing && thumb?.photo == true { model.viewing = i } }
+        .disabled(!model.checking.isEmpty)
     }
 }
 
 struct GalleryFooter: View {
     @Bindable var model: Session
-    @AppStorage("galleryTileSize") private var tileSize = 186.0
+    @AppStorage("galleryTileSize") private var preferredSize = 0.0
+    private var tileSize: Double { preferredSize > 0 ? preferredSize : model.suggestedSize }
     var body: some View {
         let gallery = model.phase == .gallery
         HStack {
@@ -421,7 +463,7 @@ struct GalleryFooter: View {
             if gallery {
                 HStack(spacing:7) {
                     Image(systemName:"photo").font(.caption)
-                    Slider(value:$tileSize,in:120...280,step:2).frame(width:100).accessibilityLabel("Thumbnail size")
+                    Slider(value:Binding(get:{ tileSize },set:{ preferredSize = $0 }),in:120...280,step:2).frame(width:100).accessibilityLabel("Thumbnail size")
                     Image(systemName:"photo").font(.title3)
                 }.foregroundStyle(.secondary).help("Thumbnail size")
             }

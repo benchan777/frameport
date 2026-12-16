@@ -93,9 +93,9 @@ struct LibraryActions: View {
             if model.checking.isEmpty {
                 Menu {
                     ForEach(["All","RAW","JPEG","Prefer RAW","Pairs"],id:\.self) { name in
-                        Button(name) { model.inspect(name) }
+                        Button(name == "All" ? "All formats" : name) { model.inspect(name) }
                     }
-                } label: { Label(model.format,systemImage:"line.3.horizontal.decrease.circle") }
+                } label: { Label(model.format == "All" ? "All formats" : model.format,systemImage:"line.3.horizontal.decrease.circle") }
                 .fixedSize().help("Prefer RAW hides matching JPEGs. Pairs imports both files together.")
                 .disabled(model.scanning || model.cameraCount == 0 || !model.selection.isEmpty)
 

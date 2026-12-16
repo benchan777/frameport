@@ -97,7 +97,13 @@ extension Session {
         if showNetworkActions { return "Join this network in System Settings, then open the gallery." }
         if radio["CanStart"].flag { return manual ? "Start Wi-Fi on your X-E5." : "Starting camera Wi-Fi…" }
         if radio["CanPair"].flag { return "Confirm only matching codes on both devices." }
-        if message == "Joining camera Wi-Fi…" { return "" }
+        if activeStep == 1 && !manual {
+            switch radio["Join"]["Stage"].string {
+            case "associate": return "Joining " + radio["Network"].string + "…"
+            case "scan","cache": return "Looking for your camera’s network…"
+            default: return hasNetwork ? "Finishing Wi-Fi setup…" : "Starting camera Wi-Fi…"
+            }
+        }
         return message
     }
 }
@@ -123,7 +129,7 @@ struct Connection: View {
                 VStack(alignment:.leading,spacing:14) {
                     if model.phase == .idle { start }
                     else if model.phase == .leaving {
-                        ProgressView("Disconnecting…").frame(maxWidth:.infinity,minHeight:220)
+                        ProgressView(model.message).frame(maxWidth:.infinity,minHeight:220)
                     } else { steps }
                 }
                 .padding(22).frame(maxWidth:.infinity,alignment:.leading)
@@ -133,6 +139,7 @@ struct Connection: View {
                 }
                 .overlay { RoundedRectangle(cornerRadius:22).strokeBorder(.primary.opacity(0.09)) }
                 if model.phase == .idle {
+                    if let result = model.receipt { ImportReceipt(model:model,result:result) }
                     HStack(spacing:12) {
                         ForEach([Tool.stats,.backups]) { tool in
                             Button { model.tool = tool } label: {
@@ -181,17 +188,19 @@ struct Connection: View {
                 model.phase == .opening ? "Opening gallery" : "Open gallery","Gallery connected")
         }
         Divider()
-        HStack(spacing:12) {
+        DisclosureGroup("Connection diagnostics") {
+            Text(model.message).textSelection(.enabled)
             let raw = model.radio["RAW"]
             if !raw["Status"].string.isEmpty {
                 if raw["Confirmed"].flag && !raw["AlreadyOn"].flag {
                     Label("RAW transfer enabled",systemImage:"checkmark.circle").foregroundStyle(.secondary)
                 } else { Text(raw["Status"].string).foregroundStyle(.secondary) }
             }
-            Spacer()
-            if model.diagnostics && model.setupIssue {
+            if model.diagnostics {
                 Button("Copy Bluetooth log") { model.command("copyWake") }.controlSize(.small)
             }
+        }.font(.callout)
+        HStack { Spacer()
             Button("Cancel",action:model.leave).keyboardShortcut(.cancelAction).controlSize(.large)
         }.font(.callout)
     }
@@ -206,13 +215,14 @@ struct Connection: View {
                 if skipped { Image(systemName:"minus.circle").foregroundStyle(.secondary) }
                 else if complete { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
                 else if active && model.setupIssue { Image(systemName:"exclamationmark.circle.fill").foregroundStyle(.orange) }
-                else if active && !model.waitingForUser { ProgressView().controlSize(.small) }
+                else if active && !model.waitingForUser { ProgressView().controlSize(.small).tint(Color.accentColor) }
                 else { Image(systemName:icon).foregroundStyle(active ? Color.accentColor : .secondary) }
             }.font(.title3).frame(width:24,height:24).accessibilityHidden(true)
             VStack(alignment:.leading,spacing:5) {
                 HStack {
                     Text(title).font(.system(size:15,weight:.semibold)).foregroundStyle(active || complete ? Color.primary : Color.secondary)
                     Spacer()
+                    if active && !model.waitingForUser { StepTimer().id(index) }
                     if index == 0 && !skipped { Meter(reading:model.signal,bluetooth:true) }
                     if index == 1 && model.hasNetwork { Meter(reading:model.wifi,bluetooth:false) }
                 }.frame(minHeight:24)
@@ -229,7 +239,7 @@ struct Connection: View {
             }.padding(.bottom,index == 2 ? 0 : 12)
         }.frame(maxWidth:.infinity,minHeight:index == 2 ? 40 : 72,alignment:.topLeading)
         .overlay(alignment:.leading) {
-            if index < 2 { Rectangle().fill(.secondary.opacity(0.3)).frame(width:1).padding(.top,29).padding(.bottom,5).padding(.leading,11.5) }
+            if index < 2 { Rectangle().fill(complete ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width:1).padding(.top,29).padding(.bottom,5).padding(.leading,11.5) }
         }
         .accessibilityElement(children:.contain)
     }

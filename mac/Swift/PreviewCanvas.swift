@@ -32,6 +32,7 @@ struct PreviewCanvas: View {
     @Binding var transform: PreviewTransform
     let toggle: () -> Void
     let actual: CGFloat
+    @State private var zoomLabel = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -70,12 +71,24 @@ struct PreviewCanvas: View {
                     }
                 }
                 .onChange(of: transform.scale) { _, _ in
+                    zoomLabel = true
                     transform.offset = transform.bounded(size, aspect: aspect)
                 }
                 .onChange(of: size) { _, newSize in
                     transform.offset = transform.bounded(newSize, aspect: aspect)
                 }
         }.clipped()
+        .overlay {
+            if zoomLabel {
+                Text("\(Int((transform.scale / max(0.001,actual) * 100).rounded()))%")
+                    .monospacedDigit().padding(8).background(.black.opacity(0.7),in:Capsule())
+                    .allowsHitTesting(false)
+                    .task(id:transform.scale) {
+                        do { try await Task.sleep(for:.milliseconds(850)) } catch { return }
+                        zoomLabel = false
+                    }
+            }
+        }
     }
 }
 

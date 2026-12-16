@@ -1,7 +1,8 @@
-Mac 0.53.2 for Apple silicon and macOS Tahoe 26 or later.
+Mac 0.53.3 for Apple silicon and macOS Tahoe 26 or later.
 
-- Camera Stats and Backup & Restore can wake the remembered X-E5 from sleep or standby and reconnect once after a temporary registration failure. Recovery never repeats a transfer already in progress.
-- Camera Stats waits progressively for a busy camera and checks a missing lens reading again. Cancel while connecting, waiting or reading, up to the final acknowledgement.
-- Clearer Bluetooth messages accompany technical diagnostics. Reports show readable operating times, clearer labels and “Not available” for invalid dates. The original report remains accessible.
+- Connection steps use accent colors, clearer messages, elapsed time and expandable details.
+- Gallery placeholders, adaptive initial thumbnail sizing, clearer selection labels and temporary zoom feedback.
+- Imports show the current photo, separate batch and file progress, a Dock percentage and a completion summary with Show in Finder. Background alerts require notification permission.
+- Disconnection feedback and a recent import shortcut on the home screen.
 
 This prerelease is ad hoc signed and has no Apple notarization.
