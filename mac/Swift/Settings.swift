@@ -6,7 +6,16 @@ struct NativeSettings: View {
     @Environment(\.openWindow) private var openWindow
     @State private var cameraAddress = "192.168.0.1"
     @State private var joinAutomatically = true
-    @State private var usage = ""
+    @State private var cacheBytes: Int?
+    @State private var intervalExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static func contentHeight(_ section: Int) -> CGFloat {
+        switch section {
+        case 0: return 230
+        case 1: return 358
+        default: return 410
+        }
+    }
     @State private var result = ""
     @State private var interval = Value()
     @State private var topic = "Bluetooth wake"
@@ -89,24 +98,28 @@ struct NativeSettings: View {
                         Section("Import destination") {
                             Toggle("Organize by shooting date",isOn:preference("dateFolders",\.dateFolders))
                             Text("Year / YYYY-MM-DD. Undated photos stay in the destination folder.").font(.caption)
-                            Text(model.folder).textSelection(.enabled)
+                            FolderPath(folder:model.folder).frame(height:24).help(model.folder)
                             HStack {
                                 Button("Choose folder…") { model.destination("choose") }
                                 Button("Show in Finder") { model.destination("show") }
                             }
                         }
                         Section("Thumbnail cache") {
-                            LabeledContent("Stored on this Mac",value:usage)
+                            VStack(alignment:.leading,spacing:6) {
+                                LabeledContent("Stored on this Mac",value:cacheBytes.map { String(format:"%.1f of 128 MiB",Double($0)/1048576) } ?? "Measuring…")
+                                ProgressView(value:min(1,Double(cacheBytes ?? 0)/134217728))
+                                    .controlSize(.small).accessibilityLabel("Thumbnail cache usage")
+                            }
                             Button("Clear thumbnails…") { clear = true }
                         }
                     }.disabled(model.importing).task {
                         while !Task.isCancelled {
-                            if !model.importing, let v = try? await request("thumbUsage") { usage = bytes(v.int) + " of 128 MiB" }
+                            if !model.importing, let v = try? await request("thumbUsage") { cacheBytes = v.int }
                             await pause(3000)
                         }
                     }.confirmationDialog("Clear cached thumbnails?",isPresented:$clear) {
                         Button("Clear thumbnails",role:.destructive) {
-                            perform { _ = try await request("clearThumbs"); usage = "0 B of 128 MiB" }
+                            perform { _ = try await request("clearThumbs"); cacheBytes = 0 }
                         }
                     }
                 }
@@ -126,15 +139,18 @@ struct NativeSettings: View {
                             }.disabled(!canStartManual)
                             Toggle("Record diagnostics",isOn:preference("diagnosticLogging",\.diagnostics))
                             Text("Enable before connecting. Reports stay in memory until you quit.").font(.caption)
+                            if model.diagnostics {
                             HStack {
                                 Picker("Report",selection:$topic) {
                                     ForEach(topics,id:\.self) { Text($0) }
                                 }.labelsHidden().accessibilityLabel("Report")
                                 Button("View Log") { readLog(true) }
                                 Button("Copy Log") { readLog(false) }
-                            }.disabled(!model.diagnostics)
+                            }
+                            }
                         }
-                        Section("Bluetooth interval test") {
+                        Section {
+                          DisclosureGroup("Bluetooth interval test",isExpanded:$intervalExpanded) {
                             Text("Switch off your paired X-E5. Frameport listens for 60 seconds without connecting.")
                             HStack {
                                 Button(interval["Running"].flag ? "Cancel" : "Measure interval") {
@@ -142,18 +158,24 @@ struct NativeSettings: View {
                                 }.disabled(model.phase != .idle || model.tool != nil)
                                 Button("Copy interval log") { perform { _ = try await request("copyInterval"); result = "Interval log copied." } }.disabled(interval["Count"].int == 0 || interval["Running"].flag)
                             }
-                            Text(interval["Result"].string).font(.caption).textSelection(.enabled)
+                            if !interval["Result"].string.isEmpty {
+                                Text(interval["Result"].string).font(.caption).textSelection(.enabled)
+                            }
+                          }
                         }
-                    }.task {
+                    }.task(id:intervalExpanded) {
                         while !Task.isCancelled {
                             interval = (try? await request("intervalStatus")) ?? Value()
+                            if !intervalExpanded && !interval["Running"].flag { break }
                             await pause(1000)
                         }
                     }
                 }
             }.formStyle(.grouped).disabled(working)
             if !result.isEmpty { Text(result).padding(.bottom,8) }
-        }.frame(width:570,height:475)
+        }.frame(width:570,height:Self.contentHeight(section))
+        .animation(reduceMotion ? nil : .easeInOut(duration:0.2),value:section)
+        .onChange(of:section) { result = "" }
         .sheet(isPresented:$showing) {
             VStack {
                 HStack {
@@ -165,5 +187,21 @@ struct NativeSettings: View {
                 ScrollView { Text(snapshot).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading) }
             }.padding().frame(width:660,height:450)
         }
+    }
+}
+
+private struct FolderPath: NSViewRepresentable {
+    let folder: String
+    func makeNSView(context: Context) -> NSPathControl {
+        let control = NSPathControl()
+        control.pathStyle = .standard
+        control.isEditable = false
+        control.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        control.setAccessibilityLabel("Import destination")
+        return control
+    }
+    func updateNSView(_ control: NSPathControl, context: Context) {
+        let url = folder.isEmpty ? nil : URL(fileURLWithPath:folder,isDirectory:true)
+        if control.url != url { control.url = url }
     }
 }

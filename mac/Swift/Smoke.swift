@@ -8,6 +8,10 @@ import SwiftUI
     precondition(setup.midX == screen.midX && setup.midY == screen.midY && setup.width == 620)
     var zoom = PreviewTransform()
     let viewport = CGSize(width: 600, height: 400)
+    precondition(PreviewTransform.actualScale(width:3600,height:2400,viewport:viewport,density:2) == 3)
+    precondition(Meter.quality(-81,bluetooth:true) == "Weak")
+    precondition(Meter.quality(-72,bluetooth:false) == "Good")
+    precondition(Meter.quality(-60,bluetooth:false) == "Strong")
     zoom.zoom(2, at: CGPoint(x: 100, y: -45))
     precondition(zoom.bounded(viewport, aspect: 1.5) == CGSize(width: -100, height: 45))
     zoom.offset = CGSize(width: 900, height: -900)
@@ -76,6 +80,26 @@ import SwiftUI
     test.progress = Value(["name":"Example.RAF","received":512,"size":1024,"rate":1.5])
     for scheme in [ColorScheme.light,.dark] {
         checkConnectionPanel(scheme)
+        let grid = Session()
+        grid.ready = true
+        grid.phase = .gallery
+        grid.summary = Value(["count":814])
+        grid.selection = [0,1]
+        if let cg = NSImage(named:"XE5")?.cgImage(forProposedRect:nil,context:nil,hints:nil) {
+            for i in 0..<24 {
+                grid.cache(Preview(name:"DSCF\(4715-i).RAF",photo:true,image:cg),at:i)
+            }
+        }
+        for size in [CGSize(width:560,height:450),CGSize(width:760,height:540),CGSize(width:1280,height:900)] {
+            for panel in [AnyView(Gallery(model:grid)), AnyView(Connection(model:model))] {
+                let view = NSHostingView(rootView:VStack(spacing:0) {
+                    panel
+                    GalleryFooter(model:grid)
+                }.environment(\.colorScheme,scheme).frame(width:size.width,height:size.height))
+                view.layoutSubtreeIfNeeded()
+                precondition(view.fittingSize.width == size.width)
+            }
+        }
         for screen in [AnyView(Gallery(model:test)),AnyView(CameraTool(model:model,tool:.stats)),
                        AnyView(CameraTool(model:model,tool:.backups)),AnyView(NativeSettings(model:model)),AnyView(Connection(model:model))] {
             let view = NSHostingView(rootView:screen.environment(\.colorScheme,scheme).frame(width:760,height:540))

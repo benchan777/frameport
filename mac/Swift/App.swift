@@ -40,7 +40,7 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
         }
         Settings {
             NativeSettings(model:model).preferredColorScheme(model.appearance)
-        }
+        }.windowResizability(.contentSize)
     }
 }
 
@@ -74,8 +74,8 @@ struct MainView: View {
                     HStack(spacing:10) {
                         if model.offline { Text("Offline") }
                         else {
-                            Meter(reading:model.signal,bluetooth:true,compact:true)
-                            Meter(reading:model.wifi,bluetooth:false,compact:true)
+                            Meter(reading:model.signal,bluetooth:true,compact:true,context:model.origin)
+                            Meter(reading:model.wifi,bluetooth:false,compact:true,context:model.radio["Network"].string)
                         }
                         Button("Disconnect",action:model.leave).disabled(model.importing)
                     }.controlSize(.small).padding(.horizontal,4)

@@ -127,9 +127,11 @@ private struct PreviewInput: NSViewRepresentable {
             window?.invalidateCursorRects(for: self)
         }
         override func mouseDragged(with event: NSEvent) {
-            dragged = true
-            guard let previous = last, zoomed else { return }
+            guard let previous = last else { return }
             let p = convert(event.locationInWindow, from: nil)
+            guard dragged || hypot(p.x-previous.x,p.y-previous.y) >= 3 else { return }
+            dragged = true
+            guard zoomed else { return }
             last = p
             change?(1, .zero, CGSize(width: p.x - previous.x, height: p.y - previous.y))
         }

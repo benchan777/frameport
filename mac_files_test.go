@@ -73,3 +73,16 @@ func TestMacReportsAfterDisconnect(t *testing.T) {
 		t.Fatal("disabled")
 	}
 }
+
+func TestMacGalleryRawDiagnostic(t *testing.T) {
+	prior := diagnosticsOff.Swap(false)
+	defer diagnosticsOff.Store(prior)
+	c := &camera{raw: rawTransfer{Status: "RAW transfer acknowledged"}}
+	if !strings.Contains(macGalleryDetails(c), c.raw.Status) {
+		t.Fatal("missing RAW status")
+	}
+	diagnosticsOff.Store(true)
+	if macGalleryDetails(c) != "" {
+		t.Fatal("diagnostics disabled")
+	}
+}

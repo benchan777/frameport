@@ -17,11 +17,19 @@ var lastGallery, lastPhoto string // protected by lock, like cam
 func init() {
 	desktopAction = macAction
 	archiveDiagnostics = func(c *camera) {
-		lastGallery, _ = c.summary()["details"].(string)
+		lastGallery = macGalleryDetails(c)
 		if c.lastTransfer != "" {
 			lastPhoto = c.lastTransfer
 		}
 	}
+}
+
+func macGalleryDetails(c *camera) string {
+	details, _ := c.summary()["details"].(string)
+	if details != "" && c.raw.Status != "" {
+		details += "\n" + c.raw.Status
+	}
+	return details
 }
 
 func macAction(q request) (any, error) {
@@ -39,7 +47,7 @@ func macAction(q request) (any, error) {
 			return lastPhoto, nil
 		}
 		if cam != nil {
-			return cam.summary()["details"], nil
+			return macGalleryDetails(cam), nil
 		}
 		return lastGallery, nil
 	case "macImport", "macExport":

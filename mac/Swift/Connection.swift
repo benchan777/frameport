@@ -17,28 +17,50 @@ struct Meter: View {
     let reading: Value
     let bluetooth: Bool
     var compact = false
+    var context = ""
+    @State private var showingDetails = false
+
+    static func quality(_ dbm:Int, bluetooth:Bool) -> String {
+        if dbm >= (bluetooth ? -65 : -60) { return "Strong" }
+        if dbm >= (bluetooth ? -80 : -72) { return "Good" }
+        return "Weak"
+    }
     var body: some View {
         let dbm = reading[bluetooth ? "DBM" : "dbm"].int
         let name = bluetooth ? "Bluetooth" : "Wi-Fi"
         if dbm < 0 && dbm > -127 {
+            let quality = Self.quality(dbm,bluetooth:bluetooth)
+            let weak = quality == "Weak"
+            Button { showingDetails.toggle() } label: {
             HStack(spacing:5) {
                 Group {
                     if bluetooth {
                         BluetoothGlyph().stroke(style:StrokeStyle(lineWidth:compact ? 1.2 : 1.3,lineCap:.round,lineJoin:.round))
                             .frame(width:compact ? 10 : 12,height:compact ? 10 : 12)
                             .frame(width:compact ? 12 : 14,height:compact ? 14 : 16)
-                            .padding(.leading,compact ? 3 : 0)
+
                     } else {
                         Image(systemName:"wifi").font(.system(size:compact ? 12 : 14,weight:.medium))
                     }
-                }.foregroundStyle(.primary)
-                Text("\(dbm) dBm").monospacedDigit().foregroundStyle(.secondary)
+                }.frame(width:compact ? 15 : 17).foregroundStyle(weak ? Color.orange : Color.primary)
+                Text("\(dbm) dBm").monospacedDigit().foregroundStyle(weak ? Color.orange : Color.secondary)
             }
             .font(compact ? .caption : .callout).fixedSize()
+            .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            .popover(isPresented:$showingDetails) {
+                VStack(alignment:.leading,spacing:8) {
+                    Text("X-E5 · \(name)").font(.headline)
+                    Text("\(quality) · \(dbm) dBm").monospacedDigit()
+                    if !context.isEmpty { Text(context) }
+                    if !reading["details"].string.isEmpty { Text(reading["details"].string) }
+                    Text("Readings closer to zero indicate a stronger signal.").font(.caption).foregroundStyle(.secondary)
+                }.fixedSize(horizontal:false,vertical:true).frame(width:240,alignment:.leading).padding()
+            }
             .accessibilityElement(children:.ignore)
             .accessibilityLabel("\(name) signal strength")
-            .accessibilityValue("\(dbm) dBm")
-            .help(reading["details"].string.isEmpty ? name : reading["details"].string)
+            .accessibilityValue("\(quality) · \(dbm) dBm")
+            .help("\(name) · \(quality) signal · Click for details")
         }
     }
 }
