@@ -19,7 +19,7 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
         Window("Frameport", id: "FrameportMainWindow") {
             MainView(model:model)
                 .preferredColorScheme(model.appearance)
-                .frame(minWidth:560,minHeight:540)
+                .frame(minWidth:560,minHeight:450)
                 .task {
                     do {
                         try await model.load()
@@ -29,7 +29,7 @@ final class Lifecycle: NSObject, NSApplicationDelegate {
                         if CommandLine.arguments.contains("--smoke-test") { print(error); exit(1) }
                     }
                 }
-        }.defaultSize(width:620,height:660).windowToolbarStyle(.unifiedCompact)
+        }.defaultSize(width:620,height:520).windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(after:.appInfo) {
                 Link("Frameport on GitHub",destination:URL(string:"https://github.com/benchan777/frameport")!)
@@ -63,13 +63,9 @@ struct MainView: View {
                 Connection(model:model)
             }
             Divider()
-            HStack {
-                Label(model.folder,systemImage:"folder").truncationMode(.middle).lineLimit(1).help(model.folder)
-                Spacer()
-                Button("Choose folder…") { model.destination("choose") }
-                Button("Show in Finder") { model.destination("show") }
-            }.foregroundStyle(.secondary).padding().disabled(model.importing)
+            GalleryFooter(model:model)
         }
+        .disabled(model.viewing != nil)
         .overlay { if model.viewing != nil { PhotoViewer(model:model) } }
         .background(WindowSizing(gallery:model.phase == .gallery, model:model))
         .toolbar {

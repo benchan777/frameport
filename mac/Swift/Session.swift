@@ -45,6 +45,7 @@ enum Tool: String, Identifiable {
     var windowHidden = false {
         didSet { if oldValue != windowHidden { updateMeters(); galleryWait?.cancel(); progressWait?.cancel() } }
     }
+    var setupHeight: CGFloat = 0
     var page = 0 { didSet { if oldValue != page { galleryWait?.cancel() } } }
     var selection = Set<Int>()
     var anchor: Int?

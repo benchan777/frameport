@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct PreviewTransform {
+    static func actualScale(width: Int, height: Int, viewport: CGSize, density: CGFloat) -> CGFloat {
+        guard viewport.width > 0, viewport.height > 0, density > 0 else { return 1 }
+        return max(CGFloat(width)/viewport.width, CGFloat(height)/viewport.height)/density
+    }
     var scale: CGFloat = 1
     var offset: CGSize = .zero
 
@@ -26,6 +30,8 @@ struct PreviewTransform {
 struct PreviewCanvas: View {
     let photo: CGImage
     @Binding var transform: PreviewTransform
+    let toggle: () -> Void
+    let actual: CGFloat
 
     var body: some View {
         GeometryReader { proxy in
@@ -36,10 +42,20 @@ struct PreviewCanvas: View {
                 .scaleEffect(transform.scale)
                 .offset(transform.bounded(size, aspect: aspect))
                 .overlay {
-                    PreviewInput(zoomed: transform.scale > 1) { factor, point, delta in
+                    PreviewInput(zoomed: transform.scale > 1, toggle: toggle, doubleClick: { point in
+                        if transform.scale != 1 {
+                            transform = PreviewTransform()
+                        } else {
+                            var next = PreviewTransform()
+                            next.scale = actual
+                            next.offset = CGSize(width: point.x * (1 - actual), height: point.y * (1 - actual))
+                            next.offset = next.bounded(size,aspect:aspect)
+                            transform = next
+                        }
+                    }) { factor, point, delta in
                         var next = transform
                         next.offset = next.bounded(size, aspect: aspect)
-                        next.zoom(factor, at: point)
+                        if factor != 1 { next.zoom(factor, at: point) }
                         next.offset.width += delta.width
                         next.offset.height += delta.height
                         next.offset = next.bounded(size, aspect: aspect)
@@ -59,11 +75,15 @@ struct PreviewCanvas: View {
 // Handle input only over the image area, leaving the viewer toolbar alone.
 private struct PreviewInput: NSViewRepresentable {
     let zoomed: Bool
+    let toggle: () -> Void
+    let doubleClick: (CGPoint) -> Void
     let change: (CGFloat, CGPoint, CGSize) -> Void
 
     func makeNSView(context: Context) -> Surface { Surface() }
     func updateNSView(_ view: Surface, context: Context) {
         view.change = change
+        view.toggle = toggle
+        view.doubleClick = doubleClick
         if view.zoomed != zoomed {
             view.zoomed = zoomed
             view.window?.invalidateCursorRects(for: view)
@@ -73,6 +93,14 @@ private struct PreviewInput: NSViewRepresentable {
     final class Surface: NSView {
         var change: ((CGFloat, CGPoint, CGSize) -> Void)?
         var zoomed = false
+        var toggle: (() -> Void)?
+        var doubleClick: ((CGPoint) -> Void)?
+        private var click: Task<Void,Never>?
+        private var dragged = false
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            click?.cancel()
+            super.viewWillMove(toWindow:newWindow)
+        }
         private var last: CGPoint?
         override var isFlipped: Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
@@ -93,11 +121,13 @@ private struct PreviewInput: NSViewRepresentable {
             zoom(event, by: 1 + event.magnification)
         }
         override func mouseDown(with event: NSEvent) {
-            guard zoomed else { return }
+            click?.cancel()
+            dragged = false
             last = convert(event.locationInWindow, from: nil)
             window?.invalidateCursorRects(for: self)
         }
         override func mouseDragged(with event: NSEvent) {
+            dragged = true
             guard let previous = last, zoomed else { return }
             let p = convert(event.locationInWindow, from: nil)
             last = p
@@ -106,6 +136,16 @@ private struct PreviewInput: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             last = nil
             window?.invalidateCursorRects(for: self)
+            guard !dragged else { return }
+            if event.clickCount == 2 {
+                let p = convert(event.locationInWindow, from: nil)
+                doubleClick?(CGPoint(x:p.x-bounds.midX,y:p.y-bounds.midY))
+            } else if event.clickCount == 1 {
+                click = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for:.seconds(NSEvent.doubleClickInterval))
+                    if !Task.isCancelled { self?.toggle?() }
+                }
+            }
         }
     }
 }

@@ -124,7 +124,8 @@ struct Connection: View {
                     Text("For first pairing, turn on the X-E5, hold its Bluetooth button and choose Pairing. Confirm matching codes only. Disconnect XApp and keep the camera nearby.\n\nFrameport requests RAW transfer over Bluetooth before starting Wi-Fi. If Wi-Fi fails, join the camera network in System Settings and allow Local Network access.")
                         .foregroundStyle(.secondary).padding(.top,8).fixedSize(horizontal:false,vertical:true)
                 }.padding(.horizontal,8)
-            }.frame(width:510).padding(.vertical,24).frame(maxWidth:.infinity).disabled(!model.ready)
+            }.frame(width:510).padding(.vertical,20).frame(maxWidth:.infinity).disabled(!model.ready)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { model.setupHeight = $0 }
         }
         .background(Color.accentColor.opacity(solid ? 0 : 0.035))
         .onChange(of:model.phase) { reveal = false }

@@ -98,13 +98,12 @@ struct LibraryActions: View {
                 } label: { Label(model.format,systemImage:"line.3.horizontal.decrease.circle") }
                 .fixedSize().help("Prefer RAW hides matching JPEGs. Pairs imports both files together.")
                 .disabled(model.scanning || model.cameraCount == 0 || !model.selection.isEmpty)
-                if model.format == "Pairs" { Text("One tile imports both files").font(.caption) }
+
             } else {
                 ProgressView().controlSize(.small)
                 Text(model.checking)
                 Button("Stop") { model.cancelCheck() }
             }
-            Spacer()
         }.disabled(model.importing || model.offline)
         .confirmationDialog("Review import",isPresented:Binding(get:{model.plan != nil},set:{ if !$0 { model.plan = nil } }),titleVisibility:.visible,presenting:model.plan) { plan in
             if !plan.fresh.isEmpty {
@@ -123,34 +122,59 @@ struct PhotoViewer: View {
     @State private var image:CGImage?
     @State private var status = ""
     @State private var transform = PreviewTransform()
+    @State private var controls = true
+    @State private var viewport = CGSize.zero
+    @Environment(\.displayScale) private var density
+
     var body: some View {
         let i = model.viewing ?? 0
         let tile = model.thumbnail(i)
-        VStack {
+        let shown = image ?? tile?.image
+        let actual = shown.map { PreviewTransform.actualScale(width:$0.width,height:$0.height,viewport:viewport,density:density) } ?? 1
+        let chosen = model.selection.contains(i)
+        VStack(spacing:0) {
             HStack {
-                Button("Close") { model.viewing = nil }.keyboardShortcut(.cancelAction)
+                Button { model.viewing = nil } label: {
+                    Label("Close preview",systemImage:"xmark").labelStyle(.iconOnly).frame(width:32,height:32)
+                }.keyboardShortcut(.cancelAction).help("Close preview (Esc)")
                 Spacer()
-                Text(tile?.name ?? "Photo \(i+1)").bold()
-                Spacer()
-                Button(model.selection.contains(i) ? "Deselect" : "Select") { model.select(i,shift:false) }.disabled(tile?.photo != true)
-            }
+                Button { model.select(i,shift:false) } label: {
+                    Label(chosen ? "Selected" : "Select",systemImage:chosen ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(chosen ? Color.accentColor : Color.white)
+                }.disabled(tile?.photo != true)
+            }.overlay { Text(tile?.name ?? "Photo \(i+1)").lineLimit(1).bold().padding(.horizontal,110) }
+                .frame(height:40).padding(.horizontal,14)
+                .opacity(controls ? 1 : 0).allowsHitTesting(controls)
             ZStack {
                 Color.black
-                if let shown = image ?? tile?.image {
-                    PreviewCanvas(photo: shown, transform: $transform)
-                } else if status == "Loading preview…" { ProgressView() }
+                if let shown {
+                    PreviewCanvas(photo:shown,transform:$transform,toggle:{ controls.toggle() },actual:actual).id(i)
+                }
+            }.onGeometryChange(for:CGSize.self) { $0.size } action: { viewport = $0 }
+            HStack(spacing:14) {
+                Button("Previous photo",systemImage:"chevron.left") { model.viewing = i-1 }
+                    .keyboardShortcut(.leftArrow,modifiers:[]).disabled(i==0)
+                Text("\(i+1) / \(model.count)").monospacedDigit()
+                Button("Next photo",systemImage:"chevron.right") { model.viewing = i+1 }
+                    .keyboardShortcut(.rightArrow,modifiers:[]).disabled(i+1>=model.count)
+            }.frame(maxWidth:.infinity).frame(height:40)
+            .overlay(alignment:.leading) {
+                if status == "Loading preview…" { ProgressView().controlSize(.small).accessibilityLabel(status) }
+                else if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
             }
-            HStack {
-                Button("Previous") { model.viewing = i-1 }.keyboardShortcut(.leftArrow,modifiers:[]).disabled(i==0)
-                Text("\(i+1) / \(model.count)")
-                Button("Next") { model.viewing = i+1 }.keyboardShortcut(.rightArrow,modifiers:[]).disabled(i+1>=model.count)
-                Spacer()
-                Text(status).font(.caption)
-                Button("−") { transform.zoom(1/1.5) }
-                Button("Fit") { transform = PreviewTransform() }
-                Button("+") { transform.zoom(1.5) }
-            }
-        }.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black).environment(\.colorScheme,.dark)
+            .overlay(alignment:.trailing) {
+                HStack(spacing:12) {
+                    Button("Zoom out",systemImage:"minus") { transform.zoom(1/1.5) }.disabled(transform.scale <= 1)
+                    Button("\(Int((transform.scale / max(0.001,actual) * 100).rounded()))%") { transform = PreviewTransform() }
+                        .monospacedDigit().help("Fit to window")
+                    Button("Zoom in",systemImage:"plus") { transform.zoom(1.5) }.disabled(transform.scale >= 8)
+                }.disabled(shown == nil)
+            }.labelStyle(.iconOnly).padding(.horizontal,20)
+                .opacity(controls ? 1 : 0).allowsHitTesting(controls)
+        }.buttonStyle(.plain).frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black).environment(\.colorScheme,.dark)
+        .background {
+            Button("Close preview") { model.viewing = nil }.keyboardShortcut(.space,modifiers:[]).opacity(0).accessibilityHidden(true)
+        }
         .task(id:i) {
             image = nil; transform = PreviewTransform(); model.page = i/24
             status = "Loading preview…"
@@ -169,7 +193,7 @@ struct PhotoViewer: View {
                 let large = await Preview.decode(v.imageData,limit:4096)
                 try Task.checkCancellation()
                 image = large
-                status = large == nil ? "Thumbnail only" : "Preview"
+                status = large == nil ? "Thumbnail only" : ""
             } catch { if !Task.isCancelled { status = "Thumbnail only" } }
         }
     }
