@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.52.4 · Android prerelease
+
+Use the circular close button to return to the gallery. A checkmark and a highlighted **Selected** button show which photos are queued for import. Browse with the arrows beside the photo count. **Fit to screen** appears when zoomed in. Loading and thumbnail warnings now appear beneath the filename.
+
 ## 0.52.3 · Mac and Android prereleases
 
 Removed the gallery-wide Import new action. Manual imports still check for duplicates and let you choose whether to save another copy.

@@ -141,6 +141,8 @@ On Mac, click the expand icon on a thumbnail to preview the photo inside the cur
 
 On Android, long-press a thumbnail to start selecting. Tap more photos to select or deselect them. Start dragging sideways across the grid to select a range, then move across rows. Drag back to shrink the range. A vertical swipe still scrolls. Clear the selection to open previews with a tap again. Drag selection stays on the current page and skips unloaded thumbnails. To span pages, select the two endpoints and choose **Select photos in between** above the grid.
 
+On Android, tap **Select** in the viewer to mark the photo for import, or tap **Selected** to unmark it. Use the arrows beside the photo count to browse. When zoomed in, tap **Fit to screen** to reset the view.
+
 Pinch to zoom, drag to pan and use the navigation buttons to browse. You can select photos in the viewer. Frameport tries to read the embedded JPEG for RAF files (up to 16 MiB) or the original JPEG (up to 32 MiB) into memory. If unavailable, it keeps the thumbnail. Opening a preview does not import the photo.
 
 In Storage settings, enable **Organize by shooting date** to save into subfolders such as `2026/2026-12-15`. This is off by default. Undated photos stay in the selected folder.

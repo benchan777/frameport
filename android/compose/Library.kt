@@ -159,7 +159,7 @@ fun Album.Viewer(i: Int, total: Int) {
     Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
         val tile = visibleTile(i)
         var image by remember(i) { mutableStateOf<ImageBitmap?>(null) }
-        var status by remember(i) { mutableStateOf("Loading preview…") }
+        var status by remember(i) { mutableStateOf<String?>("Loading preview…") }
         var zoom by remember(i) { mutableFloatStateOf(1f) }
         var pan by remember(i) { mutableStateOf(Offset.Zero) }
         LaunchedEffect(i) {
@@ -178,56 +178,61 @@ fun Album.Viewer(i: Int, total: Int) {
                         val v = ui.obj("largePreview","Index" to index) as GalleryReply
                         image = decode(v.image,3072)
                     }
-                    status = if (image == null) "Thumbnail only" else "Preview"
+                    status = if (image == null) "Thumbnail only" else null
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { status = if (tiles[i]?.bitmap == null) "Preview unavailable" else "Thumbnail only" }
             }
         }
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Column(Modifier.safeDrawingPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ viewing = null }) { Text("Close",color=Color.White) }
-                    Text(tile?.name ?: "Photo ${i+1}",Modifier.weight(1f),maxLines=1)
-                    TextButton({ toggleSelection(i) }, enabled = tile?.photo == true) { Text(if(i in selected) "Deselect" else "Select",color=Color.White) }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
-                    .pointerInput(i) {
-                        awaitEachGesture {
-                            awaitFirstDown()
-                            var swipe = Offset.Zero
-                            var navigating = zoom == 1f
-                            do {
-                                val event = awaitPointerEvent()
-                                if (event.changes.size > 1) navigating = false
-                                val delta = event.calculatePan()
-                                if (navigating) {
-                                    swipe += delta
-                                } else {
-                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
-                                    val x = size.width * (zoom-1)/2
-                                    val y = size.height * (zoom-1)/2
-                                    pan = Offset((pan.x+delta.x).coerceIn(-x,x),(pan.y+delta.y).coerceIn(-y,y))
+                ViewerHeader(
+                    name = tile?.name ?: "Photo ${i + 1}",
+                    status = status,
+                    chosen = i in selected,
+                    selectable = enabled && tile?.photo == true,
+                    close = { viewing = null },
+                    toggle = { toggleSelection(i) },
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.fillMaxSize().clipToBounds()
+                        .pointerInput(i) {
+                            awaitEachGesture {
+                                awaitFirstDown()
+                                var swipe = Offset.Zero
+                                var navigating = zoom == 1f
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.size > 1) navigating = false
+                                    val delta = event.calculatePan()
+                                    if (navigating) {
+                                        swipe += delta
+                                    } else {
+                                        zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
+                                        val x = size.width * (zoom-1)/2
+                                        val y = size.height * (zoom-1)/2
+                                        pan = Offset((pan.x+delta.x).coerceIn(-x,x),(pan.y+delta.y).coerceIn(-y,y))
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                } while (event.changes.any { it.pressed })
+                                if (navigating && kotlin.math.abs(swipe.x) > maxOf(60.dp.toPx(), kotlin.math.abs(swipe.y))) {
+                                    move(if (swipe.x < 0) 1 else -1)
                                 }
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
-                            if (navigating && kotlin.math.abs(swipe.x) > maxOf(60.dp.toPx(), kotlin.math.abs(swipe.y))) {
-                                move(if (swipe.x < 0) 1 else -1)
                             }
+                        }, contentAlignment = Alignment.Center) {
+                        (image ?: tile?.bitmap)?.let {
+                            Image(it, tile?.name, Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
+                            })
                         }
-                    }, contentAlignment = Alignment.Center) {
-                    (image ?: tile?.bitmap)?.let {
-                        Image(it, tile?.name, Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
-                        })
+                    }
+                    if (zoom > 1f) {
+                        FilledTonalButton(
+                            onClick = { zoom = 1f; pan = Offset.Zero },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).heightIn(min = 48.dp),
+                        ) { Text("Fit to screen") }
                     }
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
-                    TextButton({move(-1)},enabled=i>0) { Text("Previous", color=if(i>0) Color.White else Color.Gray) }
-                    Text("${i+1} / $total")
-                    TextButton({zoom=1f;pan=Offset.Zero}) { Text("Fit",color=Color.White) }
-                    TextButton({move(1)},enabled=i+1<total) { Text("Next",color=if(i+1<total) Color.White else Color.Gray) }
-                }
-                Text(status,Modifier.align(Alignment.CenterHorizontally).padding(bottom=8.dp),style=MaterialTheme.typography.labelSmall)
+                ViewerNavigation(i, total, ::move)
             }
         }
     }
