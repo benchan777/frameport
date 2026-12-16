@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -17,7 +18,8 @@ type settingsStatus struct {
 	Stats                                       bool
 	Report                                      *cameraReport `json:",omitempty"`
 	Busy, Confirm, Writing, Failed              bool
-	Completed                                  bool `json:",omitempty"`
+	Stopped                                     bool `json:",omitempty"`
+	Completed                                   bool `json:",omitempty"`
 	Stage, Message, Firmware, Log, Ticket, Name string
 	Bytes, Total                                int
 }
@@ -90,6 +92,17 @@ func settingsAction(q request) (any, error) {
 	if q.Action == "backupStop" {
 		config.Lock()
 		defer config.Unlock()
+		if j := config.job; j != nil && j.stats && j.wire.stop != nil {
+			if config.status.Stage == "Finishing camera stats" {
+				return false, nil
+			}
+			select {
+			case <-j.wire.stop:
+			default:
+				close(j.wire.stop)
+			}
+			return true, nil
+		}
 		if config.job == nil || config.status.Stage != "Connecting" {
 			return false, nil
 		}
@@ -159,6 +172,9 @@ func settingsAction(q request) (any, error) {
 	}
 	j := newJob()
 	j.stats = q.Action == "cameraStats"
+	if j.stats && runtime.GOOS == "android" {
+		j.wire.stop = make(chan struct{})
+	}
 	config.Lock()
 	config.job = j
 	config.status = settingsStatus{Stats: j.stats, Busy: true, Stage: "Connecting", Message: "Looking for your X-E5… Confirm only matching pairing codes.", Name: q.Name}
@@ -177,6 +193,7 @@ func (j *settingsJob) run(name string, target savedSettings) {
 		next := newJob()
 		next.stats, next.cameraID, next.started = true, j.cameraID, j.started
 		next.wire.reconnected = true
+		next.wire.stop = j.wire.stop
 		config.Lock()
 		config.job = next
 		config.Unlock()
@@ -184,6 +201,8 @@ func (j *settingsJob) run(name string, target savedSettings) {
 		j.log("Stats unavailable before transfer · reconnecting to the same X-E5 once")
 		j.stage("Connecting", "Reconnecting to the same X-E5 with full Bluetooth setup…")
 		select {
+		case <-j.wire.stop:
+			err = errStatsStopped
 		case event := <-j.wire.events:
 			err = event.err
 			if err == nil {
@@ -196,6 +215,9 @@ func (j *settingsJob) run(name string, target savedSettings) {
 				err = errors.New("Frameport couldn’t start the stats transfer after reconnecting. Keep the camera awake, close XApp and try again.")
 			}
 		}
+	}
+	if errors.Is(err, errStatsStopped) {
+		j.wire.stopCleanup = true
 	}
 	if err != nil {
 		msg = err.Error()
@@ -222,7 +244,8 @@ func (j *settingsJob) run(name string, target savedSettings) {
 	config.status.Completed = !j.stats && err == nil && (target.ID == "" || config.status.Writing)
 	config.status.Writing = false
 	config.status.Ticket = ""
-	config.status.Failed = err != nil
+	config.status.Failed = err != nil && !errors.Is(err, errStatsStopped)
+	config.status.Stopped = errors.Is(err, errStatsStopped)
 	config.status.Stage = ""
 	config.status.Message = msg
 	config.status.Name = ""
@@ -232,6 +255,8 @@ func (j *settingsJob) run(name string, target savedSettings) {
 func (j *settingsJob) transfer(name string, target savedSettings) (string, error) {
 	var fw string
 	select {
+	case <-j.wire.stop:
+		return "", errStatsStopped
 	case fw = <-j.ready:
 	case e := <-j.wire.events:
 		if e.err == nil {

@@ -32,6 +32,10 @@ type fileEvent struct {
 	err       error
 }
 type settingsWire struct {
+	// Android read-only stats jobs share cancellation across the two links.
+	stop                  chan struct{}
+	stopCleanup           bool
+	recheckLens           func() error
 	send                  func(fileEvent)
 	events                chan fileEvent
 	lost                  chan struct{}
@@ -116,6 +120,14 @@ func settingsSum(data []byte) (s uint16) {
 }
 
 func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
+	// Finish an outstanding GATT operation before issuing the file cancel.
+	if !w.stopCleanup {
+		select {
+		case <-w.stop:
+			return nil, errStatsStopped
+		default:
+		}
+	}
 	// CoreBluetooth can deliver a state notification before the write or read
 	// callback that triggered it. Preserve its ordering without issuing a second I/O.
 	select {
@@ -139,11 +151,18 @@ func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
 	// If the streamlined setup gives no initial readiness notification,
 	// reconnect with the original subscriptions before opening any file.
 	quickReadiness := kind == "state" && key == vitalState && !w.reconnected && !w.active
+	if w.stop != nil && kind == "state" && key == vitalState && w.reconnected {
+		timeout = min(timeout, 6*time.Second)
+	}
 	if quickReadiness {
 		timeout = min(timeout, 4*time.Second)
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	var stopped <-chan struct{}
+	if kind == "state" && !w.stopCleanup {
+		stopped = w.stop
+	}
 	var probe <-chan time.Time
 	if kind == "state" && key == backupState && w.probeAfter > 0 {
 		t := time.NewTimer(w.probeAfter)
@@ -154,6 +173,8 @@ func (w *settingsWire) do(kind, key string, data []byte) ([]byte, error) {
 		select {
 		case <-w.lost:
 			return nil, errors.New("Bluetooth disconnected")
+		case <-stopped:
+			return nil, errStatsStopped
 		case <-probe:
 			probe = nil
 			w.send(fileEvent{kind: "probe", key: backupState})

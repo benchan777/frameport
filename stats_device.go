@@ -53,6 +53,11 @@ func (j *settingsJob) readAdditionalStats(r *cameraReport) {
 			w.trace("Optional reads reached time limit")
 			break
 		}
+		select {
+		case <-w.stop:
+			return
+		default:
+		}
 		b, err := w.do("read", key, nil)
 		if err != nil {
 			w.trace("Skipped optional reading " + key[:4] + " · " + err.Error())

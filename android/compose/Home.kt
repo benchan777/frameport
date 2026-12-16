@@ -469,7 +469,7 @@ fun Ui.Home() {
             }
             LocationCard()
             if (sharing)
-                Hint("Location sharing pauses for the gallery and resumes on disconnect. Turn sharing off to use camera tools.")
+                Hint("Sharing pauses in the gallery. Turn it off to use camera tools.")
             if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
         }
         Fold("Connection tips") {

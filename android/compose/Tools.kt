@@ -30,6 +30,22 @@ fun Ui.Tools() {
     var name by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf(false) }
     val busy = task.b("Busy")
+    val failedStats = stats && task.b("Stats") && task.b("Failed") && !busy
+    var showLog by remember { mutableStateOf(false) }
+    if (showLog && failedStats && logs) {
+        val log = task.s("Log")
+        AlertDialog(
+            onDismissRequest = { showLog = false },
+            title = { Text("Camera stats diagnostics") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SelectionContainer { Text(log, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton({ showLog = false }) { Text("Close") } },
+            dismissButton = { TextButton({ copy(log) }) { Text("Copy") } },
+        )
+    }
     fun request(action: String, id: String = "", title: String = "", ticket: String = "") {
         if (pending) return
         pending = true
@@ -54,7 +70,7 @@ fun Ui.Tools() {
                 }
                 if (task.b("Stats")) statsLog = task.s("Log") else backupLog = task.s("Log")
                 if (task.has("Report")) report = task.o("Report")
-                feedback(if (task.b("Failed")) "failure" else "success")
+                if (!task.b("Stopped")) feedback(if (task.b("Failed")) "failure" else "success")
             }
             if (!stats) library = obj("backupList")
         } catch (e: Exception) {
@@ -82,7 +98,7 @@ fun Ui.Tools() {
                 Modifier.fillMaxWidth(),
                 enabled = !pending,
             ) {
-                Text(if (stats) "Read from camera" else "Create backup")
+                Text(if (failedStats) "Try again" else if (stats) "Read from camera" else "Create backup")
             }
         }
         if (stats == task.b("Stats") && (busy || task.s("Message").isNotEmpty())) {
@@ -102,7 +118,7 @@ fun Ui.Tools() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                    if (!task.b("Stopped")) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                     Text(task.s("Message"))
                 }
             } else
@@ -113,6 +129,11 @@ fun Ui.Tools() {
                         }
                     )
                     Hint(task.s("Message"))
+                    if (failedStats) {
+                        if (logs && task.s("Log").isNotBlank())
+                            TextButton({ showLog = true }) { Text("View diagnostics") }
+                        else TextButton({ go("Diagnostics") }) { Text("Diagnostic settings") }
+                    }
                     if (busy && !task.b("Confirm")) {
                         val total = task.i("Total")
                         if (total > 0) {
@@ -125,7 +146,7 @@ fun Ui.Tools() {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                             if (task.i("Bytes") > 0) Hint("${task.i("Bytes")} bytes received")
                         }
-                        if (task.s("Stage") == "Connecting")
+                        if (task.s("Stage") == "Connecting" || (stats && task.s("Stage") != "Finishing camera stats"))
                             OutlinedButton({ request("backupStop") }, Modifier.fillMaxWidth()) {
                                 Text("Stop")
                             }

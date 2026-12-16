@@ -9,8 +9,7 @@ package app.frameport
 
 import android.graphics.ImageDecoder
 import androidx.compose.ui.res.painterResource
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -445,9 +444,16 @@ fun Ui.Gallery(gridModifier: Modifier) {
             cover?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 160.dp)) }
         }
     }
+    // All visible placeholders share one animation, read only during drawing.
+    val loading = (start until end).any { a.visibleTile(it) == null }
+    val pulse = if (loading) rememberInfiniteTransition(label = "Loading photos").animateFloat(
+        initialValue = 0.48f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "Thumbnail placeholder",
+    ) else null
     LazyVerticalGrid(
         GridCells.Fixed(columns),
-        gridModifier.padding(horizontal = 16.dp).selectAcross(a, grid),
+        gridModifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).selectAcross(a, grid),
         state = grid,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -483,6 +489,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         )
                         if (tile == null) {
                             Box(Modifier.fillMaxSize().padding(6.dp)
+                                .graphicsLayer { alpha = pulse?.value ?: 1f }
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)))
                         }
                         tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize().graphicsLayer { alpha = thumbnailAlpha }) }
@@ -593,14 +600,28 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         val dates = a.dates.toMutableMap()
                         val all = if (a.rows == null) g.o("dates") else JSONObject()
                         all.keys().forEach { dates[it] = all.i(it) }
-                        for (day in dates.keys.sortedDescending()) TextButton(
-                            {
-                                a.page = dates.getValue(day) / PAGE_SIZE
-                                sheet = ""
-                            },
-                            Modifier.fillMaxWidth(),
-                        ) {
-                            Text(day)
+                        val month = java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy")
+                        val fullDate = java.time.format.DateTimeFormatter.ofLocalizedDate(
+                            java.time.format.FormatStyle.LONG
+                        )
+                        val groups = dates.keys.sortedDescending().map { key ->
+                            key to runCatching { java.time.LocalDate.parse(key) }.getOrNull()
+                        }.groupBy { it.second?.format(month) ?: "Other dates" }
+                        for ((heading, days) in groups) {
+                            Text(heading, color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleSmall)
+                            Column {
+                                for ((key, date) in days) {
+                                    val pageIndex = dates.getValue(key) / PAGE_SIZE
+                                    TextButton(
+                                        { a.page = pageIndex; sheet = "" },
+                                        Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(date?.format(fullDate) ?: key, Modifier.weight(1f))
+                                        Hint("Page ${pageIndex + 1}")
+                                    }
+                                }
+                            }
                         }
                     }
                     "status" -> {

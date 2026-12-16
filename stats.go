@@ -19,6 +19,7 @@ const (
 	lensProduct  = "68887A7A-10A7-4A4A-AADD-6F9DB1ABAA0E"
 )
 
+var errStatsStopped = errors.New("Camera stats stopped.")
 var errStatsNotReady = errors.New("The X-E5 reported that camera stats were unavailable. Try again when the camera is ready.")
 
 // Bind an automatic second attempt to the peripheral that actually responded.
@@ -31,10 +32,12 @@ func (j *settingsJob) matchCamera(id string) bool {
 }
 
 // XApp's XLogTransferState maps 0 to UnTransferable and 1 to Transferable.
-// Frameport's recovery is restricted to a rejected type-2 request, before
-// opening any file. Each link gets one retry after explicit state 0, even
-// when the first link never sent a state. Reuse both subscriptions.
+// Only retry a rejected type-2 request before opening a file. Keep both
+// subscriptions and accept late readiness, including during the lens read.
 func (w *settingsWire) retryVitalRequest() error {
+	if w.stop != nil {
+		return w.retryAndroidStats()
+	}
 	w.trace("Stats unavailable · waiting briefly for a ready indication")
 	if err := w.waitForVitalReady(700 * time.Millisecond); err != errStatsNotReady {
 		return err
@@ -64,6 +67,38 @@ func (w *settingsWire) retryVitalRequest() error {
 	return w.waitForVitalReady(time.Second)
 }
 
+func (w *settingsWire) retryAndroidStats() error {
+	old := w.timeout
+	defer func() { w.timeout = old }()
+	for i, delay := range []time.Duration{time.Second, 2 * time.Second, 3 * time.Second} {
+		w.trace(fmt.Sprintf("Stats unavailable · waiting %s for readiness", delay))
+		if i == 0 && w.recheckLens != nil {
+			if err := w.recheckLens(); err != nil {
+				return err
+			}
+		}
+		if err := w.waitForVitalReady(delay); err != errStatsNotReady {
+			return err
+		}
+		if i == 2 {
+			break
+		}
+		select {
+		case <-w.lost:
+			return errors.New("Bluetooth disconnected while waiting for camera stats")
+		default:
+		}
+		w.trace(fmt.Sprintf("Request 2674 · readiness retry %d of 2", i+1))
+		w.timeout = min(old, 2*time.Second)
+		err := w.write(vitalRequest, shortValue(2))
+		w.timeout = old
+		if err != nil {
+			return fmt.Errorf("stats request retry: %w", err)
+		}
+	}
+	return errStatsNotReady
+}
+
 func (w *settingsWire) waitForVitalReady(grace time.Duration) error {
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
@@ -73,9 +108,14 @@ func (w *settingsWire) waitForVitalReady(grace time.Duration) error {
 			e, w.pending = w.pending[0], w.pending[1:]
 		} else {
 			select {
+			case <-w.stop:
+				return errStatsStopped
 			case <-timer.C:
 				return errStatsNotReady
 			case <-w.lost:
+				if w.stop != nil {
+					return errors.New("Bluetooth disconnected while waiting for camera stats")
+				}
 				return errStatsNotReady
 			case e = <-w.events:
 			}
@@ -199,9 +239,30 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 		}
 		w.trace(fmt.Sprintf("Mounted lens reported · %t", report.Lens != ""))
 	}
+	if w.stop != nil {
+		j.stage("Waiting for camera stats…", "Keep the X-E5 awake and exit camera menus.")
+		if j.canReadLens && report.Lens == "" {
+			w.recheckLens = func() error {
+				b, err := w.do("read", lensProduct, nil)
+				if errors.Is(err, errOptionalRead) {
+					w.trace("Lens recheck unavailable")
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				report.Lens = cleanLens(b)
+				w.trace(fmt.Sprintf("Lens recheck · mounted %t", report.Lens != ""))
+				return nil
+			}
+		}
+	}
 	w.trace("Requesting X-E5 vital report · type 2")
 	if err := w.beginRequest(vitalState, vitalRequest, 2); err != nil {
 		return "", err
+	}
+	if w.stop != nil {
+		j.stage("Reading camera stats", "Keep the X-E5 awake and nearby.")
 	}
 	data, _, err := w.receivePayload()
 	if err != nil {
@@ -222,6 +283,14 @@ func (j *settingsJob) readStats(fw string) (string, error) {
 	err = report.parseVital(data)
 	if err != nil {
 		return "", err
+	}
+	if w.stop != nil {
+		j.stage("Finishing camera stats", "Verifying the report and acknowledging receipt…")
+		select {
+		case <-w.stop:
+			return "", errStatsStopped
+		default:
+		}
 	}
 	report.ReadAt = time.Now()
 	w.trace(fmt.Sprintf("Report verified · %d counters", len(report.Counters)))

@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.1 · Android
+
+- Camera stats waits longer when the X-E5 is busy and checks a missing lens reading again. Stop a read, retry a failure or open its recorded diagnostics directly.
+- Camera tools allow a recently closed location connection to clear. Active location sharing reserves room for status changes and shows timed diagnostic events.
+- Shooting dates are grouped by month with page numbers. The gallery adds space below the filters and subtly pulses loading thumbnails.
+
 ## 0.53.0 · Android prerelease
 
 - Connect from the top of the home screen. Connection steps appear when needed, with clearer wake and Wi-Fi messages.

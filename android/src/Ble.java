@@ -189,6 +189,15 @@ final class Ble {
     void find(JSONObject q){
         close();
         session=q.optLong("Session");
+        long delay="tools".equals(q.optString("Text"))?LocationShare.toolDelay():0;
+        if(delay>0){
+            ui.postDelayed(()->{
+                if(session!=q.optLong("Session"))return;
+                if(LocationShare.active){fail(q,"Stop location sharing before using camera tools.");return;}
+                try{find(q);}catch(RuntimeException e){fail(q,"Could not start Bluetooth. Check nearby device access.");}
+            },delay);
+            return;
+        }
         BluetoothAdapter a=app.getSystemService(BluetoothManager.class).getAdapter();
         if(a==null||!a.isEnabled()){fail(q,"Turn on Bluetooth.");return;}
         diagnostics=q.optBoolean("Diagnostics");

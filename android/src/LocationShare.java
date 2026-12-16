@@ -26,6 +26,8 @@ public final class LocationShare extends Service implements LocationListener {
     private static final byte[] NAME="Frameport\0".getBytes(StandardCharsets.UTF_8);
     private static LocationShare running;
     static boolean active;
+    private static long toolsAfter;
+    static long toolDelay(){return Math.max(0L,toolsAfter-elapsedRealtime());}
     static String message="Off";
     static long synced;
     static int accuracy,interval;
@@ -198,6 +200,8 @@ public final class LocationShare extends Service implements LocationListener {
         if(old!=null){
             try{old.disconnect();}catch(RuntimeException ignored){}
             try{old.close();}catch(RuntimeException ignored){}
+            // Android may still be releasing the physical link after close returns.
+            toolsAfter=elapsedRealtime()+1500;
         }
     }
     private void retry(String reason){

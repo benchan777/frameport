@@ -86,16 +86,21 @@ fun Ui.LocationCard() {
     }
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-            Line(
-                "Location sharing",
+            val summary =
                 when {
                     geo.b("pending") -> "Waiting for permission…"
                     else ->
                         geo.s("message").ifBlank { "Off" } +
                             " · " +
                             if (fixed == 0) "Adaptive" else "Every $fixed s"
-                },
-            ) {
+                }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Title("Location sharing")
+                    Text(summary, minLines = if (active) 2 else 1,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Switch(
                     active,
                     {
@@ -336,7 +341,27 @@ fun Ui.Preferences() {
                             )
                         }
                     }
-                    if (logs) LogBlock("Location diagnostics", geo.s("report"))
+                    if (logs && geo.s("report").isNotBlank()) {
+                        val log = geo.s("report")
+                        Fold("Location diagnostics") {
+                            Line("Session events") {
+                                TextButton({ copy(log) }) { Text("Copy") }
+                            }
+                            for (event in log.lines().filter { it.isNotBlank() }) {
+                                val ms = event.substringBefore(" ms  ").toLongOrNull()
+                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    if (ms != null) Text(
+                                        "%.2f s".format(ms / 1000.0),
+                                        Modifier.widthIn(min = 76.dp).padding(end = 8.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(event.substringAfter(" ms  "), Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
                 }
                 "Diagnostics" -> {
                     Group {

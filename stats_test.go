@@ -369,3 +369,123 @@ func TestStatsReadiness(t *testing.T) {
 		})
 	}
 }
+
+func TestAndroidStatsReadiness(t *testing.T) {
+	for _, mode := range []string{"lateReady", "noLens", "stopped", "disconnected", "unavailable"} {
+		t.Run(mode, func(t *testing.T) {
+			j := newJob()
+			w := &j.wire
+			w.stop = make(chan struct{})
+			c := fileCamera{separateChecksum: true, data: []byte(`{"total_shot_count":871}`)}
+			bindVital(j, &c, func(fileEvent) {})
+			send := w.send
+			reads, requests, files := 0, 0, 0
+			state := func(n uint16) { w.events <- fileEvent{kind: "state", key: vitalState, data: shortValue(n)} }
+			w.send = func(e fileEvent) {
+				switch e.key {
+				case lensProduct:
+					reads++
+					if reads == 2 {
+						switch mode {
+						case "lateReady":
+							state(1)
+							send(e)
+							return
+						case "stopped":
+							close(w.stop)
+						case "disconnected":
+							close(w.lost)
+						}
+					}
+					w.events <- e
+					return
+				case vitalRequest:
+					requests++
+					if files != 0 || u16(e.data) != 2 {
+						t.Fatal("unexpected retry")
+					}
+					if mode == "noLens" && requests == 3 {
+						state(1)
+					} else {
+						state(0)
+					}
+					w.events <- e
+					return
+				case fileIndex:
+					files++
+				}
+				send(e)
+			}
+			_, err := j.readStats("01.12")
+			if reads != 2 {
+				t.Fatalf("lens reads %d", reads)
+			}
+			switch mode {
+			case "lateReady", "noLens":
+				if err != nil || files != 1 || (mode == "lateReady" && requests != 1) || (mode == "noLens" && requests != 3) {
+					t.Fatal(err, files, requests)
+				}
+			case "stopped":
+				if !errors.Is(err, errStatsStopped) || files != 0 {
+					t.Fatal(err, files)
+				}
+			case "disconnected":
+				if err == nil || !strings.Contains(err.Error(), "disconnected") || files != 0 {
+					t.Fatal(err, files)
+				}
+			case "unavailable":
+				if !errors.Is(err, errStatsNotReady) || requests != 3 || files != 0 {
+					t.Fatal(err, requests, files)
+				}
+			}
+		})
+	}
+}
+
+func TestAndroidStatsStopDuringFile(t *testing.T) {
+	j := newJob()
+	j.wire.stop = make(chan struct{})
+	c := fileCamera{separateChecksum: true, data: []byte(`{"total_shot_count":871}`)}
+	cancels := 0
+	bindVital(j, &c, func(e fileEvent) {
+		if e.key == fileBlock {
+			if ok, _ := settingsAction(request{Action: "backupStop"}); ok != true {
+				t.Fatal("stop declined")
+			}
+		}
+	})
+	send := j.wire.send
+	j.wire.send = func(e fileEvent) {
+		if e.key == fileResult {
+			if u16(e.data) != 2 {
+				t.Fatal("unexpected success")
+			}
+			cancels++
+			j.wire.events <- e
+			return
+		}
+		send(e)
+	}
+	old := bluetooth
+	defer func() {
+		bluetooth = old
+		config.Lock()
+		config.job = nil
+		config.status = settingsStatus{}
+		config.Unlock()
+	}()
+	bluetooth = func(cmd string) {
+		if cmd == "settingsConnect" {
+			j.ready <- "01.12"
+		}
+	}
+	config.Lock()
+	config.job = j
+	config.status = settingsStatus{Stats: true, Busy: true}
+	config.Unlock()
+	j.run("Stats", savedSettings{})
+	s := configStatus()
+	if cancels != 1 || s.Busy || s.Failed || !s.Stopped || s.Report != nil {
+		t.Fatal(cancels, s)
+	}
+}

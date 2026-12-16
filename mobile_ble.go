@@ -243,6 +243,9 @@ func (l *phoneLink) run(mode string) error {
 		method = "findQuick"
 	}
 	purpose := ""
+	if j != nil {
+		purpose = "tools"
+	}
 	if j == nil && !manual {
 		purpose = "gallery"
 	}
