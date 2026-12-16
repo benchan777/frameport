@@ -1,0 +1,19 @@
+name: Verify and attach signed Android release
+on:
+  push:
+    branches: [release/compose-0533]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo 'a8ecd6bee6284ce445bd8c7de8321df91006679765ef8fee93ef7e75f6c474ed  Frameport-0.53.3-Android.apk' | sha256sum -c -
+          test "$(gh release view android-v0.53.3 --json isDraft --jq .isDraft)" = true
+          gh release upload android-v0.53.3 Frameport-0.53.3-Android.apk
