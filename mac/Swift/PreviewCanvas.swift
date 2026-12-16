@@ -62,6 +62,13 @@ struct PreviewCanvas: View {
                         transform = next
                     }
                 }
+                .onChange(of: actual) { old, new in
+                    // Keep actual pixels when a thumbnail is replaced by the full preview.
+                    if old != 1 && transform.scale == old {
+                        transform.scale = new
+                        transform.offset = transform.bounded(size, aspect: aspect)
+                    }
+                }
                 .onChange(of: transform.scale) { _, _ in
                     transform.offset = transform.bounded(size, aspect: aspect)
                 }

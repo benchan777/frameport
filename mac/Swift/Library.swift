@@ -17,7 +17,7 @@ extension Session {
         format = filter
         rows = list
         viewID += 1
-        selection = []; base = []; anchor = nil; page = 0
+        selection = []; base = []; anchor = nil; beforeClick = nil; page = 0
         observed = [:]; previews.removeAll()
         tileUpdates.forEach { $0.revision &+= 1 }
         if let list {

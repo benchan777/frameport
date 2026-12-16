@@ -50,6 +50,7 @@ enum Tool: String, Identifiable {
     var selection = Set<Int>()
     var anchor: Int?
     var base = Set<Int>()
+    @ObservationIgnored var beforeClick: (index:Int, selection:Set<Int>, anchor:Int?, base:Set<Int>)?
     @ObservationIgnored var previews = [Int: Preview]()
     // One observable per position on a 24-item page, independent of library size.
     let tileUpdates = (0..<24).map { _ in TileUpdate() }
@@ -241,6 +242,7 @@ enum Tool: String, Identifiable {
             selection = []
             anchor = nil
             base = []
+            beforeClick = nil
             refresh = ""
             scanning = false
             version = 0

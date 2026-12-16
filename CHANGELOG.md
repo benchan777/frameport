@@ -2,6 +2,14 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.0 · Mac prerelease
+
+- Browse with a single adaptive gallery toolbar. The footer combines the destination menu, paging and a thumbnail size slider.
+- Hover for the preview button, double-click a photo or press Space with a selection. Selected thumbnails have an accent outline and checkmark.
+- Click the preview to hide controls. Double-click to switch between fit and actual preview pixels. Click the zoom percentage to fit.
+- The connection window starts smaller and adapts to its content. Settings sizes follow the selected tab.
+- Click a signal reading for connection details. Weak signals appear in amber. RAW acknowledgement is available in Gallery diagnostics when recording is enabled.
+
 ## 0.52.5 · Android prerelease
 
 The Android photo viewer now uses borderless controls on black. A checkmark in an accent-colored circle marks selected photos. Tap the photo to hide or restore the controls. You can still swipe between photos while the controls are hidden. When zoomed in, use **Fit to screen** beside the navigation arrows.

@@ -56,6 +56,10 @@ import SwiftUI
     precondition(test.selection == Set(2...7))
     test.select(4,shift:true)
     precondition(test.selection == Set(2...4))
+    test.clickTile(8,shift:true,double:false)
+    test.clickTile(8,shift:true,double:true)
+    precondition(test.selection == Set(2...4) && test.anchor == 2 && test.viewing == 8)
+    test.viewing = nil
     let cancelled = Value(["stopped":true,"offline":true])
     precondition(!test.completePhoto(cancelled,index:2) && test.done == 0 && test.selection.contains(2) && test.offline)
     test.stopped = false
@@ -91,10 +95,10 @@ import SwiftUI
             }
         }
         for size in [CGSize(width:560,height:450),CGSize(width:760,height:540),CGSize(width:1280,height:900)] {
-            for panel in [AnyView(Gallery(model:grid)), AnyView(Connection(model:model))] {
+            for (panel,session) in [(AnyView(Gallery(model:grid)),grid), (AnyView(Connection(model:model)),model)] {
                 let view = NSHostingView(rootView:VStack(spacing:0) {
                     panel
-                    GalleryFooter(model:grid)
+                    GalleryFooter(model:session)
                 }.environment(\.colorScheme,scheme).frame(width:size.width,height:size.height))
                 view.layoutSubtreeIfNeeded()
                 precondition(view.fittingSize.width == size.width)

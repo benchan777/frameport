@@ -30,6 +30,21 @@ extension Session {
         if rows != nil { return observed }
         return observed.merging(summary["dates"].raw as? [String:Int] ?? [:]) { _, indexed in indexed }
     }
+    // The first click selects immediately. Undo just that click when
+    // AppKit identifies a double-click, including an existing Shift range.
+    func clickTile(_ i: Int, shift: Bool, double: Bool) {
+        if double, let prior = beforeClick, prior.index == i {
+            selection = prior.selection
+            anchor = prior.anchor
+            base = prior.base
+            beforeClick = nil
+            viewing = i
+        } else {
+            beforeClick = (i,selection,anchor,base)
+            select(i,shift:shift)
+        }
+    }
+
     func select(_ index: Int, shift: Bool) {
         if shift, let anchor {
             selection = base.union((min(anchor,index)...max(anchor,index)).filter { previews[$0]?.photo != false })
@@ -287,7 +302,7 @@ struct Gallery: View {
         }.padding(.horizontal,16).padding(.vertical,10)
         .background {
             if model.viewing == nil, !model.importing, model.checking.isEmpty,
-               let i = model.selection.filter({ model.visible.contains($0) }).min() ?? model.selection.min() {
+               let i = model.visible.first(where:{ model.selection.contains($0) }) ?? model.selection.min() {
                 Button("Preview selection") { model.viewing = i }
                     .keyboardShortcut(.space,modifiers:[]).opacity(0).accessibilityHidden(true)
             }
@@ -350,13 +365,9 @@ private struct GalleryTile: View {
         let thumb = model.thumbnail(i)
         let selected = model.selection.contains(i)
         Button {
-            if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount == 2 {
-                model.selection = model.base
-                model.anchor = nil
-                model.viewing = i
-            } else {
-                model.select(i,shift:NSEvent.modifierFlags.contains(.shift))
-            }
+            let event = NSApp.currentEvent
+            let mouse = event?.type == .leftMouseUp || event?.type == .leftMouseDown
+            model.clickTile(i,shift:NSEvent.modifierFlags.contains(.shift),double:mouse && event?.clickCount == 2)
         } label: {
             VStack {
                 ZStack {
