@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 internal fun ViewerHeader(
     name: String,
     status: String?,
+    loading: Boolean,
     chosen: Boolean,
     selectable: Boolean,
     close: () -> Unit,
@@ -41,6 +42,11 @@ internal fun ViewerHeader(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (loading) LinearProgressIndicator(
+            Modifier.align(Alignment.BottomCenter).width(96.dp).height(2.dp)
+                .semantics { contentDescription = "Loading preview" },
+            color = Color.LightGray, trackColor = Color.DarkGray,
+        )
         val scheme = MaterialTheme.colorScheme
         IconButton(
             onClick = toggle,

@@ -548,3 +548,94 @@ func TestAndroidGalleryPacket(t *testing.T) {
 		t.Fatal("metadata not cleared", e)
 	}
 }
+
+func TestAndroidToolRegistrationRecovery(t *testing.T) {
+	for _, mode := range []string{"stats", "backup", "restore", "changed", "unpaired", "otherError"} {
+		t.Run(mode, func(t *testing.T) {
+			old := bluetooth
+			bluetooth = mobileBluetooth
+			off := diagnosticsOff.Swap(false)
+			j := newJob()
+			j.stats = mode != "backup" && mode != "restore"
+			config.Lock()
+			config.job = j
+			config.status = settingsStatus{Busy: true, Stats: j.stats}
+			config.Unlock()
+			defer func() {
+				bluetooth = old
+				diagnosticsOff.Store(off)
+				config.Lock()
+				config.job = nil
+				config.status = settingsStatus{}
+				config.Unlock()
+			}()
+			target := savedSettings{}
+			if mode == "restore" {
+				target.ID = "test"
+			}
+			done := make(chan struct{})
+			go func() { j.run("", target); close(done) }()
+			attempts, writes, closed := 0, 0, 0
+			timeout := time.After(6 * time.Second)
+			for {
+				select {
+				case <-timeout:
+					t.Fatal("stalled registration")
+				case q := <-outbox:
+					r := deviceReply{ID: q.ID}
+					switch q.Op {
+					case "findQuick":
+						attempts++
+						if attempts > 2 || q.Text != "tools" || attempts == 2 && q.Key != "camera" {
+							t.Fatal("unexpected discovery", q)
+						}
+					case "connect":
+						r.Path = "direct"
+						r.Text = "camera"
+						r.Props = map[string]uint{client: 8}
+						if mode == "changed" && attempts == 2 {
+							r.Text = "other"
+						}
+						if mode == "unpaired" {
+							r.Path = ""
+						}
+					case "write":
+						if q.Key != client || q.Text != "toolRegistration" {
+							t.Fatal("unexpected write", q)
+						}
+						writes++
+						r.Error = "GATT 133 on 85B9"
+						if mode == "otherError" {
+							r.Error = "GATT 5 on 85B9"
+						}
+					case "close":
+						closed++
+						if closed == 1 && mode != "unpaired" && mode != "otherError" {
+							continue
+						}
+						select {
+						case <-done:
+						case <-timeout:
+							t.Fatal("cleanup stalled")
+						}
+						s := configStatus()
+						if !s.Failed || closed != attempts || (mode == "changed" && writes != 1) || (mode != "changed" && writes != attempts) {
+							t.Fatal(s, attempts, writes)
+						}
+						if mode == "unpaired" || mode == "otherError" {
+							if attempts != 1 {
+								t.Fatal(attempts)
+							}
+						} else if attempts != 2 || !strings.Contains(s.Log, "GATT 133 on 85B9") || strings.Contains(s.Message, "GATT") {
+							t.Fatal(s)
+						}
+						return
+					default:
+						t.Fatal("unexpected operation", q)
+					}
+					postDevice(t, r)
+				}
+			}
+		})
+	}
+}

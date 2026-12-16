@@ -165,7 +165,7 @@ fun Album.Viewer(i: Int, total: Int) {
     Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
         val tile = visibleTile(i)
         var image by remember(i) { mutableStateOf<ImageBitmap?>(null) }
-        var status by remember(i) { mutableStateOf<String?>("Loading preview…") }
+        var status by remember(i) { mutableStateOf<String?>(null) }
         var controls by remember { mutableStateOf(true) }
         var zoom by remember(i) { mutableFloatStateOf(1f) }
         var pixelMode by remember(i) { mutableStateOf(false) }
@@ -290,6 +290,7 @@ fun Album.Viewer(i: Int, total: Int) {
                 if (controls) ViewerHeader(
                     name = tile?.name ?: "Photo ${i + 1}",
                     status = status,
+                    loading = image == null && status == null,
                     chosen = i in selected,
                     selectable = enabled && tile?.photo == true,
                     close = { viewing = null },

@@ -21,19 +21,20 @@ const (
 )
 
 type phoneLink struct {
-	wake         wakeSession
-	registration context.Context // owned by the connection worker only
-	id           int64
-	ctx          context.Context
-	cancel       context.CancelFunc
-	job          *settingsJob
-	controls     chan string
-	apUpdates    chan []byte
-	props        map[string]uint
-	service      string
-	trace        bluetoothSetup
-	lost         sync.Once
-	awaiting     atomic.Bool
+	wake          wakeSession
+	toolHandshake bool
+	registration  context.Context // owned by the connection worker only
+	id            int64
+	ctx           context.Context
+	cancel        context.CancelFunc
+	job           *settingsJob
+	controls      chan string
+	apUpdates     chan []byte
+	props         map[string]uint
+	service       string
+	trace         bluetoothSetup
+	lost          sync.Once
+	awaiting      atomic.Bool
 }
 
 var phoneBLE atomic.Pointer[phoneLink]
@@ -202,7 +203,11 @@ func (l *phoneLink) call(op, k string, data []byte, timeout time.Duration) (devi
 	if err := ctx.Err(); err != nil {
 		return deviceReply{}, err
 	}
-	return dispatch(ctx, timeout, deviceCall{Op: op, Session: l.id, Key: k, Data: data})
+	call := deviceCall{Op: op, Session: l.id, Key: k, Data: data}
+	if l.toolHandshake {
+		call.Text = "toolRegistration"
+	}
+	return dispatch(ctx, timeout, call)
 }
 func (l *phoneLink) io(op, k string, data []byte) ([]byte, error) {
 	if l.props[k] == 0 {
@@ -239,7 +244,7 @@ func (l *phoneLink) run(mode string) error {
 	}
 	l.note("Looking for X-E5 over Bluetooth…")
 	method := "find"
-	if !manual && (j == nil || j.stats) {
+	if !manual {
 		method = "findQuick"
 	}
 	purpose := ""
@@ -268,10 +273,13 @@ func (l *phoneLink) run(mode string) error {
 		setBLESignal(r.DBM)
 		wakeNote("Discovery · %s · %s", r.Text, rssiText(r.DBM))
 	}
-	wakeGallery := j == nil && !manual && (r.Text == "startup" || r.Text == "sleep")
-	if wakeGallery {
+	wakeCamera := !manual && (r.Text == "startup" || r.Text == "sleep")
+	if wakeCamera {
 		l.wake.sleeping = r.Text == "sleep"
 		l.note(l.wake.wakingMessage())
+		if j != nil {
+			j.stage("Connecting", l.wake.wakingMessage())
+		}
 	} else {
 		l.note("Connecting to X-E5…")
 	}
@@ -280,7 +288,7 @@ func (l *phoneLink) run(mode string) error {
 	if fast {
 		key = "fast"
 	}
-	if err = l.registerCamera(key, wakeGallery, defaultWakePolicy); err != nil {
+	if err = l.registerCamera(key, wakeCamera, defaultWakePolicy); err != nil {
 		return err
 	}
 	if j != nil {
@@ -300,7 +308,7 @@ func (l *phoneLink) run(mode string) error {
 	return l.gallery(manual, fast)
 }
 
-// Only a verified startup advertisement from the bonded gallery target
+// Only a verified startup advertisement from the bonded target
 // can enter this path. Stop cancels both the delay and any pending RPC.
 type wakePolicy struct {
 	fastSettle, settle, slowSettle, registration, backoff time.Duration
@@ -325,6 +333,14 @@ func (p wakePolicy) registrationDelay(fresh bool, mtu int) time.Duration {
 
 var errWakeIdentity = errors.New("wake connection changed camera")
 
+func (l *phoneLink) registrationNote(format string, args ...any) {
+	if l.job != nil {
+		l.job.log(fmt.Sprintf(format, args...))
+		return
+	}
+	wakeNote(format, args...)
+}
+
 func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 	if !wake {
 		return l.registerOnce(key, false, false, p)
@@ -340,20 +356,26 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 		if _, resetErr := l.call("wakeReset", "", nil, 3*time.Second); resetErr != nil {
 			return resetErr
 		}
-		wakeNote("Wake handoff unavailable · %v · direct fallback", err)
+		l.registrationNote("Wake handoff unavailable · %v · direct fallback", err)
 	} else if boot.Text == "normal advertisement" {
-		wakeNote("Wake handoff · fresh normal advertisement from paired X-E5")
+		l.registrationNote("Wake handoff · fresh normal advertisement from paired X-E5")
 	} else {
-		wakeNote("Wake handoff · %s · direct fallback", boot.Text)
+		l.registrationNote("Wake handoff · %s · direct fallback", boot.Text)
 	}
 	fresh := err == nil && boot.Text == "normal advertisement"
 	l.note("Reconnecting to your X-E5 after wake…")
+	// Camera tools share one reconnect budget with stats readiness. settingsEnd
+	// retires the link before the settings job starts a new session.
+	if l.job != nil {
+		l.job.stage("Connecting", "Reconnecting to your X-E5 after wake…")
+		return l.registerOnce(key, true, fresh, p)
+	}
 	const tries = 3
 	for n := 1; n <= tries; n++ {
 		if err := l.ctx.Err(); err != nil {
 			return err
 		}
-		wakeNote("Wake attempt %d of %d · same paired X-E5", n, tries)
+		l.registrationNote("Wake attempt %d of %d · same paired X-E5", n, tries)
 		err := l.registerOnce(key, true, fresh && n == 1, p)
 		if err == nil {
 			return nil
@@ -361,7 +383,7 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 		if l.ctx.Err() != nil {
 			return l.ctx.Err()
 		}
-		wakeNote("Wake attempt %d ended · %v", n, err)
+		l.registrationNote("Wake attempt %d ended · %v", n, err)
 		if errors.Is(err, errWakeIdentity) || strings.Contains(err.Error(), "no longer paired") {
 			return err
 		}
@@ -404,7 +426,7 @@ func (l *phoneLink) registerOnce(key string, wake, fresh bool, p wakePolicy) err
 		if !wake {
 			l.wake.classify("connected", 0)
 		}
-		wakeNote("Gallery connected · path %s · startup handoff %t", r.Path, l.wake.resumed)
+		l.registrationNote("Gallery connected · path %s · startup handoff %t", r.Path, l.wake.resumed)
 	}
 	l.props = r.Props
 	l.service = r.Key
@@ -416,14 +438,14 @@ func (l *phoneLink) registerOnce(key string, wake, fresh bool, p wakePolicy) err
 			j.log("Small Bluetooth packet size · restore writes are limited by this link")
 		}
 	}
-	if j != nil && j.stats && !j.matchCamera(r.Text) {
+	if j != nil && !j.matchCamera(r.Text) {
 		return errors.New("different X-E5 on reconnect")
 	}
 	if wake {
 		settle := p.registrationDelay(fresh, r.MTU)
-		wakeNote("Registration delay · %d ms · fresh broadcast %t · MTU %d", settle.Milliseconds(), fresh, r.MTU)
+		l.registrationNote("Registration delay · %d ms · fresh broadcast %t · MTU %d", settle.Milliseconds(), fresh, r.MTU)
 		if r.MTU <= 23 {
-			wakeNote("Default MTU · allowing extra startup time")
+			l.registrationNote("Default MTU · allowing extra startup time")
 		}
 		l.note("Waiting for your X-E5 to finish waking…")
 		if !pauseJoin(l.ctx, settle) {
@@ -435,7 +457,14 @@ func (l *phoneLink) registerOnce(key string, wake, fresh bool, p wakePolicy) err
 	} else {
 		l.note("Bluetooth connected · confirm only matching codes")
 	}
-	if e := l.handshake(); e != nil {
+	l.toolHandshake = j != nil
+	e := l.handshake()
+	l.toolHandshake = false
+	if e != nil {
+		if j != nil && r.Text != "" && (r.Path == "direct" || r.Path == "startup" || r.Path == "recovered") && strings.HasPrefix(e.Error(), "GATT 133 on ") {
+			j.log("Registration · " + e.Error())
+			return errToolRegistration
+		}
 		return e
 	}
 
@@ -444,7 +473,7 @@ func (l *phoneLink) registerOnce(key string, wake, fresh bool, p wakePolicy) err
 			return err
 		}
 		l.wake.classify("connected", 0)
-		wakeNote("Wake registration complete · same camera confirmed")
+		l.registrationNote("Wake registration complete · same camera confirmed")
 	}
 	return nil
 }
@@ -472,7 +501,7 @@ func (l *phoneLink) handshake() error {
 			return e
 		}
 		if l.props["2A25"]&2 != 0 {
-			if _, e := l.read("2A25"); l.registration != nil && errors.Is(e, context.DeadlineExceeded) {
+			if _, e := l.read("2A25"); (l.registration != nil && errors.Is(e, context.DeadlineExceeded)) || (l.toolHandshake && e != nil && strings.HasPrefix(e.Error(), "GATT 133 on ")) {
 				return e
 			}
 		}

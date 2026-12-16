@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -280,11 +281,13 @@ fun Header(
     ) {
         if (title == "Frameport")
             Image(painterResource(R.drawable.icon), null, Modifier.size(32.dp))
-        if (back != null)
-            IconButton(back) {
-                if (selection) Icon(Icons.Default.Close, "Clear selection")
-                else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+        if (back != null) {
+            if (selection) TextButton(back, Modifier.semantics { contentDescription = "Clear selection" }) {
+                Text("Clear")
+            } else IconButton(back) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
             }
+        }
         Text(
             title,
             Modifier.weight(1f).padding(start = 6.dp),

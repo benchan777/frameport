@@ -207,9 +207,12 @@ final class Ble {
             for(BluetoothDevice d:a.getBondedDevices())if(last.equalsIgnoreCase(d.getAddress())){
                 device=d;direct=true;targetAddress=last;
                 gallery="gallery".equals(q.optString("Text"));
-                if(gallery)checkStartup(a,q,last);else reply(q);
+                if(gallery||"tools".equals(q.optString("Text")))checkStartup(a,q,last);else reply(q);
                 return;
             }
+        }
+        if(!target.isEmpty()&&"tools".equals(q.optString("Text"))){
+            fail(q,"The X-E5 is no longer paired. Check Bluetooth settings.");return;
         }
         search(a,q,target,false);
     }
@@ -378,7 +381,7 @@ final class Ble {
         if(q.optLong("Session")!=session||device==null){fail(q,"Bluetooth disconnected.");return;}
         String op=q.optString("Op");
         if("wakeBoot".equals(op)||"wakeReset".equals(op)||"wakeRegistered".equals(op)){
-            if(!registeringWake||!startup||!gallery||!targetAddress.equalsIgnoreCase(device.getAddress())
+            if(!registeringWake||!startup||!targetAddress.equalsIgnoreCase(device.getAddress())
                     ||device.getBondState()!=BluetoothDevice.BOND_BONDED){
                 fail(q,"Wake target is no longer paired.");return;
             }
@@ -463,7 +466,11 @@ final class Ble {
         if(g!=gatt||!waiting(op)||chars.get(pending.optString("Key"))!=c)return;
         JSONObject q=pending;
         pending=null;
-        if(status!=BluetoothGatt.GATT_SUCCESS){fail(q,"GATT "+status+" on "+key(c.getUuid()).substring(0,4));return;}
+        if(status!=BluetoothGatt.GATT_SUCCESS){
+            // Retire a failed registration before a late disconnect can mask its status.
+            if(status==133&&"toolRegistration".equals(q.optString("Text")))dropGatt();
+            fail(q,"GATT "+status+" on "+key(c.getUuid()).substring(0,4));return;
+        }
         if("subscribe".equals(op))subscriptions.add(c);
         if("unsubscribe".equals(op))subscriptions.remove(c);
         if("write".equals(op)&&key(c.getUuid()).startsWith("F557D96B"))

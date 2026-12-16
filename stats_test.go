@@ -216,7 +216,7 @@ func TestStatsReadiness(t *testing.T) {
 		connections, requests int
 		success               bool
 	}{
-		{"ready", 1, 1, true}, {"lateReady", 1, 1, true}, {"sameLink", 1, 2, true},
+		{"registration", 2, 1, true}, {"ready", 1, 1, true}, {"lateReady", 1, 1, true}, {"sameLink", 1, 2, true},
 		{"reconnect", 2, 3, true}, {"silent", 2, 3, true}, {"noAck", 2, 3, true},
 		{"shortSilent", 2, 2, true}, {"lost", 2, 2, true}, {"stillUnavailable", 2, 4, false},
 		{"silentThenDeclined", 2, 3, true}, {"silentThenLateReady", 2, 2, true},
@@ -264,6 +264,10 @@ func TestStatsReadiness(t *testing.T) {
 				if !j.matchCamera("test-peripheral") {
 					t.Fatal("camera changed")
 				}
+				if tc.mode == "registration" && connects == 1 {
+					j.fail(errToolRegistration)
+					return
+				}
 				payload := []byte(`{"total_shot_count":523,"padding":"` + strings.Repeat("x", 6370) + `"}`)
 				c := &fileCamera{separateChecksum: true, mode: tc.mode, data: payload}
 				bindVital(j, c, func(e fileEvent) {
@@ -287,7 +291,7 @@ func TestStatsReadiness(t *testing.T) {
 					}
 					if e.key == vitalRequest {
 						requests++
-						if e.kind != "write" || !bytes.Equal(e.data, shortValue(2)) || files != 0 || subscriptions != 2*connects {
+						if e.kind != "write" || !bytes.Equal(e.data, shortValue(2)) || files != 0 || subscriptions != 2*connects && !(tc.mode == "registration" && subscriptions == 2) {
 							t.Fatal("unexpected stats repeat or subscriptions")
 						}
 					}

@@ -128,7 +128,7 @@ fun Ui.Tools() {
                             if (task.b("Failed")) "Unable to finish" else task.s("Name")
                         }
                     )
-                    Hint(task.s("Message"))
+                    Hint(bluetoothMessage(task.s("Message")))
                     if (failedStats) {
                         if (logs && task.s("Log").isNotBlank())
                             TextButton({ showLog = true }) { Text("View diagnostics") }
@@ -304,8 +304,8 @@ fun Ui.Report(data: JSONObject) {
             if (values.length() > 0)
                 Fold(section) {
                     for (k in values.keys().asSequence().sorted()) Line(
-                        k.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                        values.s(k),
+                        reportLabel(k),
+                        reportValue(k, values.s(k)),
                     )
                 }
         }

@@ -320,7 +320,7 @@ fun Ui.Home() {
                     failed,
                     auto,
                     network,
-                    r.s("Message"),
+                    bluetoothMessage(r.s("Message")),
                     j.s("Message"),
                     c.galleryError,
                 )

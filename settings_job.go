@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+var errToolRegistration = errors.New("The X-E5 didn’t finish connecting. Keep it awake, close other camera apps and try again.")
+
 // A job owns the Bluetooth connection from discovery through cleanup. The
 // browser only sees the metadata and progress, never raw camera settings.
 type settingsStatus struct {
@@ -185,20 +187,26 @@ func settingsAction(q request) (any, error) {
 func (j *settingsJob) run(name string, target savedSettings) {
 	bluetooth("settingsConnect")
 	msg, err := j.transfer(name, target)
-	// Recover once if readiness is declined or missing after short setup.
-	// Never retry a started file, backup, or restore.
-	if j.stats && target.ID == "" && errors.Is(err, errStatsNotReady) && !j.wire.active && j.cameraID != "" {
+	// Registration precedes firmware checks, requests and all file operations.
+	// Share one retry budget with stats readiness. Never replay a transfer.
+	registration := errors.Is(err, errToolRegistration)
+	readiness := j.stats && target.ID == "" && errors.Is(err, errStatsNotReady)
+	if (registration || readiness) && !j.wire.active && j.cameraID != "" {
 		bluetooth("settingsEnd")
 		// New channels isolate delayed CoreBluetooth callbacks from the old link.
 		next := newJob()
-		next.stats, next.cameraID, next.started = true, j.cameraID, j.started
+		next.stats, next.cameraID, next.started = j.stats, j.cameraID, j.started
 		next.wire.reconnected = true
 		next.wire.stop = j.wire.stop
 		config.Lock()
 		config.job = next
 		config.Unlock()
 		j = next
-		j.log("Stats unavailable before transfer · reconnecting to the same X-E5 once")
+		if registration {
+			j.log("Registration interrupted · reconnecting to the same X-E5 once")
+		} else {
+			j.log("Stats unavailable before transfer · reconnecting to the same X-E5 once")
+		}
 		j.stage("Connecting", "Reconnecting to the same X-E5 with full Bluetooth setup…")
 		select {
 		case <-j.wire.stop:

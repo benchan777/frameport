@@ -13,6 +13,7 @@ import androidx.compose.animation.core.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -297,10 +298,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
         if (count > 0) ({ a.clear() }) else null,
         selection = count > 0,
     ) {
-        if (count > 0)
-            TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled) {
-                Text("Select page")
-            }
+        TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
+            Text("Select page")
+        }
         Box {
             IconButton({ menu = true }, enabled = !transfer && !closing) {
                 Icon(Icons.Default.MoreVert, "More options")
@@ -309,23 +309,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 fun close() {
                     menu = false
                 }
-                if (count == 0)
-                    DropdownMenuItem(
-                        { Text("Select all on this page") },
-                        {
-                            close()
-                            a.range(itemRange(a.page, total))
-                        },
-                        enabled = enabled && total > 0,
-                    )
-                else
-                    DropdownMenuItem(
-                        { Text("Clear selection") },
-                        {
-                            close()
-                            a.clear()
-                        },
-                    )
                 DropdownMenuItem(
                     { Text("Settings") },
                     {
@@ -590,7 +573,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
     if (sheet != "")
         ModalBottomSheet({ sheet = "" }) {
             Column(
-                Modifier.padding(18.dp).verticalScroll(rememberScrollState()),
+                Modifier.padding(18.dp).then(
+                    if (sheet == "dates") Modifier else Modifier.verticalScroll(rememberScrollState())
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (sheet) {
@@ -607,11 +592,17 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         val groups = dates.keys.sortedDescending().map { key ->
                             key to runCatching { java.time.LocalDate.parse(key) }.getOrNull()
                         }.groupBy { it.second?.format(month) ?: "Other dates" }
-                        for ((heading, days) in groups) {
-                            Text(heading, color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.titleSmall)
-                            Column {
-                                for ((key, date) in days) {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            for ((heading, days) in groups) {
+                                stickyHeader {
+                                    Surface(color = BottomSheetDefaults.ContainerColor) {
+                                        Text(heading, Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
+                                items(days.size) { index ->
+                                    val (key, date) = days[index]
                                     val pageIndex = dates.getValue(key) / PAGE_SIZE
                                     TextButton(
                                         { a.page = pageIndex; sheet = "" },
