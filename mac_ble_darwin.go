@@ -90,6 +90,7 @@ func failPair(reason string) {
 		wakeNote("Failed at %s", step)
 	}
 	if nativeSettings != nil {
+		nativeSettings.log(phase + " · " + reason)
 		wait.advance()
 		step = "failed"
 		nativeSettings.fail(fmt.Errorf("%s", reason))
@@ -245,8 +246,15 @@ func command(self ID, _ SEL, arg ID) {
 		}
 		if action == fmt.Sprintf("timeout:%d", wait.serial) {
 			if step == "wakeLink" || step == "wakeHandoff" {
-				wakeNote("Timed out after 60 s in %s", step)
-				failPair("No Bluetooth wake handoff.")
+				handoffNote("Timed out after 60 s in %s", step)
+				if nativeSettings != nil {
+					failPair("The X-E5 didn’t finish waking. Switch it on and try again.")
+				} else {
+					failPair("No Bluetooth wake handoff.")
+				}
+				return
+			}
+			if failToolRegistration("registration timed out") {
 				return
 			}
 			if step == "direct" {
@@ -342,7 +350,7 @@ func changed(_ ID, _ SEL, m ID) {
 	switch msg(m, "state") {
 	case 5:
 		if step == "scan" {
-			if setupBLE.quickPhoto && wake.target != "" && !wake.requested && setupBLE.directID != "" {
+			if (setupBLE.quickPhoto || nativeSettings != nil) && wake.target != "" && !wake.requested && setupBLE.directID != "" {
 				startWakeScan(m)
 				return
 			}
@@ -395,10 +403,12 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 	if n == "" {
 		n = text(msg(p, "name"))
 	}
-	if !xe5Name(n) && !((wake.requested || wake.direct) && peripheralID(p) == wake.target && n == "") {
+	// CoreBluetooth may omit the local name immediately after a handoff.
+	knownTool := nativeSettings != nil && nativeSettings.cameraID != "" && nativeSettings.cameraID == peripheralID(p)
+	if !xe5Name(n) && !(n == "" && (knownTool || ((wake.requested || wake.direct) && peripheralID(p) == wake.target))) {
 		return
 	}
-	if nativeSettings != nil && nativeSettings.stats {
+	if nativeSettings != nil {
 		id := peripheralID(p)
 		if !nativeSettings.matchCamera(id) {
 			return
@@ -426,9 +436,9 @@ func discovered(self ID, _ SEL, m, p, adv, rssi ID) {
 }
 func connected(self ID, _ SEL, m, p ID) {
 	if m == manager && p == device && step == "wakeLink" {
-		wakeNote("Startup BLE connected · waiting for expected disconnect")
+		handoffNote("Startup BLE connected · waiting for expected disconnect")
 		step = "wakeHandoff"
-		report(wake.wakingMessage())
+		handoffStatus(wake.wakingMessage())
 		return
 	}
 	if m != manager || p != device || (step != "connect" && step != "direct") {
@@ -489,8 +499,15 @@ func lost(self ID, _ SEL, m, p, e ID) {
 		return
 	}
 	if nativeSettings != nil {
+		if step == "failed" {
+			return
+		}
+		reason := bluetoothEndReason(e)
+		if (e == 0 || transientToolError(text(msg(e, "domain")), int(msg(e, "code")))) && failToolRegistration(reason) {
+			return
+		}
 		wait.advance()
-		nativeSettings.log("Bluetooth link lost · " + phase)
+		nativeSettings.log("Bluetooth link lost · " + phase + " · " + reason)
 		step = "failed"
 		settingsDropped()
 		return
@@ -517,6 +534,15 @@ func lost(self ID, _ SEL, m, p, e ID) {
 func problem(e ID) bool {
 	if e == 0 {
 		return false
+	}
+	if nativeSettings != nil {
+		reason := bluetoothEndReason(e)
+		if transientToolError(text(msg(e, "domain")), int(msg(e, "code"))) && failToolRegistration(reason) {
+			return true
+		}
+		nativeSettings.log(phase + " · " + reason)
+		failPair("Couldn’t communicate with the X-E5. Check Bluetooth pairing and close other camera apps.")
+		return true
 	}
 	failPair(phase + " · " + text(msg(e, "localizedDescription")))
 	return true
@@ -837,6 +863,9 @@ func value(_ ID, _ SEL, p, c, e ID) {
 		return
 	}
 	if k == "2A25" {
+		if nativeSettings != nil && e != 0 && transientToolError(text(msg(e, "domain")), int(msg(e, "code"))) && failToolRegistration(bluetoothEndReason(e)) {
+			return
+		}
 		write(client, deviceName())
 		return
 	}

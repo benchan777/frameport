@@ -28,10 +28,24 @@ func wakeStart() {
 	wake = wakeSession{target: setupBLE.directID}
 	wakeNote("Connect · remembered peripheral %t", wake.target != "")
 }
+func handoffNote(format string, args ...any) {
+	if nativeSettings != nil {
+		nativeSettings.log(fmt.Sprintf(format, args...))
+		return
+	}
+	wakeNote(format, args...)
+}
+func handoffStatus(message string) {
+	if nativeSettings != nil {
+		nativeSettings.stage("Connecting", message)
+		return
+	}
+	report(message)
+}
 func startWakeScan(m ID) {
 	wake.checking = true
-	wakeNote("Checking startup advertisements before direct connection")
-	report("Looking for your X-E5…")
+	handoffNote("Checking startup advertisements before direct connection")
+	handoffStatus("Looking for your X-E5…")
 	msg(m, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 	schedule("wakeCheck", 2)
 }
@@ -82,19 +96,22 @@ func wakeCommand(self ID, action string) bool {
 	}
 	if action == fmt.Sprintf("wakeCheck:%d", wait.serial) && step == "scan" && wake.checking {
 		wake.checking = false
-		if nativeSettings != nil || manager == 0 || msg(manager, "state") != 5 {
+		if manager == 0 || msg(manager, "state") != 5 {
 			return true
 		}
 		if wake.ignored {
 			setupBLE.directID = ""
 			schedule("timeout", 35)
 			phase = "Waiting for a matching X-E5"
-			wakeNote("Unmatched startup signal · continuing normal discovery")
+			handoffNote("Unmatched startup signal · continuing normal discovery")
 			return true
 		}
 		msg(manager, "stopScan")
-		wakeNote("No matching startup signal yet · trying normal remembered connection")
+		handoffNote("No matching startup signal yet · trying normal remembered connection")
 		if !tryDirect(manager) {
+			if nativeSettings != nil {
+				schedule("timeout", 35)
+			}
 			setupBLE.directID = ""
 			msg(manager, "scanForPeripheralsWithServices:options:", ID(0), ID(0))
 		}
@@ -182,42 +199,45 @@ func wakeData(d ID) []byte {
 func handleWakeAd(m, p, adv, rssi ID) bool {
 	service := startupUUID(adv)
 	if service == "" {
-		if !setupBLE.quickPhoto {
+		if !setupBLE.quickPhoto && (nativeSettings == nil || wake.target == "") {
 			return false
 		}
 		id := peripheralID(p)
 		if (wake.checking || wake.requested) && id != wake.target {
 			if wake.requested && xe5Name(text(msg(p, "name"))) {
-				wakeNote("Ignoring X-E5 · peripheral changed after startup")
+				handoffNote("Ignoring X-E5 · peripheral changed after startup")
 			}
 			return true
 		}
 		if wake.requested && id == wake.target {
-			wakeNote("Paired camera rediscovered · normal advertisement · %s", rssiText(int(msg(rssi, "integerValue"))))
+			handoffNote("Paired camera rediscovered · normal advertisement · %s", rssiText(int(msg(rssi, "integerValue"))))
 			return false
 		}
 		return false
 	}
 	if wake.requested {
 		if peripheralID(p) == wake.target {
-			wakeNote("Paired startup advertisement still present · waiting for normal services")
+			handoffNote("Paired startup advertisement still present · waiting for normal services")
 		}
 		return true
 	}
-	if !setupBLE.quickPhoto {
+	if !setupBLE.quickPhoto && (nativeSettings == nil || wake.target == "") {
 		return true
 	}
 	d := wakeData(msg(adv, "objectForKey:", str("kCBAdvDataManufacturerData")))
 	ok, sleeping, reason := galleryStartup(service, d, wake.target, peripheralID(p))
-	wakeNote("Startup %.4s · %d B · RSSI %d dBm · %s", service, len(d), int(msg(rssi, "integerValue")), reason)
+	handoffNote("Startup %.4s · %d B · RSSI %d dBm · %s", service, len(d), int(msg(rssi, "integerValue")), reason)
 	if !ok {
 		wake.ignored = true
-		report("Startup signal seen. Check the power switch or connect once with the X-E5 switched on to confirm its identity.")
+		handoffStatus("Startup signal seen. Check the power switch or connect once with the X-E5 switched on to confirm its identity.")
 		return true
 	}
 	wake.checking = false
 	wake.sleeping = sleeping
-	wakeNote("%s", wake.wakingMessage())
+	handoffNote("%s", wake.wakingMessage())
+	if nativeSettings != nil && !nativeSettings.matchCamera(wake.target) {
+		return true
+	}
 	wake.requested = true
 	wake.requestedAt = time.Now()
 	setBLESignal(int(msg(rssi, "integerValue")))
@@ -225,8 +245,8 @@ func handleWakeAd(m, p, adv, rssi ID) bool {
 	device = msg(p, "retain")
 	step = "wakeLink"
 	phase = "Waking the X-E5"
-	report(wake.wakingMessage())
-	wakeNote("Connecting to paired startup service · waiting up to 60 s for handoff")
+	handoffStatus(wake.wakingMessage())
+	handoffNote("Connecting to paired startup service · waiting up to 60 s for handoff")
 	schedule("timeout", 60)
 	msg(m, "connectPeripheral:options:", p, ID(0))
 	return true
@@ -238,10 +258,16 @@ func bluetoothEndReason(e ID) string {
 	return wakeError(text(msg(e, "domain")), int(msg(e, "code")))
 }
 func wakeReconnect(self ID, e ID) {
-	wakeNote("Startup link ended · %s · awaiting same camera on gallery Bluetooth", bluetoothEndReason(e))
+	if nativeSettings != nil {
+		handoffNote("Startup link ended · %s · waiting for the same X-E5", bluetoothEndReason(e))
+		fallbackScan(self, "Waiting for camera Bluetooth")
+		handoffStatus("Waiting for your X-E5 to finish waking…")
+		return
+	}
+	handoffNote("Startup link ended · %s · awaiting same camera on gallery Bluetooth", bluetoothEndReason(e))
 	fallbackScan(self, "Waiting for gallery Bluetooth")
 	phase = "Waiting for the awakened X-E5"
-	report(wake.wakingMessage())
+	handoffStatus(wake.wakingMessage())
 	schedule("timeout", 35)
 }
 func wakeRead(c, e ID) {

@@ -36,7 +36,7 @@ func (j *settingsJob) matchCamera(id string) bool {
 // subscriptions and accept late readiness, including during the lens read.
 func (w *settingsWire) retryVitalRequest() error {
 	if w.stop != nil {
-		return w.retryAndroidStats()
+		return w.retryProgressiveStats()
 	}
 	w.trace("Stats unavailable · waiting briefly for a ready indication")
 	if err := w.waitForVitalReady(700 * time.Millisecond); err != errStatsNotReady {
@@ -67,7 +67,7 @@ func (w *settingsWire) retryVitalRequest() error {
 	return w.waitForVitalReady(time.Second)
 }
 
-func (w *settingsWire) retryAndroidStats() error {
+func (w *settingsWire) retryProgressiveStats() error {
 	old := w.timeout
 	defer func() { w.timeout = old }()
 	for i, delay := range []time.Duration{time.Second, 2 * time.Second, 3 * time.Second} {

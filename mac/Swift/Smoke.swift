@@ -21,8 +21,14 @@ import SwiftUI
     precondition(zoom.scale == 8)
     zoom.zoom(0.01)
     precondition(zoom.scale == 1 && zoom.offset == .zero)
+    precondition(CameraReading.formatted("total_operation_second","443506",group:"Counters") == "123 h 11 min")
+    precondition(CameraReading.formatted("cmos_cleaning_datetime","2000-00-00-00:08:00",group:"Dates") == "Not available")
+    precondition(CameraReading.formatted("sensor_dust_check_datetime","2025-02-29",group:"Dates") == "Not available")
+    precondition(CameraReading.formatted("sensor_dust_check_datetime","2024-02-29",group:"Dates") != "Not available")
+    precondition(CameraReading.label("usb_insertion_count") == "USB connections")
+    precondition(CameraReading.label("IPTC metadata") == "IPTC metadata")
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.53.1")
+    precondition(prefs["version"].string == "0.53.2")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }

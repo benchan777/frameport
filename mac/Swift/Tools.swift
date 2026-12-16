@@ -66,7 +66,7 @@ struct CameraTool: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
             }
-            Text("X-E5 · Bluetooth only. Turn on the camera, close XApp and exit camera menus.").foregroundStyle(.secondary)
+            Text("X-E5 · Bluetooth only. Close XApp and exit camera menus. Frameport can wake a remembered X-E5.").foregroundStyle(.secondary)
             if !notice.isEmpty { Text(notice).textSelection(.enabled) }
             if busy { transfer }
             ScrollView {
@@ -74,7 +74,7 @@ struct CameraTool: View {
                     if tool == .stats { report } else { backups }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(4).disabled(busy)
             }
-            if busy && model.job["Stage"].string == "Connecting" {
+            if busy && canCancel {
                 HStack { Spacer(); Button("Cancel") { respond("backupStop") } }
             }
         }.padding(24).frame(width:600,height:500).interactiveDismissDisabled(busy)
@@ -98,11 +98,17 @@ struct CameraTool: View {
         }
     }
 
+    private var canCancel: Bool {
+        let stage = model.job["Stage"].string
+        guard model.job["Busy"].flag else { return false }
+        return stage == "Connecting" || (model.job["Stats"].flag && stage != "Finishing camera stats" && stage != "Reading device information")
+    }
+
     var transfer: some View {
         let s = model.job
         let n = s["Bytes"].int, total = s["Total"].int
         return VStack(alignment:.leading,spacing:8) {
-            Text(s["Stage"].string + " · " + s["Name"].string).bold()
+            Text([s["Stage"].string,s["Name"].string].filter { !$0.isEmpty }.joined(separator:" · ")).bold()
             Text(s["Message"].string)
             if s["Confirm"].flag {
                 HStack {
@@ -155,12 +161,12 @@ struct CameraTool: View {
         let stats = model.stats
         Button("Read from camera") { run("cameraStats") }.buttonStyle(.glassProminent)
         if !stats.fields.isEmpty {
-            Text("Firmware \(stats["Firmware"].string) · \(stats["Lens"].string)")
-            Text(stats["ReadAt"].string).font(.caption).foregroundStyle(.secondary)
+            Text(["Firmware \(stats["Firmware"].string)", stats["Lens"].string].filter { !$0.isEmpty }.joined(separator:" · "))
+            Text(CameraReading.timestamp(stats["ReadAt"].string)).font(.caption).foregroundStyle(.secondary)
             let counts = stats["Counters"]
             ForEach(["total_shot_count","rear_curtain_shutter_count","electronic_shutter_count","lens_attachment_count"],id:\.self) { key in
                 if !counts[key].string.isEmpty {
-                    LabeledContent(key.replacingOccurrences(of:"_",with:" ").capitalized,value:counts[key].int.formatted())
+                    LabeledContent(CameraReading.label(key),value:counts[key].int.formatted())
                 }
             }
             Button(expanded.count == groups.count ? "Collapse all" : "Expand all") {
@@ -169,7 +175,7 @@ struct CameraTool: View {
             ForEach(groups,id:\.self) { key in
                 DisclosureGroup(key,isExpanded:Binding(get:{ expanded.contains(key) },set:{ if $0 { expanded.insert(key) } else { expanded.remove(key) } })) {
                     ForEach(stats[key].fields.keys.sorted(),id:\.self) { field in
-                        LabeledContent(field.replacingOccurrences(of:"_",with:" ").capitalized,value:stats[key][field].string)
+                        LabeledContent(CameraReading.label(field),value:CameraReading.formatted(field,stats[key][field].string,group:key))
                     }
                 }
             }

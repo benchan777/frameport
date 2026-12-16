@@ -11,7 +11,7 @@ func peripheralID(p ID) string {
 	return strings.ToUpper(text(msg(msg(p, "identifier"), "UUIDString")))
 }
 
-// Called once at the start of automatic photo setup or an initial stats read.
+// Called once at the start of automatic photo setup or a camera tool session.
 func startLookup(quickPhoto bool) {
 	setupBLE = bluetoothSetup{quickPhoto: quickPhoto, started: time.Now(), directID: rememberedCamera()}
 }
@@ -71,6 +71,11 @@ func fallbackScan(self ID, reason string) {
 	route.directID = ""
 	resetRadio()
 	setupBLE = route
+	if nativeSettings != nil && previous.target != "" {
+		wake = previous
+		// A direct fallback or startup handoff must stay with this camera.
+		nativeSettings.matchCamera(previous.target)
+	}
 	if route.quickPhoto {
 		wake = previous
 		if wake.target != "" && !diagnosticsOff.Load() {

@@ -29,8 +29,11 @@ func settingsCommand(self ID, action string) {
 			return
 		}
 		settingsLost, awaitingBackup = false, false
-		if nativeSettings.stats && !nativeSettings.wire.reconnected {
+		// A recovery job already has an exact target. Rediscover it without
+		// issuing another wake request or falling back to a different X-E5.
+		if !nativeSettings.wire.reconnected {
 			startLookup(false)
+			wake.target = setupBLE.directID
 		}
 		nativeSettings.log("Frameport " + appVersion + " · Looking for X-E5 over Bluetooth")
 		step = "scan"
@@ -197,7 +200,8 @@ func settingsEvent(kind string, c, e ID) {
 	}
 	ev := fileEvent{kind: kind, key: k}
 	if e != 0 {
-		ev.err = fmt.Errorf("Bluetooth %s on %s failed (%d)", kind, k[:4], int(msg(e, "code")))
+		nativeSettings.log(fmt.Sprintf("Bluetooth %s on %.4s · %s", kind, k, bluetoothEndReason(e)))
+		ev.err = errors.New("Bluetooth communication failed. Keep the X-E5 awake and close other camera apps.")
 	} else if kind == "state" || kind == "read" {
 		d := msg(c, "value")
 		n := int(msg(d, "length"))
@@ -208,7 +212,8 @@ func settingsEvent(kind string, c, e ID) {
 			msg(d, "getBytes:length:", unsafe.Pointer(&ev.data[0]), n)
 		}
 	} else if (kind == "subscribe" || kind == "unsubscribe") && ((msg(c, "isNotifying") != 0) != (kind == "subscribe")) {
-		ev.err = fmt.Errorf("notification change not confirmed on %s", k[:4])
+		nativeSettings.log(fmt.Sprintf("Notification change not confirmed on %.4s", k))
+		ev.err = errors.New("The X-E5 didn’t confirm Bluetooth updates. Exit camera menus and try again.")
 	}
 	if nativeSettings.stats && kind == "read" && ev.err != nil {
 		ev.err = fmt.Errorf("%w · %v", errOptionalRead, ev.err)
@@ -226,4 +231,25 @@ func firmwareRead(b []byte) {
 		return
 	}
 	settingsReady(fw)
+}
+
+// The job worker owns the single reconnect budget. Deliver an error on
+// its event channel rather than racing that event with a link-loss signal.
+func failToolRegistration(reason string) bool {
+	if nativeSettings == nil || device == 0 || manager == 0 || quitting.Load() || msg(manager, "state") != 5 {
+		return false
+	}
+	switch step {
+	case "services", "write" + client, "read" + identity, "write" + identity, "retry", "read2A25", "write" + appInfo:
+	default:
+		return false
+	}
+	if !sameToolTarget(wake.target, nativeSettings.cameraID, peripheralID(device)) {
+		return false
+	}
+	nativeSettings.log("Registration interrupted · " + phase + " · " + reason)
+	wait.advance()
+	step = "failed"
+	nativeSettings.fail(errToolRegistration)
+	return true
 }

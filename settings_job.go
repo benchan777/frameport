@@ -174,7 +174,7 @@ func settingsAction(q request) (any, error) {
 	}
 	j := newJob()
 	j.stats = q.Action == "cameraStats"
-	if j.stats && runtime.GOOS == "android" {
+	if j.stats && (runtime.GOOS == "android" || runtime.GOOS == "darwin") {
 		j.wire.stop = make(chan struct{})
 	}
 	config.Lock()

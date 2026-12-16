@@ -374,7 +374,7 @@ func TestStatsReadiness(t *testing.T) {
 	}
 }
 
-func TestAndroidStatsReadiness(t *testing.T) {
+func TestProgressiveStatsReadiness(t *testing.T) {
 	for _, mode := range []string{"lateReady", "noLens", "stopped", "disconnected", "unavailable"} {
 		t.Run(mode, func(t *testing.T) {
 			j := newJob()
@@ -446,7 +446,7 @@ func TestAndroidStatsReadiness(t *testing.T) {
 	}
 }
 
-func TestAndroidStatsStopDuringFile(t *testing.T) {
+func TestStatsStopDuringFile(t *testing.T) {
 	j := newJob()
 	j.wire.stop = make(chan struct{})
 	c := fileCamera{separateChecksum: true, data: []byte(`{"total_shot_count":871}`)}

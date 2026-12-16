@@ -2,6 +2,12 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.2 · Mac prerelease
+
+- Camera Stats and Backup & Restore can wake the remembered X-E5 from sleep or standby and reconnect once after a temporary registration failure. Recovery never repeats a transfer already in progress.
+- Camera Stats waits progressively for a busy camera and checks a missing lens reading again. Cancel while connecting, waiting or reading, up to the final acknowledgement.
+- Clearer Bluetooth messages accompany technical diagnostics. Reports show readable operating times, clearer labels and “Not available” for invalid dates. The original report remains accessible.
+
 ## 0.53.1 · Mac prerelease
 
 - The Mac viewer now shows a thin loading bar below the filename while fetching a larger preview, matching Android.
