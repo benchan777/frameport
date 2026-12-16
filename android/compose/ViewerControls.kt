@@ -27,15 +27,14 @@ internal fun ViewerHeader(
     close: () -> Unit,
     toggle: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Box(
+        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .76f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        IconButton(onClick = close, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = close, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
             Icon(Icons.Default.Close, "Close preview", Modifier.size(20.dp), tint = Color.White)
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (status != null) {
                 Text(status, style = MaterialTheme.typography.labelSmall, color = Color.LightGray,
@@ -43,18 +42,18 @@ internal fun ViewerHeader(
             }
         }
         val scheme = MaterialTheme.colorScheme
-        TextButton(
+        IconButton(
             onClick = toggle,
             enabled = selectable,
-            modifier = Modifier.heightIn(min = 48.dp).semantics {
+            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).semantics {
+                contentDescription = if (chosen) "Deselect photo" else "Select photo for import"
                 selected = chosen
                 onClick(label = if (chosen) "Deselect photo" else "Select photo for import", action = null)
             },
-            colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.Gray),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = Color.Gray),
         ) {
             Box(
-                Modifier.size(18.dp).then(
+                Modifier.size(21.dp).then(
                     if (chosen) Modifier.background(scheme.primary, CircleShape)
                     else Modifier.border(1.5.dp, LocalContentColor.current, CircleShape)
                 ),
@@ -62,8 +61,6 @@ internal fun ViewerHeader(
             ) {
                 if (chosen) Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = scheme.onPrimary)
             }
-            Spacer(Modifier.width(8.dp))
-            Text(if (chosen) "Selected" else "Select", maxLines = 1)
         }
     }
 }
@@ -71,7 +68,7 @@ internal fun ViewerHeader(
 @Composable
 internal fun ViewerNavigation(index: Int, total: Int, zoomed: Boolean, fit: () -> Unit, move: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .76f)).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -8,6 +8,9 @@
 package app.frameport
 
 import android.graphics.ImageDecoder
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -67,6 +70,11 @@ class Album(val ui: Ui) {
     fun store(index: Int, tile: Tile) {
         cached[index] = tile
         if (index / PAGE_SIZE == page) slots[index % PAGE_SIZE].value = tile
+    }
+
+    fun retryTile(index: Int) {
+        cached.remove(index)
+        if (index / PAGE_SIZE == page) slots[index % PAGE_SIZE].value = null
     }
 
     fun resetTiles() {
@@ -158,6 +166,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
     var sheet by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    var columns by remember { mutableIntStateOf(host.prefs.getInt("galleryColumns", 3).coerceIn(2, 4)) }
+    var sizing by remember { mutableStateOf(false) }
     val enabled = a.enabled
     val count = a.selected.size
     val active = a.viewing == null && !a.checking && panel == "" && !closing && !transfer && !a.offline
@@ -200,6 +210,13 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 gallery = x
                 if (next != "") {
                     a.refresh = ""
+                    if (next == "refreshGallery") {
+                        if (a.rows != null) a.inspect(a.format, refreshing = true)
+                        else {
+                            // Keep the page and selection. Camera handles only append during a session.
+                            a.tiles.filterValues { it.bitmap == null }.keys.forEach { a.retryTile(it) }
+                        }
+                    }
                     return@LaunchedEffect
                 }
             }
@@ -229,8 +246,18 @@ fun Ui.Gallery(gridModifier: Modifier) {
         whileVisible {
             a.trim()
             val stop = if (allowPreload) minOf(total, end + PAGE_SIZE) else end
-            for (i in start until stop) {
-                if (i == end) delay(800)
+            // Re-evaluate visibility between requests without cancelling camera I/O on scroll.
+            val pending = (start until stop).filterNotTo(linkedSetOf()) { it in a.tiles }
+            var preloading = false
+            while (pending.isNotEmpty()) {
+                val i = grid.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull {
+                    (it.key as? Int)?.takeIf { index -> index in pending && index < end }
+                } ?: pending.first()
+                pending.remove(i)
+                if (i >= end && !preloading) {
+                    preloading = true
+                    delay(800)
+                }
                 if (i >= end && !allowPreload) break
                 if (i in a.tiles) continue
                 try {
@@ -267,23 +294,13 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     a.viewing?.let { a.Viewer(it,total) }
     Header(
-        if (count > 0) "$count selected" else "Frameport",
+        if (count > 0) "$count selected" else "$total items",
         if (count > 0) ({ a.clear() }) else null,
         selection = count > 0,
     ) {
         if (count > 0)
             TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled) {
-                Text("Select all")
-            }
-        else
-            IconButton(
-                {
-                    a.resetView(); a.marked.clear()
-                    a.refresh = "refreshGallery"
-                },
-                enabled = enabled && a.refresh == "",
-            ) {
-                Icon(Icons.Default.Refresh, "Refresh")
+                Text("Select page")
             }
         Box {
             IconButton({ menu = true }, enabled = !transfer && !closing) {
@@ -310,13 +327,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             a.clear()
                         },
                     )
-                DropdownMenuItem(
-                    { Text("Save location") },
-                    {
-                        close()
-                        sheet = "folder"
-                    },
-                )
                 DropdownMenuItem(
                     { Text("Settings") },
                     {
@@ -358,7 +368,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     when {
                         closing -> "Disconnecting…"
                         a.offline -> "Connection lost"
-                        else -> "X-E5 · $total items"
+                        else -> "X-E5 · Connected"
                     },
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -388,22 +398,37 @@ fun Ui.Gallery(gridModifier: Modifier) {
             }
         }
     }
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (count == 0) a.FormatFilter(Modifier.weight(1f))
+        else {
+            val span = selectionGap(a.beforeDrag ?: a.selected)
+            AssistChip(
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Select photos in between" },
+                onClick = { span?.let { a.range(it) } },
+                enabled = enabled && span != null,
+                label = { Text("Select between", maxLines = 2) },
+            )
+        }
         AssistChip(
+            modifier = Modifier.weight(1f),
             onClick = { sheet = "dates" },
             enabled = enabled && (a.dates.isNotEmpty() || (a.rows == null && g.o("dates").length() > 0)),
-            label = { Text("Shooting date") },
+            label = { Text("Shooting date", maxLines = 2) },
             trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
         )
-        if (count == 0) a.FormatFilter()
-        if (a.scanning || a.checking) LoadingIndicator(Modifier.size(28.dp))
-        if (total == 0 && a.rows == null && !a.scanning)
-            TextButton({ a.refresh = "clearFilter" }) { Text("Clear filter") }
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (a.scanning || a.checking || a.refresh.isNotEmpty()) LoadingIndicator(Modifier.size(28.dp))
+            else IconButton({ a.refresh = "refreshGallery" }, enabled = enabled && a.refresh.isEmpty()) {
+                Icon(Icons.Default.Refresh, "Refresh")
+            }
+        }
     }
+    if (total == 0 && a.rows == null && !a.scanning)
+        TextButton({ a.refresh = "clearFilter" }) { Text("Clear filter") }
     a.LibraryActions()
     if (total == 0 && a.rows != null) {
         Text("No matching photos", Modifier.padding(16.dp))
@@ -421,7 +446,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         }
     }
     LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
+        GridCells.Fixed(columns),
         gridModifier.padding(horizontal = 16.dp).selectAcross(a, grid),
         state = grid,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -453,7 +478,14 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         Modifier.fillMaxWidth().aspectRatio(1f),
                         contentAlignment = Alignment.Center,
                     ) {
-                        tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize()) }
+                        val thumbnailAlpha by animateFloatAsState(
+                            if (tile?.bitmap == null) 0f else 1f, tween(150), label = "Thumbnail"
+                        )
+                        if (tile == null) {
+                            Box(Modifier.fillMaxSize().padding(6.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)))
+                        }
+                        tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize().graphicsLayer { alpha = thumbnailAlpha }) }
                         if (tile?.photo == true) {
                             val pair = a.files(i)
                             val saved = pair.count { a.marked[it] == true }
@@ -473,10 +505,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             }
                     }
                     Text(
-                        tile?.name ?: "…",
+                        tile?.name ?: " ",
                         Modifier.padding(4.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
+                        minLines = 2, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
@@ -500,6 +532,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
         horizontalArrangement =
             if (count > 0 && shortWindow) Arrangement.Start else Arrangement.Center,
     ) {
+        IconButton({ sheet = "folder" }, enabled = !transfer) {
+            Icon(painterResource(R.drawable.folder), "Import folder")
+        }
+        Spacer(Modifier.weight(1f))
         IconButton(
             {
                 feedback("tick")
@@ -519,7 +555,28 @@ fun Ui.Gallery(gridModifier: Modifier) {
         ) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
         }
-        if (count > 0 && shortWindow) ImportButton(Modifier.weight(1f))
+        Spacer(Modifier.weight(1f))
+        Box {
+            IconButton({ sizing = true }) {
+                Icon(painterResource(R.drawable.grid), "Thumbnail size · $columns columns")
+            }
+            DropdownMenu(sizing, { sizing = false }) {
+                listOf("Large", "Medium", "Small").forEachIndexed { index, label ->
+                    val size = index + 2
+                    DropdownMenuItem(
+                        text = { Text("$label · $size columns") },
+                        trailingIcon = { if (columns == size) Icon(Icons.Default.Check, "Selected") },
+                        onClick = {
+                            sizing = false
+                            columns = size
+                            host.prefs.edit().putInt("galleryColumns", size).apply()
+                            feedback("tick")
+                        },
+                    )
+                }
+            }
+        }
+        if (count > 0 && shortWindow) ImportButton(Modifier.weight(4f))
     }
     if (count > 0 && !shortWindow)
         ImportButton(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
@@ -549,7 +606,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     "status" -> {
                         Title("X-E5 · Connection details")
                         Signals()
-                        Hint(ble.detail)
+                        Hint("Bluetooth · " + signalQuality(ble.dbm, true))
+                        Hint("Wi-Fi · " + signalQuality(wifi.dbm, false))
+                        Hint(wakeDescription(ble.detail))
                         Hint(wifi.detail)
                         Hint(g.o("raw").s("Status"))
                     }

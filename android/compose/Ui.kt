@@ -298,12 +298,12 @@ fun Header(
 }
 
 @Composable
-fun Page(content: @Composable ColumnScope.() -> Unit) {
+fun Page(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 680.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
@@ -400,9 +400,11 @@ fun Ui.Signals() {
                 ) {
                     Icon(
                         painterResource(res),
-                        if (res == R.drawable.wifi) "Wi-Fi" else "Bluetooth",
+                        (if (res == R.drawable.wifi) "Wi-Fi" else "Bluetooth") + " · " + signalQuality(value, res == R.drawable.bluetooth),
                         Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (signalQuality(value, res == R.drawable.bluetooth) == "Weak")
+                            if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color(0xFFFFBE55) else Color(0xFF905000)
+                        else MaterialTheme.colorScheme.primary,
                     )
                     Text("$value dBm", style = MaterialTheme.typography.labelSmall)
                 }

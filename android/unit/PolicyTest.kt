@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun signalAndWakeLabelsMatchMac() {
+        assertEquals("Strong", signalQuality(-65, true))
+        assertEquals("Good", signalQuality(-80, true))
+        assertEquals("Weak", signalQuality(-81, true))
+        assertEquals("Good", signalQuality(-72, false))
+        assertEquals("Weak", signalQuality(-73, false))
+        assertEquals("Unavailable", signalQuality(0, false))
+        assertEquals("Woke from sleep", wakeDescription("sleep"))
+        assertEquals("Woke from standby", wakeDescription("explicit"))
+        assertEquals("", wakeDescription("direct"))
+    }
+
+    @Test fun zoomUsesDecodedPixelsAndBothViewportDimensions() {
+        assertEquals(2f, actualZoom(2400, 1600, 1200, 2600))
+        assertEquals(3f, actualZoom(1500, 3000, 1800, 1000))
+        assertEquals(.5f, actualZoom(600, 400, 1200, 2400))
+    }
+
     @Test
     fun binaryGalleryPacketKeepsImageBytesSeparate() {
         val header = """{"name":"café.RAF"}"""

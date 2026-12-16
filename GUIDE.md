@@ -16,9 +16,9 @@ After the gallery identifies an X-E5, Frameport remembers the Android network ha
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
-Tap individual photos to select them. For a range, tap the first photo and hold the last. Choose **Clear selection** or use Back to clear the selection. Tap the connection row for RAW and signal details. **More options** (⋮) contains Settings, Disconnect and gallery diagnostics when logging is enabled.
+Long-press a photo to start selecting. Tap or drag to add photos. Use **Select between** for gaps and **Select page** for the current page. Choose **Clear selection** or use Back to clear the selection. Tap the connection row for RAW and signal details. **Disconnect** sits beside that row. **More options** (⋮) contains Settings and gallery diagnostics when logging is enabled.
 
-Tap the folder name in the bottom bar or use **More options → Save location** while selecting photos. **Choose folder** lets you switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop now** cancels an unfinished download. Back closes the completed sheet without clearing any unsaved selections.
+Tap the bottom-left folder icon and choose **Change** to switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop now** cancels an unfinished download. Back closes the completed sheet without clearing any unsaved selections.
 
 Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 
@@ -115,7 +115,7 @@ With transfer diagnostics enabled, Frameport samples the camera connection every
 3. Click the folder in the bottom bar and choose **Choose folder**, select photos from the gallery and choose **Import**. Time estimates use observed transfers and can change with Wi-Fi speeds or file sizes. **Stop** discards the unfinished download and stops the batch. If a camera reply is still in progress after 750 ms, the camera session closes and you must reconnect. A verified photo already being published finishes saving. Earlier saves remain intact.
 4. Select **Disconnect**. If Frameport switched the Mac away from another network, it can ask macOS to rejoin that network using saved credentials. This is best effort and skips a different network you joined yourself.
 
-Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Clear thumbnails** in Storage settings removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
+Both apps preload the next page during idle time. Use **Shooting date** to jump to the first page containing that day. **Select all** on Mac or **Select page** in Android selection mode adds the selectable photos on the current page. Selections carry across jumps. The local preview cache is limited to 128 MiB. **Clear thumbnails** in Storage settings removes stored previews and leaves imported files alone. Cached previews are checked against fresh camera metadata. Orientation corrections apply only to previews.
 
 Click a photo and Shift-click another to select a range across rows or pages. Shift-click again to adjust the endpoint. Regular clicks toggle individual photos. Frameport checks skipped items during import. **Clear** resets the selection.
 
@@ -135,13 +135,13 @@ A checkmark means this installation recorded a successful save. History starts w
 
 **RAW** and **JPEG** show one format. **Prefer RAW** hides a corresponding JPEG. **Pairs** groups matching files by camera folder, base name and capture time. Selecting the tile selects both originals.
 
-On Android, the format filter sits beside Shooting date. To change the destination, choose **More options → Save location**.
+On Android, the format filter sits beside Shooting date. Tap the bottom-right grid button to choose two, three or four columns. The bottom-left folder button opens the import destination controls.
 
 On Mac, drag the bottom-right slider to adjust thumbnail size. Click a thumbnail to toggle selection or Shift-click to extend a range. Double-click a thumbnail, hover and click its expand button, or press Space with a selection to preview inside the window. Use the arrow keys to browse and Escape or Space to close. Click the image to hide or show controls. Double-click to switch between fit and 100% of the decoded preview. Scroll or pinch over a preview to zoom toward the pointer. Hold the left mouse button and drag to pan while zoomed in. Click the zoom percentage to fit and recenter the photo.
 
-On Android, long-press a thumbnail to start selecting. Tap more photos to select or deselect them. Start dragging sideways across the grid to select a range, then move across rows. Drag back to shrink the range. A vertical swipe still scrolls. Clear the selection to open previews with a tap again. Drag selection stays on the current page and skips unloaded thumbnails. To span pages, select the two endpoints and choose **Select photos in between** above the grid.
+On Android, long-press a thumbnail to start selecting. Tap more photos to select or deselect them. Start dragging sideways across the grid to select a range, then move across rows. Drag back to shrink the range. A vertical swipe still scrolls. Clear the selection to open previews with a tap again. Drag selection stays on the current page and skips unloaded thumbnails. To span pages, select the two endpoints and choose **Select between** above the grid.
 
-In the Android viewer, tap the photo to hide or restore the controls. Tap **Select** to mark the photo for import, or tap **Selected** to unmark it. Use the arrows beside the photo count to browse. When zoomed in, tap **Fit to screen** to reset the view.
+In the Android viewer, tap the photo to hide or restore the controls. Tap the circle at the top right to toggle selection. Double-tap the image to switch between fit and 100% of the decoded preview. Use the arrows beside the photo count to browse. When zoomed in, tap **Fit to screen** to reset the view.
 
 Pinch to zoom, drag to pan and use the navigation buttons to browse. You can select photos in the viewer. Frameport tries to read the embedded JPEG for RAF files (up to 16 MiB) or the original JPEG (up to 32 MiB) into memory. If unavailable, it keeps the thumbnail. Opening a preview does not import the photo.
 

@@ -276,30 +276,6 @@ fun Ui.Home() {
         IconButton({ go("Settings") }) { Icon(Icons.Default.Settings, "Settings") }
     }
     Page {
-        if (!connecting) {
-            LocationCard()
-            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = if (stacked) 1 else 2,
-            ) {
-                for (label in listOf("Camera stats", "Backup & Restore")) {
-                    FilledTonalButton(
-                        { go(label) },
-                        Modifier.weight(1f).heightIn(min = 48.dp),
-                        enabled = idle && !sharing,
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(6.dp),
-                    ) {
-                        Text(label)
-                    }
-                }
-            }
-            if (sharing)
-                Hint("Location sharing pauses for the gallery and resumes on disconnect. Turn sharing off to use camera tools.")
-            if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
-        }
         Group {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -317,11 +293,8 @@ fun Ui.Home() {
                 )
             }
             HorizontalDivider()
-            Title(if (connecting) "Connecting to your X-E5" else "Connect your X-E5")
             if (!connecting)
-                Hint(
-                    "Turn on your X-E5 for first pairing. Hold the camera’s Bluetooth button and choose Pairing if needed."
-                )
+                Hint("Connect over Bluetooth and Wi-Fi to browse and import originals.")
             val stage =
                 when {
                     !connecting -> -1
@@ -361,23 +334,17 @@ fun Ui.Home() {
                     Text(if (failed && stage == 2) "Retry gallery" else "Open gallery")
                 }
             }
-            Column {
+            if (connecting) Column {
                 for (i in 0..2) {
                     ConnectionStep(i, stage, failed, waiting, auto) {
                         if (i == 0 && stage > 0) {
-                            Hint(ble.detail)
-                            Hint(r.o("RAW").s("Status"))
+                            Hint(wakeDescription(ble.detail))
                         }
-                        if (i == 1 && network.isNotEmpty()) SelectionContainer { Hint(network) }
+                        if (i == 1 && network.isNotEmpty()) SelectionContainer { Hint("Camera network · $network") }
                         if (i == stage) {
                             if (detail != stepTitle(i, stage, failed, waiting, auto) + "…")
                                 Hint(detail)
-                            if (
-                                i == 0 &&
-                                    !failed &&
-                                    !closing &&
-                                    !detail.contains("code", ignoreCase = true)
-                            )
+                            if (i == 0 && r.b("CanPair") && !failed && !detail.contains("code", true))
                                 Hint("Confirm a pairing code only if it matches on both devices.")
                             if (i == 0 && failed)
                                 Button({ c.stop(retry = true) }, enabled = !busy) {
@@ -480,18 +447,42 @@ fun Ui.Home() {
                 }
             }
             if (connecting && stage != 2 && (c.manual || network != "")) galleryAction()
-            HorizontalDivider()
-            Fold("Wi-Fi connection tips") {
-                Hint(
-                    if (save)
-                        "Android saves your X-E5. If prompted, select its network and stay connected without internet."
-                    else
-                        "For faster transfers, leave Wi-Fi on and disconnect your current network before connecting."
-                )
-                TextButton({ native.openWifiSettings() }) { Text("Wi-Fi settings") }
-            }
         }
-        Hint("RAW photos · Frameport enables RAF transfer over Bluetooth before Wi-Fi starts.")
+        if (!connecting) {
+            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = if (stacked) 1 else 2,
+            ) {
+                for (label in listOf("Camera stats", "Backup & Restore")) {
+                    FilledTonalButton(
+                        { go(label) },
+                        Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = idle && !sharing,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(6.dp),
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+            LocationCard()
+            if (sharing)
+                Hint("Location sharing pauses for the gallery and resumes on disconnect. Turn sharing off to use camera tools.")
+            if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
+        }
+        Fold("Connection tips") {
+            Hint("For first pairing, turn on your X-E5. Hold its Bluetooth button and choose Pairing if needed. Confirm only matching codes.")
+            Hint("Frameport enables RAW (.RAF) transfer over Bluetooth before Wi-Fi starts.")
+            Hint(
+                if (save)
+                    "Android saves your X-E5. If prompted, select its network and stay connected without internet."
+                else
+                    "For faster transfers, leave Wi-Fi on and disconnect your current network before connecting."
+            )
+            TextButton({ native.openWifiSettings() }) { Text("Wi-Fi settings") }
+        }
         Folder()
     }
 }

@@ -344,6 +344,7 @@ func (l *phoneLink) registerCamera(key string, wake bool, p wakePolicy) error {
 		wakeNote("Wake handoff · %s · direct fallback", boot.Text)
 	}
 	fresh := err == nil && boot.Text == "normal advertisement"
+	l.note("Reconnecting to your X-E5 after wake…")
 	const tries = 3
 	for n := 1; n <= tries; n++ {
 		if err := l.ctx.Err(); err != nil {

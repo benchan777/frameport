@@ -60,7 +60,7 @@ fun stepTitle(step: Int, stage: Int, failed: Boolean, waiting: Boolean, auto: Bo
         failed ->
             listOf("Check Bluetooth", "Wi-Fi connection failed", "Couldn’t open gallery")[step]
         waiting -> idle[step]
-        else -> listOf("Connecting over Bluetooth", "Joining camera Wi-Fi", "Opening gallery")[step]
+        else -> listOf("Connecting to X-E5", "Joining camera Wi-Fi", "Opening gallery")[step]
     }
 }
 
@@ -200,3 +200,22 @@ const val DEFAULT_CAMERA_IP = "192.168.0.1"
 
 fun cameraAddress(manual: Boolean, address: String) =
     if (manual) address.trim().ifEmpty { DEFAULT_CAMERA_IP } else DEFAULT_CAMERA_IP
+
+fun wakeDescription(origin: String) = when (origin.lowercase()) {
+    "sleep" -> "Woke from sleep"
+    "explicit", "implicit", "standby" -> "Woke from standby"
+    "already on" -> "Camera already awake"
+    else -> ""
+}
+
+fun signalQuality(dbm: Int, bluetooth: Boolean) = when {
+    dbm !in -126..-1 -> "Unavailable"
+    dbm >= (if (bluetooth) -65 else -60) -> "Strong"
+    dbm >= (if (bluetooth) -80 else -72) -> "Good"
+    else -> "Weak"
+}
+
+// Zoom is relative to fit. At actual size each decoded pixel occupies one screen pixel.
+fun actualZoom(width: Int, height: Int, viewportWidth: Int, viewportHeight: Int): Float =
+    maxOf(width.toFloat() / viewportWidth.coerceAtLeast(1),
+          height.toFloat() / viewportHeight.coerceAtLeast(1))

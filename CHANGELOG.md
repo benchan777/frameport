@@ -2,6 +2,15 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.0 · Android prerelease
+
+- Connect from the top of the home screen. Connection steps appear when needed, with clearer wake and Wi-Fi messages.
+- Find Diagnostics under Advanced and open licenses separately under About. Storage now shows thumbnail cache usage.
+- Select between stays beside Shooting date during selection. Long-press to begin, tap or drag to add photos and use Select page for the current page.
+- Use the footer to change the import folder or choose two, three or four columns. Frameport remembers your choice.
+- Visible thumbnails load first with placeholders and a short fade. Refresh retains your place and selection. Tap signal readings for details. Weak readings appear in amber.
+- Double-tap to switch between fit and 100% of the decoded preview. Tap once for controls and use the top-right circle to select.
+
 ## 0.53.0 · Mac prerelease
 
 - Browse with a single adaptive gallery toolbar. The footer combines the destination menu, paging and a thumbnail size slider.

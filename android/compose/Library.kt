@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,7 +47,7 @@ private fun JSONObject.records(): List<JSONObject> {
     val array = getJSONArray("rows")
     return List(array.length()) { array.getJSONObject(it) }
 }
-fun Album.inspect(filter: String? = null) {
+fun Album.inspect(filter: String? = null, refreshing: Boolean = false) {
     if (!enabled) return
     if (filter == "All") return resetView()
     checking = true
@@ -78,6 +81,14 @@ fun Album.inspect(filter: String? = null) {
             val fresh = flat.filterNot { it.b("Saved") }.map { it.i("Index") }
             flat.filter { it.b("Saved") }.forEach { marked[it.i("Index")] = true }
             when {
+                refreshing -> {
+                    // Filtered indices can move when a newly discovered JPEG joins a RAW.
+                    val sources = selected.mapTo(mutableSetOf()) { source(it) }
+                    val previousPage = page
+                    resetView(format, records)
+                    page = minOf(previousPage, (records.size - 1).coerceAtLeast(0) / PAGE_SIZE)
+                    selected = records.indices.filterTo(mutableSetOf()) { source(it) in sources }
+                }
                 filter != null -> resetView(filter, records)
                 ids.isEmpty() -> ui.toast("No matching photos to import")
                 fresh.size == ids.size -> beginImport(ids)
@@ -94,13 +105,14 @@ val Album.canCheck: Boolean
     get() = enabled && !scanning && selected.isEmpty() && refresh.isEmpty()
 
 @Composable
-fun Album.FormatFilter() {
+fun Album.FormatFilter(modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         AssistChip(
+            modifier = Modifier.fillMaxWidth(),
             onClick = { menu = true },
             enabled = canCheck,
-            label = { Text(if (format == "All") "All formats" else format) },
+            label = { Text(if (format == "All") "All formats" else format, maxLines = 2) },
             trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
         )
         DropdownMenu(menu, { menu = false }) {
@@ -124,14 +136,6 @@ fun Album.LibraryActions() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
             Text(checkMessage, Modifier.weight(1f))
             TextButton({ checkJob?.cancel() }) { Text("Stop") }
-        }
-    } else if (!ui.transfer) {
-        selectionGap(beforeDrag ?: selected)?.let { span ->
-            FilledTonalButton(
-                onClick = { range(span) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                enabled = enabled,
-            ) { Text("Select photos in between") }
         }
     }
     plan?.let { pending ->
@@ -164,7 +168,25 @@ fun Album.Viewer(i: Int, total: Int) {
         var status by remember(i) { mutableStateOf<String?>("Loading preview…") }
         var controls by remember { mutableStateOf(true) }
         var zoom by remember(i) { mutableFloatStateOf(1f) }
+        var pixelMode by remember(i) { mutableStateOf(false) }
         var pan by remember(i) { mutableStateOf(Offset.Zero) }
+        var viewport by remember { mutableStateOf(IntSize.Zero) }
+        val photo = image ?: tile?.bitmap
+        val actual = photo?.let { actualZoom(it.width, it.height, viewport.width, viewport.height) } ?: 1f
+        var showZoom by remember(i) { mutableStateOf(false) }
+        LaunchedEffect(actual, pixelMode) {
+            if (pixelMode && viewport != IntSize.Zero && photo != null) {
+                zoom = actual
+                pan = Offset.Zero
+            }
+        }
+        LaunchedEffect(zoom) {
+            if (zoom != 1f) {
+                showZoom = true
+                delay(900)
+            }
+            showZoom = false
+        }
         LaunchedEffect(i) {
             ui.whileVisible {
                 if (image != null) return@whileVisible
@@ -187,23 +209,18 @@ fun Album.Viewer(i: Int, total: Int) {
             }
         }
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-            Column(Modifier.safeDrawingPadding()) {
-                if (controls) ViewerHeader(
-                    name = tile?.name ?: "Photo ${i + 1}",
-                    status = status,
-                    chosen = i in selected,
-                    selectable = enabled && tile?.photo == true,
-                    close = { viewing = null },
-                    toggle = { toggleSelection(i) },
-                )
-                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
+            Box(Modifier.safeDrawingPadding().fillMaxSize()) {
+                Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.clipToBounds()
                     .semantics {
                         onClick(if (controls) "Hide controls" else "Show controls") {
                             controls = !controls
                             true
                         }
                     }
-                    .pointerInput(i) {
+                    .pointerInput(i, viewport) {
+                        val taps = CoroutineScope(currentCoroutineContext())
+                        var pending: Job? = null
+                        var previous = Offset.Zero
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             var farthest = 0f
@@ -217,6 +234,7 @@ fun Album.Viewer(i: Int, total: Int) {
                                 elapsed = finger.uptimeMillis - down.uptimeMillis
                                 farthest = maxOf(farthest, (finger.position - down.position).getDistance())
                                 if (event.changes.size > 1) {
+                                    pending?.cancel()
                                     multiple = true
                                     navigating = false
                                 }
@@ -224,16 +242,36 @@ fun Album.Viewer(i: Int, total: Int) {
                                 if (navigating) {
                                     swipe += delta
                                 } else if (multiple || farthest > viewConfiguration.touchSlop) {
-                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 8f)
-                                    val x = size.width * (zoom-1)/2
-                                    val y = size.height * (zoom-1)/2
+                                    val bitmap = image ?: visibleTile(i)?.bitmap
+                                    val ratio = bitmap?.let { actualZoom(it.width, it.height, size.width, size.height) } ?: 1f
+                                    if (multiple) {
+                                        pixelMode = false
+                                        zoom = (zoom * event.calculateZoom()).coerceIn(1f, maxOf(8f, ratio))
+                                        controls = zoom == 1f
+                                    }
+                                    val x = ((bitmap?.width ?: 0) * zoom / ratio - size.width).coerceAtLeast(0f) / 2
+                                    val y = ((bitmap?.height ?: 0) * zoom / ratio - size.height).coerceAtLeast(0f) / 2
                                     pan = Offset((pan.x+delta.x).coerceIn(-x,x),(pan.y+delta.y).coerceIn(-y,y))
                                 }
                                 event.changes.forEach { it.consume() }
                             } while (event.changes.any { it.pressed })
                             if (isViewerTap(multiple, farthest, elapsed, viewConfiguration.touchSlop,
                                     viewConfiguration.longPressTimeoutMillis)) {
-                                controls = !controls
+                                val double = pending?.isActive == true &&
+                                    (down.position - previous).getDistance() < 48.dp.toPx()
+                                pending?.cancel()
+                                previous = down.position
+                                if (double) {
+                                    pixelMode = zoom == 1f && !pixelMode
+                                    if (!pixelMode) zoom = 1f
+                                    pan = Offset.Zero
+                                    controls = !pixelMode
+                                } else {
+                                    pending = taps.launch {
+                                        delay(viewConfiguration.doubleTapTimeoutMillis)
+                                        controls = !controls
+                                    }
+                                }
                             } else if (navigating && kotlin.math.abs(swipe.x) > maxOf(60.dp.toPx(), kotlin.math.abs(swipe.y))) {
                                 move(if (swipe.x < 0) 1 else -1)
                             }
@@ -245,13 +283,27 @@ fun Album.Viewer(i: Int, total: Int) {
                         })
                     }
                 }
-                if (controls) ViewerNavigation(
-                    index = i,
-                    total = total,
-                    zoomed = zoom > 1f,
-                    fit = { zoom = 1f; pan = Offset.Zero },
-                    move = ::move,
+                if (showZoom) Text(
+                    "${(zoom / actual * 100).roundToInt()}%",
+                    Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .7f), MaterialTheme.shapes.medium).padding(10.dp)
                 )
+                if (controls) ViewerHeader(
+                    name = tile?.name ?: "Photo ${i + 1}",
+                    status = status,
+                    chosen = i in selected,
+                    selectable = enabled && tile?.photo == true,
+                    close = { viewing = null },
+                    toggle = { toggleSelection(i) },
+                )
+                if (controls) Box(Modifier.align(Alignment.BottomCenter)) {
+                    ViewerNavigation(
+                        index = i,
+                        total = total,
+                        zoomed = zoom != 1f,
+                        fit = { pixelMode = false; zoom = 1f; pan = Offset.Zero },
+                        move = ::move,
+                    )
+                }
             }
         }
     }

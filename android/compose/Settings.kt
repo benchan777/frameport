@@ -40,9 +40,10 @@ fun Ui.Folder() {
     if (choose)
         AlertDialog(
             { choose = false },
-            title = { Text("Save photos to") },
+            title = { Text("Import folder") },
             text = {
                 Column {
+                    Hint("Current folder · $folder")
                     TextButton({ destination("downloads") }) { Text("Downloads/Frameport") }
                     TextButton({ destination("choose") }) { Text("Choose a folder…") }
                 }
@@ -105,7 +106,7 @@ fun Ui.LocationCard() {
                 )
                 if (panel != "Location sharing")
                     IconButton({ go("Location sharing") }) {
-                        Icon(Icons.Default.Settings, "Location sharing settings")
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.tune), "Location sharing settings")
                     }
             }
             if (active) {
@@ -131,14 +132,15 @@ fun Ui.LogBlock(label: String, text: String) {
 
 @Composable
 fun Ui.Preferences() {
-    var usage by remember { mutableStateOf("Measuring…") }
+    val settingsScroll = rememberScrollState()
+    var usage by remember { mutableLongStateOf(-1L) }
     var clear by remember { mutableStateOf(false) }
     var interval by remember { mutableStateOf(JSONObject()) }
     var wake by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     LaunchedEffect(panel, logs) {
-        if (panel == "Settings") usage = (api("thumbUsage") as Number).mb()
+        if (panel == "Settings") usage = (api("thumbUsage") as Number).toLong()
         if (panel == "Diagnostics") {
             if (logs) {
                 task = obj("backupStatus")
@@ -163,24 +165,25 @@ fun Ui.Preferences() {
         }
     }
     key(panel) {
-        Page {
+        Page(if (panel == "Settings") settingsScroll else rememberScrollState()) {
             when (panel) {
                 "Settings" -> {
-                    Title("Appearance")
+                    Title("General")
+                    Hint("Appearance")
                     Group {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for ((id, label) in
-                                listOf("auto" to "System", "light" to "Light", "dark" to "Dark")) {
-                                FilterChip(
-                                    theme == id,
-                                    {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf("auto" to "System", "light" to "Light", "dark" to "Dark").forEachIndexed { index, (id, label) ->
+                                SegmentedButton(
+                                    selected = theme == id,
+                                    shape = SegmentedButtonDefaults.itemShape(index, 3),
+                                    onClick = {
                                         launchUi {
                                             api("appearance", "Theme" to id)
                                             theme = id
                                             feedback("tick")
                                         }
                                     },
-                                    { Text(label) },
+                                    label = { Text(label) },
                                 )
                             }
                         }
@@ -205,7 +208,7 @@ fun Ui.Preferences() {
                             )
                         }
                     }
-                    Title("Camera connection")
+                    Title("Connection")
                     Group {
                         if (native.canSaveWifi())
                             Line(
@@ -235,29 +238,34 @@ fun Ui.Preferences() {
                         Line("Organize by shooting date", "Year / YYYY-MM-DD. Undated photos stay in the selected folder.") {
                             Switch(dateFolders, { option("dateFolders",it) { dateFolders = it } },enabled = !transfer)
                         }
-                        Line("Thumbnail cache", usage) {
+                        Line("Thumbnail cache", if (usage < 0) "Measuring…" else "${(usage / 1048576.0).pretty()} of 128 MiB") {
                             TextButton({ clear = true }, enabled = !transfer) { Text("Clear") }
                         }
+                        if (usage >= 0) LinearProgressIndicator(
+                            progress = { (usage / (128f * 1048576)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    FilledTonalButton({ go("Diagnostics") }, Modifier.fillMaxWidth()) {
-                        Text("Diagnostics")
+                    Title("Advanced")
+                    CompactGroup { PreferenceLink("Diagnostics") }
+                    Title("About")
+                    CompactGroup {
+                        Line("Frameport", BuildConfig.VERSION_NAME)
+                        PreferenceLink("Open-source licenses")
                     }
-                    Group {
-                        Fold("Frameport · ${BuildConfig.VERSION_NAME}") {
-                            var notices by remember { mutableStateOf("") }
-                            LaunchedEffect(Unit) {
-                                notices =
-                                    withContext(Dispatchers.IO) {
-                                        host.assets.open("Notices.txt").bufferedReader().use {
-                                            it.readText()
-                                        }
-                                    }
+                }
+                "Open-source licenses" -> {
+                    var notices by remember { mutableStateOf("") }
+                    LaunchedEffect(Unit) {
+                        notices =
+                            withContext(Dispatchers.IO) {
+                                host.assets.open("Notices.txt").bufferedReader().use {
+                                    it.readText()
+                                }
                             }
-                            Hint("Android · Open source notices")
-                            SelectionContainer {
-                                Text(notices, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+                    }
+                    SelectionContainer {
+                        Text(notices, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 "Location sharing" -> {
@@ -434,7 +442,7 @@ fun Ui.Preferences() {
                     clear = false
                     launchUi {
                         api("clearThumbs")
-                        usage = (api("thumbUsage") as Number).mb()
+                        usage = (api("thumbUsage") as Number).toLong()
                     }
                 }) {
                     Text("Clear")
@@ -442,4 +450,13 @@ fun Ui.Preferences() {
             },
             dismissButton = { TextButton({ clear = false }) { Text("Cancel") } },
         )
+}
+
+@Composable
+private fun Ui.PreferenceLink(destination: String) {
+    Row(Modifier.fillMaxWidth().clickable { go(destination) }.heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(destination, Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+    }
 }
