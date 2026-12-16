@@ -144,6 +144,18 @@ struct PhotoViewer: View {
                 }.disabled(tile?.photo != true)
             }.overlay { Text(tile?.name ?? "Photo \(i+1)").lineLimit(1).bold().padding(.horizontal,110) }
                 .frame(height:40).padding(.horizontal,14)
+                .overlay(alignment:.bottom) {
+                    if status == "Loading preview…" {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .controlSize(.small)
+                            .tint(.white.opacity(0.8))
+                            .frame(width:96, height:2)
+                            .clipped()
+                            .accessibilityLabel(status)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .opacity(controls ? 1 : 0).allowsHitTesting(controls)
             ZStack {
                 Color.black
@@ -159,8 +171,7 @@ struct PhotoViewer: View {
                     .keyboardShortcut(.rightArrow,modifiers:[]).disabled(i+1>=model.count)
             }.frame(maxWidth:.infinity).frame(height:40)
             .overlay(alignment:.leading) {
-                if status == "Loading preview…" { ProgressView().controlSize(.small).accessibilityLabel(status) }
-                else if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                if !status.isEmpty && status != "Loading preview…" { Text(status).font(.caption).foregroundStyle(.secondary) }
             }
             .overlay(alignment:.trailing) {
                 HStack(spacing:12) {

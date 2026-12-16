@@ -22,7 +22,7 @@ import SwiftUI
     zoom.zoom(0.01)
     precondition(zoom.scale == 1 && zoom.offset == .zero)
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.53.0")
+    precondition(prefs["version"].string == "0.53.1")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }

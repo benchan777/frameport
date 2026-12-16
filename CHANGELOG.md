@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.1 · Mac prerelease
+
+- The Mac viewer now shows a thin loading bar below the filename while fetching a larger preview, matching Android.
+
 ## 0.53.2 · Android prerelease
 
 - Camera Stats and Backup & Restore can wake a paired X-E5 from sleep or standby. If Bluetooth registration fails with GATT 133, Frameport can reconnect once to the same camera before file operations begin. Active transfers are never replayed.
