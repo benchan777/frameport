@@ -2,6 +2,7 @@ package app.frameport;
 
 import androidx.activity.ComponentActivity;
 import android.content.*;
+import android.app.*;
 import android.os.*;
 import android.view.*;
 
@@ -88,6 +89,25 @@ public final class Main extends ComponentActivity {
     void resumeAfterGallery(){
         // The BLE close callback handles a final read still in flight.
         if(current==this && !inGallery && !ble.busyForLocation())LocationShare.resumeGallery();
+    }
+    void prepareImportAlerts() {
+        if(Build.VERSION.SDK_INT>=33 && visible && checkSelfPermission(POST_NOTIFICATIONS)!=0
+                && !prefs.getBoolean("importAsked",false) && !prefs.getBoolean("geoAsked",false)){
+            prefs.edit().putBoolean("importAsked",true).apply();
+            requestPermissions(new String[]{POST_NOTIFICATIONS},54);
+        }
+    }
+    void importComplete(String text) {
+        if(visible || (Build.VERSION.SDK_INT>=33 && checkSelfPermission(POST_NOTIFICATIONS)!=0))return;
+        try {
+            NotificationManager manager=getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel("imports","Completed imports",NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent open=PendingIntent.getActivity(this,54,new Intent(this,Main.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            manager.notify(54,new Notification.Builder(this,"imports")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Frameport · Import complete")
+                .setContentText(text).setContentIntent(open).setAutoCancel(true).build());
+        } catch(SecurityException ignored) { /* Notification permission changed. */ }
     }
     private boolean geoPermission,visible,geoReady;
     @Override protected void onStart(){super.onStart();visible=true;screen.previewVisibility(true);}
@@ -262,6 +282,7 @@ public final class Main extends ComponentActivity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
+        if(code==54)return;
         if(code==52||code==53){
             if(!geoPermission)return;
             geoPermission=false;

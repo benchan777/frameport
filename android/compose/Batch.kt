@@ -41,7 +41,14 @@ class Batch(val album: Album, private val ids: List<Int>) {
     private var token = 0
     private var index by mutableIntStateOf(-1)
 
+    private var elapsed by mutableLongStateOf(0)
+    fun active(i:Int) = ui.transfer && index >= 0 && position(index) == i
+    val progress: Float get() = if(file.size > 0) (file.received.toFloat()/file.size).coerceIn(0f,1f) else 0f
+
     fun start() {
+        ui.recentImport = ""
+        ui.host.prepareImportAlerts()
+        val batchStart = android.os.SystemClock.elapsedRealtime()
         ui.transfer = true
         ui.feedback("bulk")
         ui.launchUi {
@@ -103,7 +110,14 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 message = e.message.orEmpty()
                 if (e.offline) album.offline = true
             } finally {
+                elapsed = (android.os.SystemClock.elapsedRealtime() - batchStart)/1000
                 ui.transfer = false
+                if (done == ids.size && done > 0) {
+                    ui.recentFolder = ui.folder
+                    ui.recentImport = (if (done == 1) "1 photo imported" else "$done photos imported") +
+                        " · " + savedBytes.mb() + " · " + elapsed/60 + "m " + elapsed%60 + "s"
+                    ui.host.importComplete(ui.recentImport)
+                }
                 if (untracked > 0) ui.toast("$untracked saved without import history")
                 ui.feedback(if (done == ids.size) "success" else if (stopping) "tap" else "failure")
                 ui.api(
@@ -158,9 +172,28 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 confirmValueChange = { it != SheetValue.Hidden || !ui.transfer },
             )
         ModalBottomSheet(::dismiss, sheetState = sheet) {
+            if (!running && done == ids.size && done > 0) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Check, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                    Title("Import complete")
+                    Text(ui.recentImport)
+                    Hint("Saved to " + ui.recentFolder)
+                    if (untracked > 0) Hint("$untracked saved without import history")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton({ ui.launchUi { ui.api("show") } }) { Text("Open folder") }
+                        Button(::dismiss) { Text("Done") }
+                    }
+                }
+                return@ModalBottomSheet
+            }
+            @Composable
+            fun Reading(value:String) {
+                if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings="tnum"), color=MaterialTheme.colorScheme.onSurface)
+            }
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Title(
                     when {
@@ -173,13 +206,13 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        Hint("$done of ${ids.size} saved · ${savedBytes.mb()}")
+                        Reading("$done of ${ids.size} saved · ${savedBytes.mb()}")
                     }
                     Title("${(overall*100).toInt()}%")
                 }
                 LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
                 if (running && !stopping) {
-                    Hint(
+                    Reading(
                         when (val seconds = overallSeconds) {
                             null -> "Estimating time remaining…"
                             0L -> "Finishing import…"
@@ -202,8 +235,8 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     }
                     Column(Modifier.weight(1f)) {
                         Title(file.name.ifEmpty { "Preparing…" })
-                        if (size > 0) Hint("${n.mb()} of ${size.mb()}")
-                        if (rate > 0) Hint("${rate.pretty()} MB/s")
+                        if (size > 0) Reading("${n.mb()} of ${size.mb()}")
+                        if (rate > 0) Reading("${rate.pretty()} MB/s")
                     }
                 }
                 if (size > 0) {
@@ -211,7 +244,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     if (running && !stopping && rate > 0 && rate.isFinite()) {
                         val remaining =
                             kotlin.math.ceil((size - n).coerceAtLeast(0) / 1e6 / rate).toLong()
-                        Hint("About $remaining s left for this photo")
+                        Reading("About $remaining s left for this photo")
                     }
                 }
                 Hint(message)
@@ -226,10 +259,6 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         Text("Stop import")
                     }
                 } else {
-                    if (ui.logs)
-                        TextButton({ ui.launchUi { ui.copy(ui.api("transferLog").toString()) } }) {
-                            Text("Copy last photo log")
-                        }
                     Button(::dismiss, Modifier.fillMaxWidth()) { Text("Done") }
                 }
             }

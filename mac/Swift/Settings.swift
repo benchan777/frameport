@@ -11,7 +11,7 @@ struct NativeSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static func contentHeight(_ section: Int) -> CGFloat {
         switch section {
-        case 0: return 230
+        case 0: return 322
         case 1: return 358
         default: return 410
         }
@@ -90,6 +90,12 @@ struct NativeSettings: View {
                         Section("Connection") {
                             Toggle("Open the gallery automatically",isOn:preference("autoGallery",\.autoGallery))
                             Toggle("Return to previous Wi-Fi after disconnecting",isOn:preference("restore",\.restore))
+                        }
+                        Section("About") {
+                            LabeledContent("Frameport",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")
+                            Button("Open-source licenses") {
+                                if let url = Bundle.main.url(forResource:"Notices",withExtension:"txt") { NSWorkspace.shared.open(url) }
+                            }
                         }
                     }
                 }

@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.3 · Mac and Android prereleases
+
+- Aligned connection messages, elapsed timers, gallery loading placeholders, current-file progress, completion summaries and recent import shortcuts. Background alerts depend on notification permission.
+- Mac adds adaptive default thumbnail sizing, Select page, a zoom overlay, current-photo thumbnails, Dock progress and About information in Settings.
+- Android adds a contextual range selection action alongside import on tall screens, tighter spacing and a simplified success sheet with Open folder.
+- Camera communication and transfer timing are unchanged.
+
 ## 0.53.2 · Mac prerelease
 
 - Camera Stats and Backup & Restore can wake the remembered X-E5 from sleep or standby and reconnect once after a temporary registration failure. Recovery never repeats a transfer already in progress.

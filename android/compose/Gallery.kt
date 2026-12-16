@@ -169,7 +169,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
     var columns by remember { mutableIntStateOf(host.prefs.getInt("galleryColumns", 3).coerceIn(2, 4)) }
     var sizing by remember { mutableStateOf(false) }
     val enabled = a.enabled
-    val count = a.selected.size
+    val count = if (transfer) 0 else a.selected.size
+    val shortWindow = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
     val active = a.viewing == null && !a.checking && panel == "" && !closing && !transfer && !a.offline
     LaunchedEffect(a.page) { grid.scrollToItem(0) }
     LaunchedEffect(a.refresh, closing, a.offline) {
@@ -294,11 +295,11 @@ fun Ui.Gallery(gridModifier: Modifier) {
     }
     a.viewing?.let { a.Viewer(it,total) }
     Header(
-        if (count > 0) "$count selected" else "$total items",
+        galleryHeading(total,count,transfer,a.scanning),
         if (count > 0) ({ a.clear() }) else null,
         selection = count > 0,
     ) {
-        TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
+        if (!transfer) TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
             Text("Select page")
         }
         Box {
@@ -341,14 +342,14 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         sheet = "status"
                     }
                     .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     when {
-                        closing -> "Disconnecting…"
+                        closing -> closeStage
                         a.offline -> "Connection lost"
                         else -> "X-E5 · Connected"
                     },
@@ -381,12 +382,12 @@ fun Ui.Gallery(gridModifier: Modifier) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (count == 0) a.FormatFilter(Modifier.weight(1f))
-        else {
+        if (count == 0 || !shortWindow) a.FormatFilter(Modifier.weight(1f))
+        if (count > 0 && shortWindow) {
             val span = selectionGap(a.beforeDrag ?: a.selected)
             AssistChip(
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Select photos in between" },
@@ -414,19 +415,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
     a.LibraryActions()
     if (total == 0 && a.rows != null) {
         Text("No matching photos", Modifier.padding(16.dp))
-    } else if (total == 0) {
-        var cover by remember { mutableStateOf<ImageBitmap?>(null) }
-        val source = (g as? GalleryReply)?.image
-        LaunchedEffect(source) { whileVisible { cover = decode(source) } }
-        Column(Modifier.padding(20.dp)) {
-            Title(
-                if (a.scanning) g.s("stage").ifEmpty { "Reading photo list…" }
-                else "No photos received"
-            )
-            Hint(g.o("raw").s("Status"))
-            cover?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 160.dp)) }
-        }
+    } else if (total == 0 && !a.scanning) {
+        Title("No photos received")
     }
+    if (a.scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
     // All visible placeholders share one animation, read only during drawing.
     val loading = (start until end).any { a.visibleTile(it) == null }
     val pulse = if (loading) rememberInfiniteTransition(label = "Loading photos").animateFloat(
@@ -441,6 +433,11 @@ fun Ui.Gallery(gridModifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (a.scanning && total == 0) {
+            items(PAGE_SIZE) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(14.dp)))
+            }
+        }
         items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
             val i = offset + start
             val tile = a.visibleTile(i)
@@ -464,7 +461,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
-                        Modifier.fillMaxWidth().aspectRatio(1f),
+                        Modifier.fillMaxWidth().aspectRatio(1.18f),
                         contentAlignment = Alignment.Center,
                     ) {
                         val thumbnailAlpha by animateFloatAsState(
@@ -485,6 +482,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
                                 }
                             }
                         }
+                        a.batch?.let { batch ->
+                            if (batch.active(i)) LinearProgressIndicator({ batch.progress },
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp))
+                        }
                         if (chosen)
                             Surface(
                                 Modifier.align(Alignment.TopEnd).padding(5.dp),
@@ -497,7 +498,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     Text(
                         tile?.name ?: " ",
                         Modifier.padding(4.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         minLines = 2, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
@@ -505,7 +506,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
             }
         }
     }
-    val shortWindow = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
     @Composable
     fun ImportButton(modifier: Modifier) {
         Button(
@@ -568,8 +568,19 @@ fun Ui.Gallery(gridModifier: Modifier) {
         }
         if (count > 0 && shortWindow) ImportButton(Modifier.weight(4f))
     }
-    if (count > 0 && !shortWindow)
-        ImportButton(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+    if (count > 0 && !shortWindow) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val span = selectionGap(a.beforeDrag ?: a.selected)
+            OutlinedButton(
+                { span?.let { a.range(it) } },
+                Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "Select photos in between" },
+                enabled = enabled && span != null,
+                contentPadding = PaddingValues(6.dp)
+            ) { Text("Select between") }
+            ImportButton(Modifier.weight(1.2f))
+        }
+    }
     if (sheet != "")
         ModalBottomSheet({ sheet = "" }) {
             Column(

@@ -75,7 +75,7 @@ struct MainView: View {
                         if model.offline { Text("Offline") }
                         else {
                             Meter(reading:model.signal,bluetooth:true,compact:true,context:model.origin)
-                            Meter(reading:model.wifi,bluetooth:false,compact:true,context:model.radio["Network"].string)
+                            Meter(reading:model.wifi,bluetooth:false,compact:true,context:[model.radio["Network"].string,model.radio["RAW"]["Status"].string].filter { !$0.isEmpty }.joined(separator:"\n"))
                         }
                         Button("Disconnect",action:model.leave).disabled(model.importing)
                     }.controlSize(.small).padding(.horizontal,4)

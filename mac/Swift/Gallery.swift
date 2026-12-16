@@ -265,13 +265,17 @@ struct ImportPanel: View {
         let rate = p["rate"].raw as? Double ?? 0
         let size = p["size"].int, received = p["received"].int
         let fraction = min(1,Double(received)/Double(max(1,size)))
-        let overall = min(1,(Double(model.done)+fraction)/Double(max(model.total,1)))
+        let overall = min(0.999,(Double(model.done)+fraction)/Double(max(model.total,1)))
         VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text(model.total == 1 ? "Importing 1 photo" : "Importing \(model.total) photos").bold()
+                Spacer()
+                Button(model.stopped ? "Stopping…" : "Stop import", role:.destructive) { model.stopped = true }.disabled(model.stopped)
+            }
             HStack {
                 Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes)) · \(Int(overall*100))%").font(.headline)
                 Spacer()
                 Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.headline)
-                Button(model.stopped ? "Stopping…" : "Stop import", role:.destructive) { model.stopped = true }.disabled(model.stopped)
             }
             ProgressView(value:overall).controlSize(.large).accessibilityLabel("Overall import")
             Divider()

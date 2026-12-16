@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun galleryHeadingSeparatesLoadingSelectionAndTransfer() {
+        assertEquals("Loading photos…", galleryHeading(0,0,false,true))
+        assertEquals("0 photos", galleryHeading(0,0,false,false))
+        assertEquals("1 photo", galleryHeading(1,0,false,true))
+        assertEquals("2 selected", galleryHeading(824,2,false,false))
+        assertEquals("Importing…", galleryHeading(824,2,true,false))
+        assertEquals("Importing…", galleryHeading(824,0,true,false))
+    }
+
     @Test fun signalAndWakeLabelsMatchMac() {
         assertEquals("Strong", signalQuality(-65, true))
         assertEquals("Good", signalQuality(-80, true))

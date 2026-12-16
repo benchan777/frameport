@@ -154,6 +154,10 @@ import SwiftUI
             "Link":"Bluetooth connected","Join":["Stage":stage,"Busy":busy] as [String:Any],
             "RAW":["Status":"RAW transfer acknowledged","Confirmed":true] as [String:Any]] as [String:Any])
     }
+    let receipt = Receipt(count:2,size:2000,seconds:72,folder:"/tmp")
+    precondition(receipt.title == "2 photos imported" && receipt.detail.hasSuffix("1m 12s"))
+    network("scan",busy:true)
+    precondition(session.detail == "Looking for your camera’s network…")
     network("address",busy:true)
     session.wifi = Value(["dbm":-55])
     precondition(session.activeStep == 1 && !session.showNetworkActions && !session.showGalleryAction && !session.waitingForUser)

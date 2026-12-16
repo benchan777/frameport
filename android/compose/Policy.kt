@@ -60,7 +60,7 @@ fun stepTitle(step: Int, stage: Int, failed: Boolean, waiting: Boolean, auto: Bo
         failed ->
             listOf("Check Bluetooth", "Wi-Fi connection failed", "Couldn’t open gallery")[step]
         waiting -> idle[step]
-        else -> listOf("Connecting to X-E5", "Joining camera Wi-Fi", "Opening gallery")[step]
+        else -> listOf("Connecting over Bluetooth", "Joining camera Wi-Fi", "Opening gallery")[step]
     }
 }
 
@@ -219,3 +219,12 @@ fun signalQuality(dbm: Int, bluetooth: Boolean) = when {
 fun actualZoom(width: Int, height: Int, viewportWidth: Int, viewportHeight: Int): Float =
     maxOf(width.toFloat() / viewportWidth.coerceAtLeast(1),
           height.toFloat() / viewportHeight.coerceAtLeast(1))
+
+internal fun galleryHeading(total:Int, selected:Int, transferring:Boolean, loading:Boolean):String =
+    when {
+        transferring -> "Importing…"
+        selected > 0 -> "$selected selected"
+        total == 0 && loading -> "Loading photos…"
+        total == 1 -> "1 photo"
+        else -> "$total photos"
+    }

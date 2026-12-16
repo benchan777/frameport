@@ -55,6 +55,7 @@ class Connection(val ui: Ui) {
             manual = !quick
             if (quick) join = true
             feedback()
+            recentImport = ""
             connecting = true
             radio = JSONObject()
             galleryError = ""
@@ -150,6 +151,8 @@ class Connection(val ui: Ui) {
         with(ui) {
             if (closing || opening || transfer) return@with
             val quick = !manual
+            val wasGallery = gallery != null
+            closeStage = "Closing camera session…"
             closing = true
             feedback()
             launchUi {
@@ -158,7 +161,9 @@ class Connection(val ui: Ui) {
                     if (gallery != null) api("disconnect")
                 } finally {
                     try {
+                        closeStage = "Disconnecting from X-E5…"
                         api("stop")
+                        if (wasGallery && !retry) toast("Disconnected successfully")
                     } finally {
                         connecting = false
                         gallery = null
@@ -220,7 +225,7 @@ private fun ConnectionStep(
                     )
                 }
             }
-            .heightIn(min = if (index == 2) 36.dp else if (stage < 0) 48.dp else 60.dp),
+            .heightIn(min = if (index == 2) 36.dp else if (stage < 0) 48.dp else 52.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
@@ -239,7 +244,7 @@ private fun ConnectionStep(
             }
         }
         Column(
-            Modifier.weight(1f).padding(bottom = if (index < 2) 16.dp else 0.dp),
+            Modifier.weight(1f).padding(bottom = if (index < 2) 10.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Box(Modifier.heightIn(min = 28.dp), contentAlignment = Alignment.CenterStart) {
@@ -278,6 +283,12 @@ fun Ui.Home() {
     Page {
         Group {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painterResource(R.drawable.camera),
+                    null,
+                    Modifier.fillMaxWidth(.43f).aspectRatio(1.59f),
+                )
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Hint("FUJIFILM   /   X-E5")
                     Text(
@@ -286,11 +297,6 @@ fun Ui.Home() {
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Image(
-                    painterResource(R.drawable.camera),
-                    null,
-                    Modifier.fillMaxWidth(.43f).aspectRatio(1.59f),
-                )
             }
             HorizontalDivider()
             if (!connecting)
@@ -312,8 +318,13 @@ fun Ui.Home() {
                     else -> false
                 }
             LaunchedEffect(failed) { if (failed) feedback("failure") }
-            val detail =
-                connectionDetail(
+            val detail = when {
+                closing -> closeStage
+                !failed && !waiting && stage == 1 && network.isBlank() -> "Starting camera Wi-Fi…"
+                !failed && !waiting && stage == 1 && j.s("Stage") == "address" -> "Finishing Wi-Fi setup…"
+                !failed && !waiting && stage == 1 && j.s("Stage") == "scan" -> "Looking for your camera’s network…"
+                !failed && !waiting && stage == 1 && network.isNotBlank() -> "Joining $network… If Android asks, select the camera network and stay connected."
+                else -> connectionDetail(
                     stage,
                     closing,
                     opening,
@@ -324,6 +335,7 @@ fun Ui.Home() {
                     j.s("Message"),
                     c.galleryError,
                 )
+            }
             @Composable
             fun galleryAction() {
                 Button(
@@ -342,6 +354,18 @@ fun Ui.Home() {
                         }
                         if (i == 1 && network.isNotEmpty()) SelectionContainer { Hint("Camera network · $network") }
                         if (i == stage) {
+                            if (!waiting && !failed && !closing) {
+                                var elapsed by remember(stage) { mutableIntStateOf(0) }
+                                LaunchedEffect(stage) {
+                                    val begin = android.os.SystemClock.elapsedRealtime()
+                                    delay(10000)
+                                    while (isActive) {
+                                        elapsed = ((android.os.SystemClock.elapsedRealtime()-begin)/1000).toInt()
+                                        delay(1000)
+                                    }
+                                }
+                                if (elapsed >= 10) Hint("${elapsed}s elapsed")
+                            }
                             if (detail != stepTitle(i, stage, failed, waiting, auto) + "…")
                                 Hint(detail)
                             if (i == 0 && r.b("CanPair") && !failed && !detail.contains("code", true))
@@ -370,7 +394,7 @@ fun Ui.Home() {
                                         }
                                     )
                                 }
-                            if (i == 2 && !opening && (c.manual || network.isNotEmpty()))
+                            if (i == 2 && !busy && (waiting || failed || c.manual))
                                 galleryAction()
                             if (i == 0 && r.b("CanPair") && c.manual)
                                 Button({ launchUi { api("pair") } }) { Text("Pair") }
@@ -437,18 +461,30 @@ fun Ui.Home() {
                         Text("Fast connect")
                     }
             } else {
-                if (logs) TextButton({ go("Diagnostics") }) { Text("Connection diagnostics") }
+                if (!failed) Fold("Connection diagnostics") {
+                    listOf(r.s("Message"), j.s("Message"), r.o("RAW").s("Status"))
+                        .filter { it.isNotBlank() }.distinct().forEach { Hint(it) }
+                    if (logs) TextButton({ go("Diagnostics") }) { Text("View logs") }
+                } else if (logs) TextButton({ go("Diagnostics") }) { Text("View logs") }
                 OutlinedButton(
                     { c.stop() },
                     Modifier.fillMaxWidth(),
                     enabled = !opening && !closing,
                 ) {
-                    Text("Stop")
+                    Text("Cancel")
                 }
             }
-            if (connecting && stage != 2 && (c.manual || network != "")) galleryAction()
+            if (connecting && stage != 2 && !busy && (c.manual || (waiting || failed) && network != "")) galleryAction()
         }
         if (!connecting) {
+            if (recentImport.isNotBlank()) {
+                LaunchedEffect(recentImport) { delay(9000); recentImport = "" }
+                CompactGroup {
+                    Line(recentImport, recentFolder) {
+                        if (folder == recentFolder) TextButton({ launchUi { api("show") } }) { Text("Open folder") }
+                    }
+                }
+            }
             val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

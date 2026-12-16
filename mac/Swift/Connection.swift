@@ -93,7 +93,7 @@ extension Session {
         if phase == .opening { return "Check your X-E5 for an approval prompt." }
         if setupIssue { return message }
         if joined { return autoGallery ? "Preparing the gallery…" : "Open the gallery when you’re ready." }
-        if radio["Join"]["Stage"].string == "address" { return "Waiting for a network address…" }
+        if radio["Join"]["Stage"].string == "address" { return "Finishing Wi-Fi setup…" }
         if showNetworkActions { return "Join this network in System Settings, then open the gallery." }
         if radio["CanStart"].flag { return manual ? "Start Wi-Fi on your X-E5." : "Starting camera Wi-Fi…" }
         if radio["CanPair"].flag { return "Confirm only matching codes on both devices." }
@@ -183,7 +183,7 @@ struct Connection: View {
     @ViewBuilder var steps: some View {
         VStack(spacing:0) {
             row(0,"antenna.radiowaves.left.and.right","Connect over Bluetooth","Connecting over Bluetooth","Bluetooth connected")
-            row(1,"wifi","Join camera Wi-Fi","Joining camera Wi-Fi","Wi-Fi connected")
+            row(1,"wifi","Join camera Wi-Fi","Joining camera Wi-Fi","Camera Wi-Fi connected")
             row(2,"photo.on.rectangle",model.autoGallery ? "Open gallery automatically" : "Open gallery",
                 model.phase == .opening ? "Opening gallery" : "Open gallery","Gallery connected")
         }

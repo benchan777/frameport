@@ -74,6 +74,9 @@ class Ui(val host: Main, initial: String) {
     var ip by mutableStateOf(DEFAULT_CAMERA_IP)
     var connecting by mutableStateOf(false)
     var opening by mutableStateOf(false)
+    var recentImport by mutableStateOf("")
+    var recentFolder by mutableStateOf("")
+    var closeStage by mutableStateOf("")
     var closing by mutableStateOf(false)
     var gallery by mutableStateOf<JSONObject?>(null)
     var radio by mutableStateOf(JSONObject())
@@ -276,7 +279,7 @@ fun Header(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 60.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (title == "Frameport")

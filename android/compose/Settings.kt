@@ -236,7 +236,6 @@ fun Ui.Preferences() {
                             Switch(restore, { option("restore", it) { restore = it } })
                         }
                     }
-                    LocationCard()
                     Title("Storage")
                     Folder()
                     CompactGroup {
@@ -251,6 +250,7 @@ fun Ui.Preferences() {
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    LocationCard()
                     Title("Advanced")
                     CompactGroup { PreferenceLink("Diagnostics") }
                     Title("About")
