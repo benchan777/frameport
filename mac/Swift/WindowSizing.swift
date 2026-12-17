@@ -60,7 +60,7 @@ struct WindowSizing: NSViewRepresentable {
             guard window != nil, current != gallery || changed else { return }
             pending?.cancel()
             pending = Task { @MainActor [weak self] in
-                try? await Task.sleep(for:.milliseconds(80))
+                if self?.current == gallery { try? await Task.sleep(for:.milliseconds(80)) }
                 guard !Task.isCancelled, let self, let w = self.window,
                       let area = w.screen?.visibleFrame else { return }
                 let switching = self.current != gallery

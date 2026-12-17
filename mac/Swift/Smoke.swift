@@ -28,7 +28,7 @@ import SwiftUI
     precondition(CameraReading.label("usb_insertion_count") == "USB connections")
     precondition(CameraReading.label("IPTC metadata") == "IPTC metadata")
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.53.3")
+    precondition(prefs["version"].string == "0.53.4")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }
@@ -93,13 +93,24 @@ import SwiftUI
         let grid = Session()
         grid.ready = true
         grid.phase = .gallery
+        grid.scanning = true
+        let initial = NSHostingView(rootView:Gallery(model:grid).frame(width:1280,height:900))
+        initial.layoutSubtreeIfNeeded()
+        let placeholders = Set(grid.gridIndices)
+        precondition(placeholders.count == 24)
         grid.summary = Value(["count":814])
+        precondition(grid.gridIndices == 0..<24 && placeholders.isDisjoint(with:grid.gridIndices))
+        initial.layoutSubtreeIfNeeded()
         grid.selection = [0,1]
         if let cg = NSImage(named:"XE5")?.cgImage(forProposedRect:nil,context:nil,hints:nil) {
             for i in 0..<24 {
                 grid.cache(Preview(name:"DSCF\(4715-i).RAF",photo:true,image:cg),at:i)
             }
         }
+        grid.scanning = false
+        initial.layoutSubtreeIfNeeded()
+        precondition(grid.page == 0 && grid.gridIndices.allSatisfy { grid.thumbnail($0)?.image != nil })
+        precondition(Receipt(count:1,size:100,seconds:3,folder:"").detail.hasSuffix(" · 3s"))
         for size in [CGSize(width:560,height:450),CGSize(width:760,height:540),CGSize(width:1280,height:900)] {
             for (panel,session) in [(AnyView(Gallery(model:grid)),grid), (AnyView(Connection(model:model)),model)] {
                 let view = NSHostingView(rootView:VStack(spacing:0) {

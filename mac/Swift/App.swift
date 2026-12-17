@@ -60,11 +60,12 @@ struct MainView: View {
                 if !model.message.isEmpty && !model.importing { Text(model.message).lineLimit(2).textSelection(.enabled) }
                 Gallery(model:model)
             } else {
-                Connection(model:model)
+                Connection(model:model).transition(.opacity)
             }
             Divider()
             GalleryFooter(model:model)
         }
+        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration:0.18),value:model.phase == .leaving)
         .disabled(model.viewing != nil)
         .overlay { if model.viewing != nil { PhotoViewer(model:model) } }
         .background(WindowSizing(gallery:model.phase == .gallery, model:model))

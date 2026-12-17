@@ -140,7 +140,7 @@ struct PhotoViewer: View {
                 Spacer()
                 Button { model.select(i,shift:false) } label: {
                     Label(chosen ? "Selected" : "Select",systemImage:chosen ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(chosen ? Color.accentColor : Color.white)
+                        .font(.headline).imageScale(.large).foregroundStyle(chosen ? Color.accentColor : Color.white)
                 }.disabled(tile?.photo != true)
             }.overlay { Text(tile?.name ?? "Photo \(i+1)").lineLimit(1).bold().padding(.horizontal,110) }
                 .frame(height:40).padding(.horizontal,14)
@@ -180,7 +180,7 @@ struct PhotoViewer: View {
                         .monospacedDigit().help("Fit to window")
                     Button("Zoom in",systemImage:"plus") { transform.zoom(1.5) }.disabled(transform.scale >= 8)
                 }.disabled(shown == nil)
-            }.labelStyle(.iconOnly).padding(.horizontal,20)
+            }.labelStyle(.iconOnly).font(.headline).foregroundStyle(.white).padding(.horizontal,20)
                 .opacity(controls ? 1 : 0).allowsHitTesting(controls)
         }.buttonStyle(.plain).frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black).environment(\.colorScheme,.dark)
         .background {

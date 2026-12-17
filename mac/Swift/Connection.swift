@@ -213,7 +213,7 @@ struct Connection: View {
         return HStack(alignment:.top,spacing:12) {
             ZStack {
                 if skipped { Image(systemName:"minus.circle").foregroundStyle(.secondary) }
-                else if complete { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
+                else if complete { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.accentColor) }
                 else if active && model.setupIssue { Image(systemName:"exclamationmark.circle.fill").foregroundStyle(.orange) }
                 else if active && !model.waitingForUser { ProgressView().controlSize(.small).tint(Color.accentColor) }
                 else { Image(systemName:icon).foregroundStyle(active ? Color.accentColor : .secondary) }
@@ -239,7 +239,7 @@ struct Connection: View {
             }.padding(.bottom,index == 2 ? 0 : 12)
         }.frame(maxWidth:.infinity,minHeight:index == 2 ? 40 : 72,alignment:.topLeading)
         .overlay(alignment:.leading) {
-            if index < 2 { Rectangle().fill(complete ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width:1).padding(.top,29).padding(.bottom,5).padding(.leading,11.5) }
+            if index < 2 { Rectangle().fill(complete ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width:2).padding(.top,29).padding(.bottom,5).padding(.leading,11) }
         }
         .accessibilityElement(children:.contain)
     }

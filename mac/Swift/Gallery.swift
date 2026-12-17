@@ -27,6 +27,8 @@ extension Session {
     var count: Int { rows?.count ?? cameraCount }
     var pages: Int { max(1, (count + 23) / 24) }
     var visible: Range<Int> { min(count,page*24)..<min(count,page*24+24) }
+    // Real photo indices are nonnegative. Never recycle a skeleton as a photo.
+    var gridIndices: Range<Int> { scanning && count == 0 ? -24..<0 : visible }
     var dates: [String:Int] {
         if rows != nil { return observed }
         return observed.merging(summary["dates"].raw as? [String:Int] ?? [:]) { _, indexed in indexed }
@@ -272,25 +274,30 @@ struct ImportPanel: View {
                 Spacer()
                 Button(model.stopped ? "Stopping…" : "Stop import", role:.destructive) { model.stopped = true }.disabled(model.stopped)
             }
-            HStack {
-                Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes)) · \(Int(overall*100))%").font(.headline)
-                Spacer()
-                Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.headline)
+            if model.total > 1 {
+                HStack {
+                    Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes + received)) transferred · \(Int(overall*100))%")
+                    Spacer()
+                    Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.title3.bold())
+                }
+                ProgressView(value:overall).controlSize(.large).accessibilityLabel("Overall import")
+                Divider()
             }
-            ProgressView(value:overall).controlSize(.large).accessibilityLabel("Overall import")
-            Divider()
-            HStack {
+            HStack(spacing:12) {
                 if let i = model.currentPhoto, let image = model.thumbnail(i)?.image {
                     Image(decorative:image,scale:1).resizable().scaledToFit().frame(width:60,height:42)
                 }
-                Text(p["name"].string).lineLimit(1)
-                Spacer()
-                if size > 0 {
-                    Text("\(bytes(received)) of \(bytes(size)) · \(Int(fraction*100))%")
-                    if rate > 0 { Text(String(format:"%.2f MB/s",rate)); Text(eta(Double(size-received)/1e6/rate)) }
+                VStack(alignment:.leading,spacing:3) {
+                    Text(p["name"].string).lineLimit(1).truncationMode(.middle)
+                    if size > 0 {
+                        Text("\(bytes(received)) of \(bytes(size)) · \(Int(fraction*100))%" +
+                             (rate > 0 ? String(format:" · %.2f MB/s",rate) : "")).foregroundStyle(.secondary)
+                    }
                 }
+                Spacer()
+                if rate > 0 && size > 0 { Text(eta(Double(size-received)/1e6/rate)).font(.title3.bold()) }
             }
-            ProgressView(value:fraction).controlSize(.small).accessibilityLabel("Current photo")
+            ProgressView(value:fraction).controlSize(model.total == 1 ? .large : .small).accessibilityLabel("Current photo")
         }.monospacedDigit().padding().background(Color(nsColor:.controlBackgroundColor),in:.rect(cornerRadius:16))
     }
 }
@@ -299,6 +306,12 @@ struct Gallery: View {
     @Bindable var model: Session
     @AppStorage("galleryTileSize") private var preferredSize = 0.0
     private var tileSize: Double { preferredSize > 0 ? preferredSize : model.suggestedSize }
+    @State private var automaticColumns = 6
+    private var columns: [GridItem] {
+        if preferredSize > 0 { return [GridItem(.adaptive(minimum:preferredSize),spacing:12)] }
+        return Array(repeating:GridItem(.flexible(),spacing:12),count:automaticColumns)
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scroll = ScrollPosition(edge:.top)
     var body: some View {
         VStack(spacing:12) {
@@ -316,27 +329,30 @@ struct Gallery: View {
                 ContentUnavailableView(model.rows != nil ? "No matching photos" : model.scanning ? "Reading photo list…" : "No photos received",systemImage:"photo.stack",description:Text(model.summary["stage"].string))
             }
             ScrollView {
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:tileSize),spacing:12)],spacing:14) {
-                    if model.scanning && model.count == 0 {
-                        ForEach(0..<24,id:\.self) { _ in
+                LazyVGrid(columns:columns,spacing:14) {
+                    ForEach(model.gridIndices,id:\.self) { i in
+                        if i < 0 {
                             RoundedRectangle(cornerRadius:10).fill(.secondary.opacity(0.18)).frame(height:tileSize*0.78)
                                 .padding(.bottom,26).accessibilityHidden(true)
+                        } else {
+                            GalleryTile(model:model,i:i,height:tileSize*0.78)
                         }
                     }
-                    ForEach(model.visible,id:\.self) { i in
-                        GalleryTile(model:model,i:i,height:tileSize*0.78)
-                    }
-                }.scrollTargetLayout().padding(4)
+                }.scrollTargetLayout().id(model.gridIndices.lowerBound < 0).padding(4)
             }.onGeometryChange(for:CGSize.self) { $0.size } action: { size in
                 if preferredSize == 0 && !model.importing && size.width > 400 {
-                    let best = (4...8).map { columns -> Double in
-                        let rows = ceil(24 / Double(columns))
-                        return min((size.width - 8) / Double(columns) - 12, (size.height / rows - 46) / 0.78)
-                    }.max() ?? 186
-                    model.suggestedSize = min(280,max(154,best.rounded(.down)))
+                    // Prefer complete rows. Respect the minimum readable width on small screens.
+                    let choices = [2,3,4,6,8].filter { (size.width - 8) / Double($0) - 12 >= 154 }
+                    func fit(_ n:Int) -> Double {
+                        min((size.width - 8) / Double(n) - 12, (size.height / Double(24/n) - 46) / 0.78)
+                    }
+                    let best = choices.max { fit($0) < fit($1) } ?? 2
+                    automaticColumns = best
+                    model.suggestedSize = min(280,max(154,fit(best).rounded(.down)))
                 }
             }.scrollPosition($scroll).onChange(of:model.page) { scroll.scrollTo(edge:.top) }
         }.padding(.horizontal,16).padding(.vertical,10)
+        .animation(reduceMotion ? nil : .easeInOut(duration:0.2),value:model.importing)
         .background {
             if model.viewing == nil, !model.importing, model.checking.isEmpty,
                let i = model.visible.first(where:{ model.selection.contains($0) }) ?? model.selection.min() {
@@ -414,7 +430,7 @@ private struct GalleryTile: View {
                     else if thumb == nil { ProgressView().controlSize(.small) }
                     else { Image(systemName:"photo") }
                 }.frame(height:height).clipShape(.rect(cornerRadius:10))
-                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.body.monospaced())
+                Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.system(size:14,weight:.medium,design:.monospaced)).foregroundStyle(.primary)
             }.padding(5)
             .background(Color.primary.opacity(hovering ? 0.07 : 0),in:.rect(cornerRadius:14))
             .overlay { RoundedRectangle(cornerRadius:14).stroke(selected ? Color.accentColor : .clear,lineWidth:3) }
@@ -438,7 +454,7 @@ private struct GalleryTile: View {
         }
         .overlay(alignment:.topLeading) {
             HStack {
-                if model.files(i).allSatisfy({ model.marked.contains($0) }) { Label("Imported",systemImage:"checkmark.circle.fill").labelStyle(.iconOnly).help("Previously imported") }
+                if model.files(i).allSatisfy({ model.marked.contains($0) }) { Label("Imported",systemImage:"checkmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.secondary).help("Previously imported") }
                 if model.files(i).count > 1 { Text("RAW + JPEG").font(.caption2) }
             }.padding(4).background(.regularMaterial,in:Capsule()).opacity(model.files(i).count > 1 || model.marked.contains(model.source(i)) ? 1 : 0)
         }
@@ -472,7 +488,7 @@ struct GalleryFooter: View {
                 }.foregroundStyle(.secondary).help("Thumbnail size")
             }
         }.overlay {
-            if gallery {
+            if gallery && model.count > 0 {
                 HStack {
                     Button("Previous page",systemImage:"chevron.left") { model.page -= 1 }.disabled(model.page == 0)
                     Text("\(model.page+1) / \(model.pages)").monospacedDigit()

@@ -1,8 +1,6 @@
-Mac 0.53.3 for Apple silicon and macOS Tahoe 26 or later.
+- Fix for blank first-page thumbnails after opening the gallery. Loading placeholders now have separate identities.
+- Balanced automatic gallery layout, clearer filenames and preview controls, and pagination once the count is available.
+- Streamlined single-photo progress, live transferred bytes for batches, clearer estimates and compact completion times.
+- Refined connection steps and earlier window resizing on disconnect.
 
-- Connection steps use accent colors, clearer messages, elapsed time and expandable details.
-- Gallery placeholders, adaptive initial thumbnail sizing, clearer selection labels and temporary zoom feedback.
-- Imports show the current photo, separate batch and file progress, a Dock percentage and a completion summary with Show in Finder. Background alerts require notification permission.
-- Disconnection feedback and a recent import shortcut on the home screen.
-
-This prerelease is ad hoc signed and has no Apple notarization.
+Requires macOS 26. Ad hoc signed, not notarized. Camera verification pending.

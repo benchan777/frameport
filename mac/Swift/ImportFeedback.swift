@@ -8,7 +8,7 @@ struct Receipt: Identifiable {
     let seconds: Int
     let folder: String
     var title: String { count == 1 ? "1 photo imported" : "\(count) photos imported" }
-    var detail: String { "\(bytes(size)) · \(seconds / 60)m \(seconds % 60)s" }
+    var detail: String { bytes(size) + " · " + (seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m \(seconds % 60)s") }
 }
 
 extension Session {
