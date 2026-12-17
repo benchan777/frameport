@@ -59,13 +59,14 @@ internal fun ViewerHeader(
             colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = Color.Gray),
         ) {
             Box(
-                Modifier.size(21.dp).then(
+                Modifier.size(24.dp).then(
                     if (chosen) Modifier.background(scheme.primary, CircleShape)
-                    else Modifier.border(1.5.dp, LocalContentColor.current, CircleShape)
+                    else Modifier.border(2.dp, LocalContentColor.current, CircleShape)
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (chosen) Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = scheme.onPrimary)
+                Icon(Icons.Default.Check, null, Modifier.size(16.dp),
+                    tint = if (chosen) scheme.onPrimary else LocalContentColor.current.copy(alpha = .55f))
             }
         }
     }
@@ -82,13 +83,13 @@ internal fun ViewerNavigation(index: Int, total: Int, zoomed: Boolean, fit: () -
             contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = 0.32f),
         )
         IconButton({ move(-1) }, Modifier.size(48.dp), enabled = index > 0, colors = colors) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous photo", Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous photo", Modifier.size(28.dp))
         }
         Box(Modifier.widthIn(min = 76.dp).weight(1f, fill = false), contentAlignment = Alignment.Center) {
             Text("${index + 1} / $total", style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
         IconButton({ move(1) }, Modifier.size(48.dp), enabled = index + 1 < total, colors = colors) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next photo", Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next photo", Modifier.size(28.dp))
         }
         if (zoomed) {
             TextButton(onClick = fit, modifier = Modifier.heightIn(min = 48.dp),

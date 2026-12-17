@@ -276,10 +276,11 @@ fun Header(
     title: String,
     back: (() -> Unit)? = null,
     selection: Boolean = false,
+    compact: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = if (compact) 48.dp else 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (title == "Frameport")

@@ -276,7 +276,7 @@ struct ImportPanel: View {
             }
             if model.total > 1 {
                 HStack {
-                    Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes + received)) transferred · \(Int(overall*100))%")
+                    Text("\(model.done) of \(model.total) saved · \(bytes(model.savedBytes + (model.done < model.total ? received : 0))) transferred · \(Int(overall*100))%")
                     Spacer()
                     Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.title3.bold())
                 }

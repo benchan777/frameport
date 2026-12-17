@@ -115,7 +115,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 if (done == ids.size && done > 0) {
                     ui.recentFolder = ui.folder
                     ui.recentImport = (if (done == 1) "1 photo imported" else "$done photos imported") +
-                        " · " + savedBytes.mb() + " · " + elapsed/60 + "m " + elapsed%60 + "s"
+                        " · " + savedBytes.mb() + " · " + importDuration(elapsed)
                     ui.host.importComplete(ui.recentImport)
                 }
                 if (untracked > 0) ui.toast("$untracked saved without import history")
@@ -176,8 +176,8 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(androidx.compose.material.icons.Icons.Default.Check, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
-                    Title("Import complete")
-                    Text(ui.recentImport)
+                    Title(ui.recentImport.substringBefore(" · "))
+                    Text(ui.recentImport.substringAfter(" · "))
                     Hint("Saved to " + ui.recentFolder)
                     if (untracked > 0) Hint("$untracked saved without import history")
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -204,23 +204,25 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         else -> "Import interrupted"
                     }
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Reading("$done of ${ids.size} saved · ${savedBytes.mb()}")
-                    }
-                    Title("${(overall*100).toInt()}%")
-                }
-                LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
-                if (running && !stopping) {
-                    Reading(
-                        when (val seconds = overallSeconds) {
-                            null -> "Estimating time remaining…"
-                            0L -> "Finishing import…"
-                            else -> "About $seconds s left overall"
+                if (ids.size > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Reading("$done of ${ids.size} saved · ${(savedBytes + n).mb()} transferred")
                         }
-                    )
+                        Title("${(overall*100).toInt()}%")
+                    }
+                    LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
+                    if (running && !stopping) {
+                        Reading(
+                            when (val seconds = overallSeconds) {
+                                null -> "Estimating time remaining…"
+                                0L -> "Finishing import…"
+                                else -> "About ${importDuration(seconds)} left overall"
+                            }
+                        )
+                    }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,13 +240,24 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         if (size > 0) Reading("${n.mb()} of ${size.mb()}")
                         if (rate > 0) Reading("${rate.pretty()} MB/s")
                     }
+                    if (ids.size == 1) Title("${(part * 100).toInt()}%")
                 }
-                if (size > 0) {
+                if (ids.size == 1) {
+                    LinearProgressIndicator({ part }, Modifier.fillMaxWidth().height(8.dp))
+                    if (running && !stopping) {
+                        val estimate = overallSeconds
+                        Reading(when {
+                            estimate == null -> "Estimating time remaining…"
+                            estimate == 0L -> "Finishing import…"
+                            else -> "About ${importDuration(estimate)} left"
+                        })
+                    }
+                } else if (size > 0) {
                     LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
                     if (running && !stopping && rate > 0 && rate.isFinite()) {
                         val remaining =
                             kotlin.math.ceil((size - n).coerceAtLeast(0) / 1e6 / rate).toLong()
-                        Reading("About $remaining s left for this photo")
+                        Reading("About ${importDuration(remaining)} left for this photo")
                     }
                 }
                 Hint(message)

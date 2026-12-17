@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.4 · Mac and Android prereleases
+
+- Separated Mac gallery placeholders from photo tiles to address a blank first page. Balanced automatic columns while retaining manual thumbnail sizing. Refined window resizing on disconnect.
+- Tightened Android gallery controls, reserved Select between for gaps and gave Import the full row otherwise.
+- Both apps improve connection steps, filename readability, preview controls, imported badges and pagination. Single-photo progress uses one bar, batches include in-flight bytes, and short imports show seconds.
+- Camera communication and transfer timing are unchanged.
+
 ## 0.53.3 · Mac and Android prereleases
 
 - Aligned connection messages, elapsed timers, gallery loading placeholders, current-file progress, completion summaries and recent import shortcuts. Background alerts depend on notification permission.

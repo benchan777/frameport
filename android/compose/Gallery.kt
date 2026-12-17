@@ -298,6 +298,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         galleryHeading(total,count,transfer,a.scanning),
         if (count > 0) ({ a.clear() }) else null,
         selection = count > 0,
+        compact = true,
     ) {
         if (!transfer) TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
             Text("Select page")
@@ -342,7 +343,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         sheet = "status"
                     }
                     .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 itemVerticalAlignment = Alignment.CenterVertically,
@@ -386,13 +387,14 @@ fun Ui.Gallery(gridModifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (count == 0 || !shortWindow) a.FormatFilter(Modifier.weight(1f))
-        if (count > 0 && shortWindow) {
-            val span = selectionGap(a.beforeDrag ?: a.selected)
+        val gap = selectionGap(a.beforeDrag ?: a.selected)
+        if (gap == null || !shortWindow) a.FormatFilter(Modifier.weight(1f))
+        if (gap != null && shortWindow) {
+            val span = gap
             AssistChip(
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Select photos in between" },
-                onClick = { span?.let { a.range(it) } },
-                enabled = enabled && span != null,
+                onClick = { a.range(span) },
+                enabled = enabled,
                 label = { Text("Select between", maxLines = 2) },
             )
         }
@@ -428,7 +430,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
     ) else null
     LazyVerticalGrid(
         GridCells.Fixed(columns),
-        gridModifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).selectAcross(a, grid),
+        gridModifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).selectAcross(a, grid),
         state = grid,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -477,8 +479,13 @@ fun Ui.Gallery(gridModifier: Modifier) {
                             val pair = a.files(i)
                             val saved = pair.count { a.marked[it] == true }
                             if (saved > 0 || pair.size > 1) {
-                                Surface(Modifier.align(Alignment.TopStart).padding(4.dp),shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.surface) {
-                                    Text((if(saved==pair.size) "✓ " else "") + if(pair.size>1) "RAW + JPEG" else "Imported",Modifier.padding(3.dp),style=MaterialTheme.typography.labelSmall)
+                                Surface(Modifier.align(Alignment.TopStart).padding(4.dp),
+                                    shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .91f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (saved == pair.size) Icon(Icons.Default.Check, "Previously imported",
+                                            Modifier.size(20.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurface)
+                                        if (pair.size > 1) Text("RAW + JPEG", Modifier.padding(3.dp), style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
@@ -498,7 +505,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     Text(
                         tile?.name ?: " ",
                         Modifier.padding(4.dp),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         minLines = 2, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
@@ -526,24 +533,26 @@ fun Ui.Gallery(gridModifier: Modifier) {
             Icon(painterResource(R.drawable.folder), "Import folder")
         }
         Spacer(Modifier.weight(1f))
-        IconButton(
-            {
-                feedback("tick")
-                a.page--
-            },
-            enabled = enabled && a.page > 0,
-        ) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page")
-        }
-        Text("${a.page+1} / ${maxOf(1,(total+23)/24)}")
-        IconButton(
-            {
-                feedback("tick")
-                a.page++
-            },
-            enabled = enabled && end < total,
-        ) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
+        if (total > 0) {
+            IconButton(
+                {
+                    feedback("tick")
+                    a.page--
+                },
+                enabled = enabled && a.page > 0,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page")
+            }
+            Text("${a.page+1} / ${maxOf(1,(total+23)/24)}")
+            IconButton(
+                {
+                    feedback("tick")
+                    a.page++
+                },
+                enabled = enabled && end < total,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
+            }
         }
         Spacer(Modifier.weight(1f))
         Box {
@@ -572,10 +581,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val span = selectionGap(a.beforeDrag ?: a.selected)
-            OutlinedButton(
-                { span?.let { a.range(it) } },
+            if (span != null) OutlinedButton(
+                { a.range(span) },
                 Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "Select photos in between" },
-                enabled = enabled && span != null,
+                enabled = enabled,
                 contentPadding = PaddingValues(6.dp)
             ) { Text("Select between") }
             ImportButton(Modifier.weight(1.2f))

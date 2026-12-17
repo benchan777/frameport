@@ -228,3 +228,6 @@ internal fun galleryHeading(total:Int, selected:Int, transferring:Boolean, loadi
         total == 1 -> "1 photo"
         else -> "$total photos"
     }
+
+internal fun importDuration(seconds: Long): String =
+    if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"

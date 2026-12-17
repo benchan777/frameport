@@ -220,7 +220,7 @@ private fun ConnectionStep(
                         line,
                         Offset(x, 30.dp.toPx()),
                         Offset(x, size.height - 2.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
+                        strokeWidth = if (complete) 3.dp.toPx() else 2.dp.toPx(),
                         cap = StrokeCap.Round,
                     )
                 }
@@ -253,7 +253,7 @@ private fun ConnectionStep(
                     fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                     color =
                         when {
-                            current && failed -> tone
+                            current -> tone
                             stage >= 0 && index > stage -> colors.onSurfaceVariant
                             else -> LocalContentColor.current
                         },

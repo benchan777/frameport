@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun conciseImportDuration() {
+        assertEquals("3s", importDuration(3))
+        assertEquals("59s", importDuration(59))
+        assertEquals("1m 0s", importDuration(60))
+        assertEquals("2m 5s", importDuration(125))
+    }
+
     @Test fun galleryHeadingSeparatesLoadingSelectionAndTransfer() {
         assertEquals("Loading photos…", galleryHeading(0,0,false,true))
         assertEquals("0 photos", galleryHeading(0,0,false,false))
