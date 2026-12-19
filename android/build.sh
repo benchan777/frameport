@@ -24,6 +24,10 @@ done
 mkdir -p android/build/notices
 cp Notices.txt android/build/notices/
 "${GRADLE:-gradle}" -p android testReleaseUnitTest assembleRelease
+# Preserve each release's retrace mapping before Gradle overwrites it.
+mapping="android/build/outputs/mapping/release/mapping.txt"
+test -s "$mapping"
+cp "$mapping" "$(dirname "$out")/Frameport-${version}-mapping.txt"
 zipalign -P 16 -f 4 android/build/outputs/apk/release/*-unsigned.apk "$build/aligned.apk"
 apksigner sign --ks "$FP_KEY" --ks-pass env:FP_PASSWORD --v4-signing-enabled false --out "$out" "$build/aligned.apk"
 apksigner verify --verbose "$out"

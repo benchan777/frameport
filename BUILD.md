@@ -20,13 +20,32 @@ Use a dedicated writable FP_MAC_TOOLS directory without spaces. Extract Swift 6.
 
 Run preparation once. It stages a separate SDK copy, keeps the SwiftUI State wrapper available without the Apple macro plugin, and filters unsupported targets in linker stubs. Keep SDKs and tools outside Git. The build targets macOS 26, checks symbol UUIDs, ad hoc signature hashes and the ZIP. Retain the dSYM archive privately. The app is ad hoc signed and has no Apple notarization.
 
-## Publishing
+## Publishing and cleanup
 
-Update the versions and release notes, run local checks and build each package in build/. Commit the source, tag the same commit with vVERSION for Mac and android-vVERSION for Android and push the tags. From a workstation with release access run the following for each platform with its tag, package and notes.
+Run local checks with Bash, Python 3.9+ and the platform tools above. Use the default build/ output directory. Android saves a versioned R8 mapping beside the APK. Keep it and the Mac dSYM privately. Commit the source and push the appropriate tags (vVERSION for Mac and android-vVERSION for Android). Use the authenticated GitHub CLI from this checkout.
 
-    gh release create "$tag" "$package" --verify-tag --prerelease --title "$title" --notes-file "$notes"
-    verified=$(mktemp -d)
-    gh release download "$tag" --pattern "$(basename "$package")" --dir "$verified"
-    cmp "$package" "$verified/$(basename "$package")"
+When CLI uploads work, each command publishes a prerelease, verifies the download and performs cleanup automatically. Supply the correct platform notes.
 
-If GitHub asset uploads are unavailable, publish only the signed packages on a separate downloads branch, link their immutable commit URLs in the release notes and compare both retrieved files before publication. Keep the release tags on the source. No hosted runners are needed for builds, tests or publishing.
+    python3 scripts/release.py publish mac "$version" --notes mac/RELEASE.md
+    python3 scripts/release.py publish android "$version" --notes "$android_notes"
+
+### Browser uploads
+
+When using the shared desktop, create or edit the correct release in GitHub. Use the file printed by the stage command as the binary attachment. After saving each release, always run finish before sharing its direct GitHub download link. Use finish for existing releases too. Do not recreate a release when retrying verification.
+
+    python3 scripts/release.py stage mac "$version"
+    # Attach the ZIP and save the Mac release in GitHub.
+    python3 scripts/release.py finish mac "$version"
+    python3 scripts/release.py stage android "$version"
+    # Attach the APK and save the Android release in GitHub.
+    python3 scripts/release.py finish android "$version"
+
+### Retention
+
+Use preview instead of finish to see proposed removals. Verification downloads live in a temporary directory. A failed current verification stops pruning. Each successful finish keeps the current build and any newer versions. It checks older packages of that platform against their own GitHub release before removing matching local binaries. Only exact Frameport package names in build/ and matching upload copies in /workspace/shared/frameport-releases are eligible. Missing or different assets stay local. Leave signing files, debugging information, toolchains, user files and Go and Gradle caches in place.
+
+For one-off test exports, extracted investigation data and installer downloads, run the producing command with bash scripts/scratch.sh and direct only disposable outputs to the FP_SCRATCH directory it provides. This directory is removed on exit, including failure. Keep originals, installation destinations, logs needed for debugging and release packages outside it. For example, test a ZIP without leaving an extracted app behind.
+
+    bash scripts/scratch.sh bash -c 'unzip -q "$1" -d "$FP_SCRATCH"' _ "build/Frameport-$version-Mac.zip"
+
+No hosted runners are needed.
