@@ -105,6 +105,12 @@ class Album(val ui: Ui) {
     var selected by mutableStateOf(setOf<Int>())
     var format by mutableStateOf("All")
     var rows by mutableStateOf<List<JSONObject>?>(null)
+    var destinationRevision by mutableIntStateOf(0)
+    fun invalidateCopies() {
+        destinationRevision++
+        marked.clear()
+        plan = null
+    }
     val marked = mutableStateMapOf<Int, Boolean>()
     var viewing by mutableStateOf<Int?>(null)
     var plan by mutableStateOf<ImportPlan?>(null)
@@ -172,6 +178,21 @@ fun Ui.Gallery(gridModifier: Modifier) {
     val count = if (transfer) 0 else a.selected.size
     val shortWindow = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
     val active = a.viewing == null && !a.checking && panel == "" && !closing && !transfer && !a.offline
+    val visibleIds = (start until end).flatMap { a.files(it) }
+    val loaded = (start until end).count { a.visibleTile(it) != null }
+    LaunchedEffect(visibleIds, active, a.refresh, a.destinationRevision, loaded == end - start) {
+        if (!active || a.refresh.isNotEmpty() || visibleIds.isEmpty()) return@LaunchedEffect
+        whileVisible {
+            while (isActive) {
+                val found = try { a.verified(visibleIds) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { emptySet() }
+                ensureActive()
+                visibleIds.forEach { if (it in found) a.marked[it] = true else a.marked.remove(it) }
+                delay(if (loaded < end - start) 1500L else 10000L)
+            }
+        }
+    }
     LaunchedEffect(a.page) { grid.scrollToItem(0) }
     LaunchedEffect(a.refresh, closing, a.offline) {
         if (closing || a.offline) return@LaunchedEffect
@@ -263,7 +284,6 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 if (i in a.tiles) continue
                 try {
                     val v = obj("preview", "Index" to a.source(i), "Option" to if (i >= end) "preload" else "")
-                    if (v.b("saved")) a.marked[a.source(i)] = true
                     val day = v.s("day")
                     if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
                     val image = decode((v as GalleryReply).image)
@@ -407,7 +427,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
         )
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             if (a.scanning || a.checking || a.refresh.isNotEmpty()) LoadingIndicator(Modifier.size(28.dp))
-            else IconButton({ a.refresh = "refreshGallery" }, enabled = enabled && a.refresh.isEmpty()) {
+            else IconButton({ a.invalidateCopies(); a.refresh = "refreshGallery" }, enabled = enabled && a.refresh.isEmpty()) {
                 Icon(Icons.Default.Refresh, "Refresh")
             }
         }
@@ -482,7 +502,10 @@ fun Ui.Gallery(gridModifier: Modifier) {
                                 Surface(Modifier.align(Alignment.TopStart).padding(4.dp),
                                     shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .91f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (saved == pair.size) Icon(Icons.Default.Check, "Previously imported",
+                                        if (saved in 1 until pair.size) Text("◐", Modifier.padding(horizontal = 4.dp).semantics {
+                                            contentDescription = "One of two files in this folder"
+                                        })
+                                        if (saved == pair.size) Icon(Icons.Default.Check, "In this import folder",
                                             Modifier.size(20.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurface)
                                         if (pair.size > 1) Text("RAW + JPEG", Modifier.padding(3.dp), style = MaterialTheme.typography.labelSmall)
                                     }

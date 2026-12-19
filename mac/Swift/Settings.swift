@@ -12,7 +12,7 @@ struct NativeSettings: View {
     static func contentHeight(_ section: Int) -> CGFloat {
         switch section {
         case 0: return 322
-        case 1: return 358
+        case 1: return 462
         default: return 410
         }
     }
@@ -22,6 +22,7 @@ struct NativeSettings: View {
     @State private var snapshot = ""
     @State private var showing = false
     @State private var working = false
+    @State private var clearHistory = false
     @State private var clear = false
     let topics = ["Bluetooth wake","Wi-Fi connection","Gallery","Photo transfer","Camera stats","Backup & Restore"]
 
@@ -110,6 +111,15 @@ struct NativeSettings: View {
                                 Button("Show in Finder") { model.destination("show") }
                             }
                         }
+                        Section("Import history") {
+                            Text("Checkmarks indicate copies in this folder.").font(.caption)
+                            Button("Clear import history…") { clearHistory = true }
+                                .confirmationDialog("Clear import history for all destinations?",isPresented:$clearHistory,titleVisibility:.visible) {
+                                    Button("Clear history",role:.destructive) {
+                                        perform { _ = try await request("clearHistory"); model.invalidateCopies() }
+                                    }
+                                } message: { Text("No photos will be deleted.") }
+                        }.disabled(!model.checking.isEmpty)
                         Section("Thumbnail cache") {
                             VStack(alignment:.leading,spacing:6) {
                                 LabeledContent("Stored on this Mac",value:cacheBytes.map { String(format:"%.1f of 128 MiB",Double($0)/1048576) } ?? "Measuring…")

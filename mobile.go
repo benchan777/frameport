@@ -90,16 +90,29 @@ func mobileRPC(op int, b []byte) []byte {
 				}
 			}
 			standbyPlatform = "Android"
+			verifyMobile = func(items []savedCopy) (map[int]string, error) {
+				data, err := json.Marshal(items)
+				if err != nil {
+					return nil, err
+				}
+				r, err := dispatch(context.Background(), 8*time.Second, deviceCall{Op: "verifyCopies", Text: string(data)})
+				if err != nil {
+					return nil, err
+				}
+				matches := map[int]string{}
+				err = json.Unmarshal([]byte(r.Text), &matches)
+				return matches, err
+			}
 			bleAction = phoneWakeAction
 			loadAppearance()
 			loadConnections()
 			bluetooth = mobileBluetooth
-			publishPhoto = func(path, name, day string) (string, error) {
+			publishPhoto = func(path, name, day string) (string, string, error) {
 				r, e := dispatch(context.Background(), 5*time.Minute, deviceCall{Op: "save", Key: path, Text: name, Host: day})
 				if m := activeImport.Load(); m != nil && m.trace != nil && (r.Key == "Downloads" || r.Key == "chosen folder") {
 					m.trace.destination = r.Key
 				}
-				return r.Text, e
+				return r.Text, r.Path, e
 			}
 			joinDriver = mobileJoin
 			sampleSignal = mobileSignal

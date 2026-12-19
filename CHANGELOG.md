@@ -2,6 +2,16 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.5 · Mac and Android prereleases
+
+- Gallery checkmarks now reflect copies in the selected destination. Frameport checks the saved name and byte count, including date folders and automatically renamed imports.
+- Visible photos are rechecked in the background. Changing folders, returning to the gallery and refreshing update the badges.
+- A half-filled circle means only one file in a RAW + JPEG pair is present. Selection stays separate.
+- Import checks the selected originals again before offering to skip duplicates.
+- Settings → Storage → Clear import history removes records across destinations and leaves photos untouched.
+- Mac adds saved paths on hover and Show in Finder.
+- Both platforms use local builds, tests and release publishing. The Mac build can cross-compile on Linux. Native smoke testing runs locally on a Mac.
+
 ## 0.53.4 · Mac and Android prereleases
 
 - Separated Mac gallery placeholders from photo tiles to address a blank first page. Balanced automatic columns while retaining manual thumbnail sizing. Refined window resizing on disconnect.

@@ -95,7 +95,7 @@ extension Session {
         Task {
             do {
                 let result = try await request(op)
-                if op == "choose" { folder = result.string }
+                if op == "choose" { folder = result.string; invalidateCopies() }
             } catch { fail(error) }
         }
     }

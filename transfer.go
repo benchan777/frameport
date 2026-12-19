@@ -16,6 +16,7 @@ import (
 // All durations use Go's monotonic clock. Only the original-file request
 // path is timed. Preview traffic and retries never inflate the goodput.
 type transferTrace struct {
+	copyRoot                                 string
 	day                                      string
 	intervals                                string
 	probe                                    *pauseProbe

@@ -72,6 +72,8 @@ The root Go package contains the shared camera protocol, gallery and diagnostics
 
 ## Mac build and test
 
+See [Local builds and tests](BUILD.md) for Linux cross-compilation and release verification.
+
 Install Go 1.24.4 or later and Xcode 26 with the macOS 26 SDK on the Mac. The Go dependency is vendored. From the repository root, run
 
 ```sh
@@ -131,7 +133,11 @@ Settings includes appearance, automatic gallery opening and Wi-Fi restoration. I
 
 Choose photos and press **Import**. If any have already been imported, you can skip duplicates or save additional copies. RAW and JPEG files are checked separately.
 
-A checkmark means this installation recorded a successful save. History starts with 0.52.0 and covers all destinations, even if you later move or delete a file. It uses the camera name, filename, capture time and size. Files without enough metadata remain eligible. A Mac and phone each have their own history.
+A checkmark means Frameport found a recorded copy in the current destination with the expected filename and byte count. A half-filled circle means one file of a RAW + JPEG pair is present. On Mac, hover over the badge for its path or right-click the photo and choose **Show in Finder**.
+
+Frameport rechecks the visible page in the background and checks selected originals again before offering to skip duplicates. It checks the folder and the corresponding Year/YYYY-MM-DD subfolder. Files moved elsewhere, renamed by hand or unavailable to the app may appear unmarked. This check does not compare file contents. For history from earlier releases, only the original filename and camera-reported size are available for matching.
+
+Each device maintains its own history. **Settings → Storage → Import history** lets you clear all destinations on that device after confirmation. Photos stay in place. Cleared entries no longer generate badges or duplicate prompts until you import again.
 
 **RAW** and **JPEG** show one format. **Prefer RAW** hides a corresponding JPEG. **Pairs** groups matching files by camera folder, base name and capture time. Selecting the tile selects both originals.
 

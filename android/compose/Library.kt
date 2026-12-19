@@ -39,6 +39,12 @@ fun Album.resetView(name: String = "All", records: List<JSONObject>? = null) {
     }
     selected = emptySet()
 }
+suspend fun Album.verified(ids: List<Int>): Set<Int> {
+    if (ids.isEmpty()) return emptySet()
+    val result = ui.obj("localCopies", "Indices" to JSONArray(ids))
+    return ids.filterTo(mutableSetOf()) { result.has(it.toString()) }
+}
+
 fun Album.beginImport(ids: List<Int>) {
     if (ids.isEmpty() || ui.closing || ui.album !== this || ui.transfer) return
     batch = Batch(this, ids).also { it.start() }
@@ -78,8 +84,16 @@ fun Album.inspect(filter: String? = null, refreshing: Boolean = false) {
             if (ui.closing || ui.album !== this) return@launchUi
             val flat = records.flatMap { listOfNotNull(it, it.optJSONObject("Pair")) }
             val ids = flat.map { it.i("Index") }
-            val fresh = flat.filterNot { it.b("Saved") }.map { it.i("Index") }
-            flat.filter { it.b("Saved") }.forEach { marked[it.i("Index")] = true }
+            val present = mutableSetOf<Int>()
+            if (filter == null) {
+                val epoch = destinationRevision
+                for (part in ids.chunked(48)) {
+                    present += verified(part)
+                    if (ui.album !== this || ui.closing || epoch != destinationRevision) return@launchUi
+                }
+                ids.forEach { if (it in present) marked[it] = true else marked.remove(it) }
+            }
+            val fresh = ids.filterNot { it in present }
             when {
                 refreshing -> {
                     // Filtered indices can move when a newly discovered JPEG joins a RAW.
@@ -142,7 +156,7 @@ fun Album.LibraryActions() {
         AlertDialog(
             onDismissRequest = { plan = null },
             title = { Text("Review import") },
-            text = { Text("${pending.all.size - pending.fresh.size} of ${pending.all.size} files were previously imported on this device. History starts with 0.52.0 and includes all destinations.") },
+            text = { Text("${pending.all.size - pending.fresh.size} of ${pending.all.size} files already exist in the current import folder.") },
             confirmButton = {
                 Column {
                     if (pending.fresh.isNotEmpty()) TextButton({ plan = null; beginImport(pending.fresh) }) { Text("Skip duplicates and import ${pending.fresh.size}") }
@@ -195,7 +209,6 @@ fun Album.Viewer(i: Int, total: Int) {
                     if (tiles[i] == null) {
                         val v = ui.obj("preview","Index" to index) as GalleryReply
                         store(i, Tile(v.s("name"),v.b("photo"),decode(v.image),v.optLong("size")))
-                        if (v.b("saved")) marked[index] = true
                         trim()
                     }
                     delay(220)

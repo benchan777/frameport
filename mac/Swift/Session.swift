@@ -32,7 +32,13 @@ enum Tool: String, Identifiable {
     var rows: [Value]?
     var viewID = 0
     var checking = ""
-    var marked = Set<Int>()
+    var localPaths = [Int:String]()
+    var copyRevision = 0
+    func invalidateCopies() {
+        copyRevision += 1
+        localPaths.removeAll()
+        plan = nil
+    }
     var plan: ImportPlan?
     var viewing: Int? { didSet { galleryWait?.cancel() } }
     @ObservationIgnored var checkTask: Task<Void,Never>?
@@ -220,7 +226,7 @@ enum Tool: String, Identifiable {
     func leave() {
         guard !importing, phase == .connecting || phase == .opening || phase == .gallery else { return }
         phase = .leaving
-        cancelCheck(); viewing = nil; plan = nil; marked = []; resetView()
+        cancelCheck(); viewing = nil; plan = nil; invalidateCopies(); resetView()
         generation += 1
         sessionTask?.cancel()
         worker?.cancel()

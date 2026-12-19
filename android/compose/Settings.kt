@@ -34,6 +34,7 @@ fun Ui.Folder() {
         launchUi {
             api(action)
             folder = api("destination").toString()
+            album?.invalidateCopies()
             feedback("success")
         }
     }
@@ -139,6 +140,7 @@ fun Ui.LogBlock(label: String, text: String) {
 fun Ui.Preferences() {
     val settingsScroll = rememberScrollState()
     var usage by remember { mutableLongStateOf(-1L) }
+    var clearHistory by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var interval by remember { mutableStateOf(JSONObject()) }
     var wake by remember { mutableStateOf("") }
@@ -241,6 +243,9 @@ fun Ui.Preferences() {
                     CompactGroup {
                         Line("Organize by shooting date", "Year / YYYY-MM-DD. Undated photos stay in the selected folder.") {
                             Switch(dateFolders, { option("dateFolders",it) { dateFolders = it } },enabled = !transfer)
+                        }
+                        Line("Import history", "Checkmarks indicate copies in this folder.") {
+                            TextButton({ clearHistory = true }, enabled = !transfer) { Text("Clear") }
                         }
                         Line("Thumbnail cache", if (usage < 0) "Measuring…" else "${(usage / 1048576.0).pretty()} of 128 MiB") {
                             TextButton({ clear = true }, enabled = !transfer) { Text("Clear") }
@@ -457,6 +462,20 @@ fun Ui.Preferences() {
             }
         }
     }
+    if (clearHistory) AlertDialog(
+        onDismissRequest = { clearHistory = false },
+        title = { Text("Clear import history?") },
+        text = { Text("Remove saved import records for all destinations on this device. No photos will be deleted.") },
+        confirmButton = { TextButton({
+            clearHistory = false
+            launchUi {
+                api("clearHistory")
+                album?.invalidateCopies()
+                toast("Import history cleared")
+            }
+        }, enabled = !transfer) { Text("Clear history") } },
+        dismissButton = { TextButton({ clearHistory = false }) { Text("Cancel") } }
+    )
     if (clear)
         AlertDialog(
             { clear = false },

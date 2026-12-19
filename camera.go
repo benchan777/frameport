@@ -45,7 +45,7 @@ type previewRecord struct {
 
 type camera struct {
 	library          map[uint32]libraryItem
-	importHistory    map[string]bool
+	importHistory    map[string][]savedCopy
 	verifiedPreviews map[uint32]previewRecord
 	groups           []dateGroup
 	lastInfo         []byte

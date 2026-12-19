@@ -34,6 +34,18 @@ extension Session {
         checking = ""
         galleryWait?.cancel()
     }
+    func verifiedCopies(_ ids:[Int]) async throws -> [Int:String] {
+        let revision = copyRevision, epoch = generation
+        var paths = [Int:String]()
+        for start in stride(from:0,to:ids.count,by:48) {
+            let slice = Array(ids[start..<min(start+48,ids.count)])
+            let result = try await request("localCopies",["Version":version,"Indices":slice])
+            try Task.checkCancellation()
+            guard revision == copyRevision, epoch == generation else { throw CancellationError() }
+            for i in slice where !result[String(i)].string.isEmpty { paths[i] = result[String(i)].string }
+        }
+        return paths
+    }
     func inspect(_ filter:String? = nil) {
         guard checking.isEmpty, !importing, !offline else { return }
         if filter == "All" { resetView(); return }
@@ -68,9 +80,10 @@ extension Session {
                     row["Pair"].fields.isEmpty ? [row] : [row,row["Pair"]]
                 }
                 let ids = flat.map { $0["Index"].int }
-                let fresh = flat.filter { !$0["Saved"].flag }.map { $0["Index"].int }
-                marked.formUnion(Set(ids).subtracting(fresh))
                 if let filter { resetView(filter,records); return }
+                let paths = try await verifiedCopies(ids)
+                for i in ids { localPaths[i] = paths[i] }
+                let fresh = ids.filter { paths[$0] == nil }
                 if ids.isEmpty {
                     message = "No matching photos to import."
                 } else if ids.count == fresh.count {
@@ -112,7 +125,7 @@ struct LibraryActions: View {
             Button("Import all \(plan.all.count) including copies") { model.importPhotos(plan.all) }
             Button("Cancel",role:.cancel) {}
         } message: { plan in
-            Text("\(plan.all.count - plan.fresh.count) of \(plan.all.count) files were previously imported on this Mac. History starts with 0.52.0 and includes all destinations.")
+            Text("\(plan.all.count - plan.fresh.count) of \(plan.all.count) files already exist in the current import folder.")
         }
     }
 }
@@ -195,7 +208,6 @@ struct PhotoViewer: View {
                     let v = try await request("preview",args)
                     let thumb = await Preview.decode(v.imageData)
                     try Task.checkCancellation()
-                    if v["saved"].flag { model.marked.insert(model.source(i)) }
                     model.cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:thumb,bytes:v["size"].int),at:i)
                 }
                 try await Task.sleep(for:.milliseconds(220))

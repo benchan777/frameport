@@ -103,7 +103,7 @@ extension Session {
                     if scanning != busy { scanning = busy }
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
-                        if !refresh.isEmpty { resetView(); marked = [] }
+                        if !refresh.isEmpty { resetView(); invalidateCopies() }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
@@ -130,7 +130,6 @@ extension Session {
                         let image = await Preview.decode(v.imageData)
                         guard id == generation, !Task.isCancelled else { return }
                         guard revision == viewID else { continue }
-                        if v["saved"].flag { marked.insert(source(i)) }
                         cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int),at:i)
                         let day = v["day"].string
                         if !day.isEmpty && i < (observed[day] ?? Int.max) { observed[day] = i }
@@ -231,7 +230,7 @@ extension Session {
                     guard !stopped else { break }
                     let saved = try await request("import",args)
                     guard completePhoto(saved,index:position) else { break }
-                    if saved["tracked"].flag { marked.insert(i) } else { missing += 1 }
+                    if !saved["tracked"].flag { missing += 1 }
                     if files(position).last != i && importingIDs.contains(files(position).last ?? i) { selection.insert(position) }
                     savedBytes += saved["size"].int
                     recentPhotos.append((saved["size"].int,max(0.001,ProcessInfo.processInfo.systemUptime-start)))
@@ -312,6 +311,13 @@ struct Gallery: View {
         return Array(repeating:GridItem(.flexible(),spacing:12),count:automaticColumns)
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    private var copyCheck: [Int] {
+        guard scenePhase == .active, !model.windowHidden, !model.importing, model.checking.isEmpty,
+              model.refresh.isEmpty, model.viewing == nil, !model.visible.isEmpty else { return [] }
+        return [model.version, model.copyRevision, model.viewID, model.page, model.visible.count,
+                model.visible.allSatisfy { model.thumbnail($0) != nil } ? 1 : 0]
+    }
     @State private var scroll = ScrollPosition(edge:.top)
     var body: some View {
         VStack(spacing:12) {
@@ -352,6 +358,16 @@ struct Gallery: View {
                 }
             }.scrollPosition($scroll).onChange(of:model.page) { scroll.scrollTo(edge:.top) }
         }.padding(.horizontal,16).padding(.vertical,10)
+        .task(id:copyCheck) {
+            guard !copyCheck.isEmpty else { return }
+            let ids = model.visible.flatMap { model.files($0) }
+            while !Task.isCancelled {
+                let found = (try? await model.verifiedCopies(ids)) ?? [:]
+                guard !Task.isCancelled else { return }
+                if found != model.localPaths { model.localPaths = found }
+                await pause(copyCheck.last == 1 ? 5000 : 1200)
+            }
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration:0.2),value:model.importing)
         .background {
             if model.viewing == nil, !model.importing, model.checking.isEmpty,
@@ -417,6 +433,8 @@ private struct GalleryTile: View {
     var body: some View {
         let thumb = model.thumbnail(i)
         let selected = model.selection.contains(i)
+        let files = model.files(i)
+        let paths = files.compactMap { model.localPaths[$0] }
         Button {
             guard !model.importing else { return }
             let event = NSApp.currentEvent
@@ -454,9 +472,21 @@ private struct GalleryTile: View {
         }
         .overlay(alignment:.topLeading) {
             HStack {
-                if model.files(i).allSatisfy({ model.marked.contains($0) }) { Label("Imported",systemImage:"checkmark.circle.fill").labelStyle(.iconOnly).foregroundStyle(.secondary).help("Previously imported") }
-                if model.files(i).count > 1 { Text("RAW + JPEG").font(.caption2) }
-            }.padding(4).background(.regularMaterial,in:Capsule()).opacity(model.files(i).count > 1 || model.marked.contains(model.source(i)) ? 1 : 0)
+                if !paths.isEmpty {
+                    let complete = paths.count == files.count
+                    Label(complete ? "In this import folder" : "One of two files in this folder",
+                          systemImage:complete ? "checkmark.circle.fill" : "circle.lefthalf.filled")
+                        .labelStyle(.iconOnly).foregroundStyle(.secondary).help(paths.joined(separator:"\n"))
+                }
+                if files.count > 1 { Text("RAW + JPEG").font(.caption2) }
+            }.padding(4).background(.regularMaterial,in:Capsule()).opacity(files.count > 1 || !paths.isEmpty ? 1 : 0)
+        }
+        .contextMenu {
+            if !paths.isEmpty {
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath:$0) })
+                }
+            }
         }
         .onHover { hovering = $0 }
         .accessibilityAction(named:"Preview") { if !model.importing && thumb?.photo == true { model.viewing = i } }

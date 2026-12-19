@@ -16,7 +16,7 @@ import (
 type libraryItem struct {
 	Index      int
 	Name, Day  string
-	Saved      bool
+	size       uint32
 	Pair       *libraryItem `json:",omitempty"`
 	stamp, key string
 	parent     uint32
@@ -29,6 +29,7 @@ func (c *camera) identify(id uint32, name string, info []byte) libraryItem {
 		m.parent = u32(info[38:])
 		// Handles and transfer-mode sizes can change after reconnection.
 		if n, size, e := metadata(info, nil); e == nil && n == name && size != 0 && size != 0xffffffff {
+			m.size = size
 			m.key = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%d", c.name, name, m.stamp, size))))
 		}
 	}
@@ -45,43 +46,6 @@ func (c *camera) historyPath() string {
 	}
 	return filepath.Join(filepath.Dir(preference), "imports-v1")
 }
-func (c *camera) imported(key string) bool {
-	if key == "" {
-		return false
-	}
-	if c.importHistory == nil {
-		c.importHistory = map[string]bool{}
-		data, _ := os.ReadFile(c.historyPath())
-		for _, line := range strings.Fields(string(data)) {
-			if len(line) == 64 {
-				c.importHistory[line] = true
-			}
-		}
-	}
-	return c.importHistory[key]
-}
-func (c *camera) markSaved(key string) bool {
-	if key == "" || c.historyPath() == "" {
-		return false
-	}
-	if c.imported(key) {
-		return true
-	}
-	path := c.historyPath()
-	if os.MkdirAll(filepath.Dir(path), 0700) != nil {
-		return false
-	}
-	f, e := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
-	if e != nil {
-		return false
-	}
-	_, e = f.WriteString(key + "\n")
-	if f.Close() != nil || e != nil {
-		return false
-	}
-	c.importHistory[key] = true
-	return true
-}
 func (c *camera) item(i int) (libraryItem, error) {
 	if i < 0 || i >= len(c.ids) {
 		return libraryItem{}, errors.New("gallery changed. Refresh and try again")
@@ -96,7 +60,7 @@ func (c *camera) item(i int) (libraryItem, error) {
 		m = c.identify(id, name, c.lastInfo)
 	}
 	m.Index = i
-	m.Saved = c.imported(m.key)
+
 	return m, nil
 }
 func (m libraryItem) format() string {

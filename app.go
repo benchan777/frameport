@@ -54,7 +54,7 @@ var bluetooth = func(string) {}
 // Android binds the camera socket to a local-only Wi-Fi network and
 // publishes verified files through the system document provider.
 var dialCamera = net.DialTimeout
-var publishPhoto func(string, string, string) (string, error)
+var publishPhoto func(string, string, string) (string, string, error)
 
 func photo(n string) bool {
 	switch strings.ToLower(filepath.Ext(n)) {
@@ -120,7 +120,11 @@ func saveTracked(dir, name string, size uint32, write func(io.Writer) error, d *
 		if d != nil {
 			day = d.day
 		}
-		return publishPhoto(f.Name(), name, day)
+		saved, root, err := publishPhoto(f.Name(), name, day)
+		if d != nil {
+			d.copyRoot = root
+		}
+		return saved, err
 	}
 	ext := filepath.Ext(name)
 	for i := 0; i < 10000; i++ {
@@ -169,6 +173,9 @@ func disconnect() {
 }
 
 func action(q request) (any, error) {
+	if q.Action == "localCopies" {
+		return localCopies(q)
+	}
 	if desktopAction != nil && strings.HasPrefix(q.Action, "mac") {
 		return desktopAction(q)
 	}
@@ -294,6 +301,18 @@ func action(q request) (any, error) {
 	lock.Lock()
 	defer lock.Unlock()
 	switch q.Action {
+	case "clearHistory":
+		path := new(camera).historyPath()
+		if path == "" {
+			return nil, errors.New("Import history unavailable")
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return nil, errors.New("Couldn’t clear import history")
+		}
+		if cam != nil {
+			cam.importHistory = nil
+		}
+		return true, nil
 	case "thumbUsage":
 		if thumbDir == "" {
 			return nil, errors.New("Preview cache unavailable")
@@ -489,7 +508,7 @@ func action(q request) (any, error) {
 				if data := readPreview(record.key, true); data != nil {
 					cam.traceLine("Thumbnail cache hit · session metadata")
 					result := record.response(q, data)
-					result["saved"] = cam.imported(cam.library[id].key)
+
 					return result, nil
 				}
 				delete(cam.verifiedPreviews, id)
@@ -541,9 +560,9 @@ func action(q request) (any, error) {
 			}
 			cam.verifiedPreviews[id] = record
 		}
-		m := cam.identify(id, name, cam.lastInfo)
+		cam.identify(id, name, cam.lastInfo)
 		result := record.response(q, b)
-		result["saved"] = cam.imported(m.key)
+
 		return result, nil
 	case "import":
 		return importOriginal(q, id)
@@ -648,7 +667,10 @@ func importOriginal(q request, id uint32) (result any, err error) {
 		return nil, err
 	}
 	state = "saved"
-	return map[string]any{"tracked": cam.markSaved(m.key), "name": saved, "size": size, "rate": mbps(size, d.download)}, nil
+	if publishPhoto == nil {
+		d.copyRoot = folderKey(folder)
+	}
+	return map[string]any{"tracked": cam.recordCopy(m.key, saved, size, d.copyRoot), "name": saved, "size": size, "rate": mbps(size, d.download)}, nil
 }
 
 func (r previewRecord) response(q request, data []byte) map[string]any {

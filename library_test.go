@@ -27,11 +27,11 @@ func TestLibraryHistoryAndPairing(t *testing.T) {
 		c.identify(c.ids[i], name, libraryInfo(name, stamp, 4096))
 	}
 	m := c.library[51]
-	if c.imported(m.key) || !c.markSaved(m.key) || !c.markSaved(m.key) {
+	if c.imported(m.key) || !c.recordCopy(m.key, m.Name, 4096, folderKey("test")) || !c.recordCopy(m.key, m.Name, 4096, folderKey("test")) {
 		t.Fatal("record")
 	}
 	b, e := os.ReadFile(c.historyPath())
-	if e != nil || len(b) != 65 || bytes.Contains(b, []byte("DSCF")) {
+	if e != nil || bytes.Count(b, []byte("\n")) != 1 {
 		t.Fatal("history contents")
 	}
 	other := camera{name: "X-E5"}
@@ -52,7 +52,7 @@ func TestLibraryHistoryAndPairing(t *testing.T) {
 		if len(rows) != n {
 			t.Fatal(mode, rows)
 		}
-		if mode == "Pairs" && (rows[0].Index != 1 || !rows[0].Saved || rows[0].Pair == nil || rows[0].Pair.Index != 0 || rows[0].Pair.Saved) {
+		if mode == "Pairs" && (rows[0].Index != 1 || rows[0].Pair == nil || rows[0].Pair.Index != 0) {
 			t.Fatal("partial pair")
 		}
 	}

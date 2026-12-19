@@ -9,7 +9,8 @@ import android.provider.*;
 import android.webkit.MimeTypeMap;
 import org.json.JSONObject;
 import java.io.*;
-import java.util.Locale;
+import java.util.*;
+import org.json.JSONArray;
 import static app.frameport.Main.*;
 
 final class Storage {
@@ -60,6 +61,7 @@ final class Storage {
             case "export":
                 pick(q,new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,q.optString("Text")));break;
+            case "verifyCopies":disk.execute(()->verifyCopies(q));break;
             case "save":disk.execute(()->save(q));break;
             default:fail(q,"Unsupported Android command.");
         }
@@ -136,6 +138,65 @@ final class Storage {
         if(dir==null)throw new IOException();
         return dir;
     }
+    // Use the persisted tree identity, never its display label. Keep the URI out of history.
+    private String destinationId(Uri tree) {
+        if(tree==null)return "Downloads";
+        return java.util.UUID.nameUUIDFromBytes(tree.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+
+    // Query each relevant directory once per batch. Never create a directory
+    // while checking, and never walk unrelated descendants.
+    private void verifyCopies(JSONObject q) {
+        JSONObject result=new JSONObject();
+        try {
+            Uri tree=tree();
+            String rootId=destinationId(tree);
+            JSONArray items=new JSONArray(q.getString("Text"));
+            Map<String,List<JSONObject>> byDir=new LinkedHashMap<>();
+            for(int i=0;i<items.length();i++){
+                JSONObject item=items.getJSONObject(i);
+                String root=item.optString("Root"),day=item.optString("Day");
+                if(!root.isEmpty()&&!rootId.equals(root))continue;
+                byDir.computeIfAbsent("",k->new ArrayList<>()).add(item);
+                if(day.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")){
+                    String year=day.substring(0,4)+"/";
+                    if(tree!=null)byDir.computeIfAbsent(year,k->new ArrayList<>());
+                    byDir.computeIfAbsent(year+day+"/",k->new ArrayList<>()).add(item);
+                }
+            }
+            Map<String,Uri> dirs=new HashMap<>();
+            if(tree!=null)dirs.put("",root(tree));
+            for(Map.Entry<String,List<JSONObject>> group:byDir.entrySet()){
+                String path=group.getKey();
+                Uri parent=dirs.get(path);
+                if(tree!=null&&parent==null)continue;
+                Map<String,Long> sizes=new HashMap<>();
+                String[] fields={OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_DOCUMENT_ID};
+                Uri uri=tree==null?MediaStore.Downloads.EXTERNAL_CONTENT_URI:
+                    DocumentsContract.buildChildDocumentsUriUsingTree(parent,DocumentsContract.getDocumentId(parent));
+                String filter=tree==null?MediaStore.MediaColumns.RELATIVE_PATH+"=? AND is_pending=0"+
+                    (android.os.Build.VERSION.SDK_INT>=30?" AND is_trashed=0":""):null;
+                String[] args=tree==null?new String[]{Environment.DIRECTORY_DOWNLOADS+"/Frameport/"+path}:null;
+                try(Cursor c=resolver.query(uri,tree==null?new String[]{fields[0],fields[1]}:fields,filter,args,null)){
+                    if(c==null)continue;
+                    while(c.moveToNext()){
+                        String leaf=c.getString(0);
+                        if(tree!=null&&DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))){
+                            String child=path+leaf+"/";
+                            if(byDir.containsKey(child))dirs.put(child,DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(3)));
+                        }else if(!c.isNull(1))sizes.put(leaf,c.getLong(1));
+                    }
+                }catch(RuntimeException unavailable){continue;}
+                for(JSONObject item:group.getValue()){
+                    if(sizes.getOrDefault(item.getString("Name"),-1L)==item.getLong("Size"))
+                        result.put(String.valueOf(item.getInt("Index")),"verified");
+                }
+            }
+            reply(q,"Text",result.toString());
+        }catch(Exception e){fail(q,"Couldn’t verify local copies.");}
+    }
+
     private void save(JSONObject q){
         String title=q.optString("Text");
         Uri t=tree(),doc=null;
@@ -167,7 +228,7 @@ final class Storage {
                 values.put(MediaStore.MediaColumns.IS_PENDING,0);
                 if(resolver.update(doc,values,null,null)!=1)throw new IOException();
             }
-            reply(q,"Text",name(doc,title),"Key",t==null?"Downloads":"chosen folder");
+            reply(q,"Text",name(doc,title),"Path",destinationId(t),"Key",t==null?"Downloads":"chosen folder");
         }catch(Exception e){
             if(doc!=null)try{
                 if(t==null)resolver.delete(doc,null,null);
