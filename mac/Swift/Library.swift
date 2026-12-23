@@ -46,7 +46,7 @@ extension Session {
         }
         return paths
     }
-    func inspect(_ filter:String? = nil) {
+    func inspect(_ filter:String? = nil, refreshing:Bool = false) {
         guard checking.isEmpty, !importing, !offline else { return }
         if filter == "All" { resetView(); return }
         let epoch = generation
@@ -80,7 +80,22 @@ extension Session {
                     row["Pair"].fields.isEmpty ? [row] : [row,row["Pair"]]
                 }
                 let ids = flat.map { $0["Index"].int }
-                if let filter { resetView(filter,records); return }
+                if let filter {
+                    if refreshing {
+                        let oldPage = page
+                        let chosen = Set(selection.flatMap { files($0) })
+                        let images = Dictionary(uniqueKeysWithValues:previews.compactMap { i,p in
+                            p.image == nil ? nil : (source(i),p)
+                        } as [(Int,Preview)])
+                        resetView(filter,records)
+                        page = min(oldPage,pages-1)
+                        for i in records.indices {
+                            if let p = images[source(i)] { previews[i] = p }
+                            if files(i).contains(where:chosen.contains) { selection.insert(i) }
+                        }
+                    } else { resetView(filter,records) }
+                    return
+                }
                 let paths = try await verifiedCopies(ids)
                 for i in ids { localPaths[i] = paths[i] }
                 let fresh = ids.filter { paths[$0] == nil }

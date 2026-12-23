@@ -8,6 +8,7 @@ struct Preview {
     let photo: Bool
     let image: CGImage?
     var bytes: Int = 0
+    var key = ""
     var cost: Int { image.map { $0.bytesPerRow * $0.height } ?? 0 }
 
     // Decode eagerly on the generic executor. Only immutable pixels cross

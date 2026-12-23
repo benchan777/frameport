@@ -2,6 +2,15 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.6 · Mac and Android prereleases
+
+- Browse other pages during import. Cached thumbnails stay available. On supported devices Frameport can load one missing thumbnail between originals and resumes normal loading after the batch.
+- Refresh keeps the current page, selection and loaded thumbnails. Frameport checks image metadata in the background and updates changed thumbnails.
+- Jump directly to a page, go to the first or last page and see the visible photo range.
+- Follow one overall time estimate during multi-photo imports with a smaller progress bar for the current file.
+- See which stage of disconnection is in progress.
+- Mac adds Command–Left/Right for adjacent pages and Command–Shift–Left/Right for the first and last pages. Android adds Browse gallery and a compact import bar with Details and Stop.
+
 ## 0.53.5 · Mac and Android prereleases
 
 - Gallery checkmarks now reflect copies in the selected destination. Frameport checks the saved name and byte count, including date folders and automatically renamed imports.

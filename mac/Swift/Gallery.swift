@@ -93,6 +93,7 @@ extension Session {
         watchMemory()
         worker = Task {
             var rounds = 0, stable = 0
+            var recheck = Set<Int>()
             var next = Date(), ping = Date()
             while generation == id && !offline {
                 if importing || !checking.isEmpty { await waitForGallery(60_000); continue }
@@ -103,34 +104,47 @@ extension Session {
                     if scanning != busy { scanning = busy }
                     if !refresh.isEmpty || (scan && Date() >= next) {
                         if !refresh.isEmpty { rounds = 0; stable = 0 }
-                        if !refresh.isEmpty { resetView(); invalidateCopies() }
+                        if refresh == "clearFilter" { resetView(); invalidateCopies() }
                         let op = refresh.isEmpty ? "scanGallery" : refresh
                         refresh = ""
                         let data = try await request(op,args)
                         guard id == generation else { return }
                         stable = count == data["count"].int ? stable + 1 : 0
                         if !summary.matches(data) { summary = data }
+                        if op == "refreshGallery" {
+                            invalidateCopies()
+                            // Camera indices are append-only within this session.
+                            for i in previews.filter({ $0.value.image == nil }).keys {
+                                previews.removeValue(forKey:i)
+                                tileUpdates[i % 24].revision &+= 1
+                            }
+                            recheck = Set(previews.keys.map { source($0) })
+                            if rows != nil { inspect(format,refreshing:true) }
+                        }
                         if page >= pages { page = pages-1 }
                         if !data["opening"].flag { rounds += 1 }
                         next = Date().addingTimeInterval(data["opening"].flag ? 0.01 : data["direct"].flag ? 0.12 : 0.85)
-                    } else if !windowHidden, viewing == nil, let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure ? 0 : 24))).first(where: { previews[$0] == nil }) {
+                    } else if !windowHidden, viewing == nil, let i = (visible.lowerBound..<min(count,visible.upperBound + (underPressure ? 0 : 24))).first(where: { previews[$0] == nil || (visible.contains($0) && recheck.contains(source($0))) }) {
                         let revision = viewID
+                        let validating = recheck.remove(source(i)) != nil && previews[i]?.image != nil
                         let v: Value
                         do {
-                            v = try await request("preview",["Version":version,"Index":source(i),"Option":visible.contains(i) ? "" : "preload"])
+                            v = try await request("preview",["Version":version,"Index":source(i),"Option":validating ? "validate" : visible.contains(i) ? "" : "preload","ID":previews[i]?.key ?? ""])
                         } catch let error as CameraError where !error.offline {
                             guard id == generation else { return }
                             guard revision == viewID else { continue }
+                            if validating { continue }
                             cache(Preview(name:"Preview unavailable",photo:false,image:nil), at:i)
                             selection.remove(i)
                             problem = error.message
                             continue
                         }
                         guard id == generation else { return }
+                        if v["unchanged"].flag { ping = Date().addingTimeInterval(3); continue }
                         let image = await Preview.decode(v.imageData)
                         guard id == generation, !Task.isCancelled else { return }
                         guard revision == viewID else { continue }
-                        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int),at:i)
+                        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int,key:v["thumbnailKey"].string),at:i)
                         let day = v["day"].string
                         if !day.isEmpty && i < (observed[day] ?? Int.max) { observed[day] = i }
                         if !v["photo"].flag { selection.remove(i); base.remove(i) }
@@ -179,6 +193,17 @@ extension Session {
         let average = done > 0 ? Double(savedBytes)/Double(done) : Double(size)
         let pending = batch.bytes(size:size,average:average)
         return max(0,pending-Double(received))/speed
+    }
+
+    // Keep preview I/O serial with originals. One visible tile per file boundary.
+    func browseBetweenFiles() async {
+        guard !windowHidden, !stopped, !underPressure,
+              let i = visible.first(where:{ previews[$0] == nil }) else { return }
+        guard let v = try? await request("preview",["Version":version,"Index":source(i)]) else { return }
+        let image = await Preview.decode(v.imageData)
+        cache(Preview(name:v["name"].string,photo:v["photo"].flag,image:image,bytes:v["size"].int,key:v["thumbnailKey"].string),at:i)
+        let day = v["day"].string
+        if !day.isEmpty { observed[day] = min(i,observed[day] ?? i) }
     }
 
     func importPhotos(_ items: [Int]) {
@@ -235,6 +260,12 @@ extension Session {
                     savedBytes += saved["size"].int
                     recentPhotos.append((saved["size"].int,max(0.001,ProcessInfo.processInfo.systemUptime-start)))
                     if recentPhotos.count > 5 { recentPhotos.removeFirst() }
+                    if done < total && !stopped {
+                        monitor.cancel()
+                        progressWait?.cancel()
+                        progress = Value(["name":"Preparing next photo…"])
+                        await browseBetweenFiles()
+                    }
                 } catch {
                     if !stopped || (error as? CameraError)?.offline == true { fail(error) }
                     break
@@ -267,7 +298,7 @@ struct ImportPanel: View {
         let size = p["size"].int, received = p["received"].int
         let fraction = min(1,Double(received)/Double(max(1,size)))
         let overall = min(0.999,(Double(model.done)+fraction)/Double(max(model.total,1)))
-        VStack(alignment:.leading,spacing:8) {
+        VStack(alignment:.leading,spacing:5) {
             HStack {
                 Text(model.total == 1 ? "Importing 1 photo" : "Importing \(model.total) photos").bold()
                 Spacer()
@@ -280,7 +311,6 @@ struct ImportPanel: View {
                     Text(eta(model.remainingSeconds(size:size,received:received,rate:rate))).font(.title3.bold())
                 }
                 ProgressView(value:overall).controlSize(.large).accessibilityLabel("Overall import")
-                Divider()
             }
             HStack(spacing:12) {
                 if let i = model.currentPhoto, let image = model.thumbnail(i)?.image {
@@ -294,10 +324,10 @@ struct ImportPanel: View {
                     }
                 }
                 Spacer()
-                if rate > 0 && size > 0 { Text(eta(Double(size-received)/1e6/rate)).font(.title3.bold()) }
+                if model.total == 1 && rate > 0 && size > 0 { Text(eta(Double(size-received)/1e6/rate)).font(.title3.bold()) }
             }
             ProgressView(value:fraction).controlSize(model.total == 1 ? .large : .small).accessibilityLabel("Current photo")
-        }.monospacedDigit().padding().background(Color(nsColor:.controlBackgroundColor),in:.rect(cornerRadius:16))
+        }.monospacedDigit().padding(.horizontal,12).padding(.vertical,8).background(Color(nsColor:.controlBackgroundColor),in:.rect(cornerRadius:16))
     }
 }
 
@@ -328,7 +358,12 @@ struct Gallery: View {
                     HStack { Spacer(); actions }
                 }
             }.disabled(model.importing || model.offline)
-            if model.importing { ImportPanel(model:model) }
+            if model.importing {
+                ImportPanel(model:model)
+                if model.visible.contains(where:{ model.thumbnail($0) == nil }) {
+                    Text("Thumbnails load between files and resume after import.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if !model.importing && !model.hideReceipt, let result = model.receipt { ImportReceipt(model:model,result:result) }
             if model.scanning { ProgressView().progressViewStyle(.linear).controlSize(.small) }
             if model.count == 0 && !model.scanning {
@@ -420,7 +455,7 @@ struct Gallery: View {
                 Divider().frame(height:18)
                 Button(model.importing ? "Importing…" : model.selection.isEmpty ? "Import" : model.selection.count == 1 ? "Import 1 photo" : "Import \(model.selection.count) photos",systemImage:"square.and.arrow.down",action:{ model.inspect() })
                     .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
-        }.fixedSize().disabled(!model.checking.isEmpty)
+        }.fixedSize().disabled(!model.checking.isEmpty || model.viewing != nil)
     }
 }
 
@@ -445,7 +480,7 @@ private struct GalleryTile: View {
                 ZStack {
                     Color.secondary.opacity(0.16)
                     if let image = thumb?.image { Image(decorative:image,scale:1).resizable().scaledToFit() }
-                    else if thumb == nil { ProgressView().controlSize(.small) }
+                    else if thumb == nil && !model.importing { ProgressView().controlSize(.small) }
                     else { Image(systemName:"photo") }
                 }.frame(height:height).clipShape(.rect(cornerRadius:10))
                 Text(thumb?.name ?? "Photo \(i+1)").lineLimit(1).font(.system(size:14,weight:.medium,design:.monospaced)).foregroundStyle(.primary)
@@ -490,7 +525,7 @@ private struct GalleryTile: View {
         }
         .onHover { hovering = $0 }
         .accessibilityAction(named:"Preview") { if !model.importing && thumb?.photo == true { model.viewing = i } }
-        .disabled(!model.checking.isEmpty)
+        .disabled(!model.checking.isEmpty || model.viewing != nil)
     }
 }
 
@@ -520,10 +555,24 @@ struct GalleryFooter: View {
         }.overlay {
             if gallery && model.count > 0 {
                 HStack {
-                    Button("Previous page",systemImage:"chevron.left") { model.page -= 1 }.disabled(model.page == 0)
-                    Text("\(model.page+1) / \(model.pages)").monospacedDigit()
-                    Button("Next page",systemImage:"chevron.right") { model.page += 1 }.disabled(model.page+1 >= model.pages)
-                }.labelStyle(.iconOnly).disabled(!model.checking.isEmpty)
+                    Button("First page",systemImage:"backward.end.fill") { model.page = 0 }
+                        .keyboardShortcut(.leftArrow,modifiers:[.command,.shift]).disabled(model.page == 0)
+                    Button("Previous page",systemImage:"chevron.left") { model.page -= 1 }
+                        .keyboardShortcut(.leftArrow,modifiers:.command).disabled(model.page == 0)
+                    VStack(spacing:0) {
+                        Menu {
+                            ForEach(0..<model.pages,id:\.self) { n in
+                                Button("Page \(n+1) · \(24*n+1)–\(min(model.count,24*n+24))") { model.page = n }
+                            }
+                        } label: { Text("\(model.page+1) / \(model.pages)") }
+                        .menuStyle(.borderlessButton).fixedSize().help("Jump to page")
+                        Text("\(model.visible.lowerBound+1)–\(model.visible.upperBound) of \(model.count)").font(.caption).foregroundStyle(.secondary)
+                    }.monospacedDigit()
+                    Button("Next page",systemImage:"chevron.right") { model.page += 1 }
+                        .keyboardShortcut(.rightArrow,modifiers:.command).disabled(model.page+1 >= model.pages)
+                    Button("Last page",systemImage:"forward.end.fill") { model.page = model.pages-1 }
+                        .keyboardShortcut(.rightArrow,modifiers:[.command,.shift]).disabled(model.page+1 >= model.pages)
+                }.labelStyle(.iconOnly).disabled(!model.checking.isEmpty || model.viewing != nil)
             }
         }.padding(.horizontal,16).frame(height:42)
     }

@@ -17,6 +17,9 @@ fun parseGalleryPacket(bytes: ByteArray): GalleryPacket {
 // Camera list indices stay stable while the camera discovers additional objects.
 const val PAGE_SIZE = 24
 
+fun jumpIndex(number: String, pages: Int): Int? =
+    number.toIntOrNull()?.takeIf { it in 1..pages }?.minus(1)
+
 fun itemRange(page: Int, total: Int): IntRange {
     val start = page * PAGE_SIZE
     return start until minOf(total, start + PAGE_SIZE)

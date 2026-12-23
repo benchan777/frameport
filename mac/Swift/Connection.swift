@@ -129,7 +129,18 @@ struct Connection: View {
                 VStack(alignment:.leading,spacing:14) {
                     if model.phase == .idle { start }
                     else if model.phase == .leaving {
-                        ProgressView(model.message).frame(maxWidth:.infinity,minHeight:220)
+                        VStack(alignment:.leading,spacing:18) {
+                            if model.version != 0 {
+                                if model.closingGallery { ProgressView("Closing gallery…") }
+                                else { Label("Gallery closed",systemImage:"checkmark.circle.fill") }
+                            }
+                            if !model.closingGallery {
+                                if model.restoring {
+                                    Label("Camera session ended",systemImage:"checkmark.circle.fill")
+                                    ProgressView("Restoring previous Wi-Fi…")
+                                } else { ProgressView("Releasing camera connection…") }
+                            }
+                        }.frame(maxWidth:.infinity,minHeight:160,alignment:.leading)
                     } else { steps }
                 }
                 .padding(22).frame(maxWidth:.infinity,alignment:.leading)

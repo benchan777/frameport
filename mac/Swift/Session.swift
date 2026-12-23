@@ -56,6 +56,8 @@ enum Tool: String, Identifiable {
         didSet { if oldValue != windowHidden { updateMeters(); galleryWait?.cancel(); progressWait?.cancel() } }
     }
     var setupHeight: CGFloat = 0
+    var closingGallery = false
+    var restoring = false
     var page = 0 { didSet { if oldValue != page { galleryWait?.cancel() } } }
     var selection = Set<Int>()
     var anchor: Int?
@@ -235,11 +237,25 @@ enum Tool: String, Identifiable {
         pressureSource = nil
         underPressure = false
         meters?.cancel()
+        closingGallery = version != 0
+        restoring = false
         message = "Closing camera session…"
         problem = ""
         Task {
             await sessionTask?.value
-            if version != 0 { _ = try? await request("disconnect", ["Version":version]) }
+            if version != 0 {
+                _ = try? await request("disconnect", ["Version":version])
+                closingGallery = false
+            }
+            let observer = Task {
+                while !Task.isCancelled {
+                    let active = try? await request("restoringNetwork")
+                    if Task.isCancelled { return }
+                    if active?.flag == true { restoring = true; return }
+                    await pause(250)
+                }
+            }
+            defer { observer.cancel() }
             message = restore && joined ? "Disconnecting from camera Wi-Fi and restoring previous Wi-Fi…" : "Disconnecting from X-E5…"
             do {
                 let status = try await request("stop").string

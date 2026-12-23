@@ -28,6 +28,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
     private fun position(i:Int) = positions[i] ?: i
     private fun tile(i:Int) = album.tiles[position(i)]?.takeIf { album.source(position(i)) == i }
     private var untracked = 0
+    private var minimized by mutableStateOf(false)
     private var done by mutableIntStateOf(0)
     private var file by mutableStateOf(ImportReading(""))
     private var overallSeconds by mutableStateOf<Long?>(null)
@@ -105,6 +106,10 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     done++
                     updateEstimate(ImportReading("", rate = file.rate))
                     if (album.offline) break
+                    if (minimized && !stopping && done < ids.size && ui.allowPreload) {
+                        file = ImportReading("")
+                        album.loadBetweenFiles()
+                    }
                 }
             } catch (e: CameraError) {
                 message = e.message.orEmpty()
@@ -156,8 +161,22 @@ class Batch(val album: Album, private val ids: List<Int>) {
     }
 
     @Composable
+    fun CompactProgress() {
+        if (!ui.transfer || !minimized) return
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$done of ${ids.size} saved" + (overallSeconds?.let { " · ${importDuration(it)} left" } ?: ""), Modifier.weight(1f))
+                TextButton({ minimized = false }) { Text("Details") }
+                TextButton(::stop, enabled = !stopping) { Text(if (stopping) "Stopping…" else "Stop") }
+            }
+            LinearProgressIndicator({ transferProgress(done, ids.size, file.received, file.size, true) }, Modifier.fillMaxWidth())
+        }
+    }
+
+    @Composable
     fun Progress() {
         val running = ui.transfer
+        if (running && minimized) return
         val n = file.received
         val size = file.size
         val rate = file.rate
@@ -231,7 +250,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         Image(
                             it,
                             null,
-                            Modifier.size(72.dp).clip(MaterialTheme.shapes.medium),
+                            Modifier.size(54.dp).clip(MaterialTheme.shapes.medium),
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         )
                     }
@@ -253,17 +272,13 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         })
                     }
                 } else if (size > 0) {
-                    LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
-                    if (running && !stopping && rate > 0 && rate.isFinite()) {
-                        val remaining =
-                            kotlin.math.ceil((size - n).coerceAtLeast(0) / 1e6 / rate).toLong()
-                        Reading("About ${importDuration(remaining)} left for this photo")
-                    }
+                    LinearProgressIndicator({ part }, Modifier.fillMaxWidth().height(3.dp))
                 }
                 Hint(message)
                 if (album.offline) Hint("Camera disconnected. Reconnect to continue.")
                 if (running) {
                     if (stopping) Hint(if (saving) "Finishing the verified file…" else "Stopping…")
+                    TextButton({ minimized = true }, Modifier.fillMaxWidth(), enabled = !stopping) { Text("Browse gallery") }
                     OutlinedButton(
                         ::stop,
                         Modifier.fillMaxWidth().heightIn(min = 48.dp),

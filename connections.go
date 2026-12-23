@@ -117,6 +117,8 @@ func restorePrevious(ctx context.Context) string {
 	if ctx.Err() != nil {
 		return failedWiFi
 	}
+	restoringNetwork.Store(true)
+	defer restoringNetwork.Store(false)
 	return restoreDriver(ctx, previous)
 }
 func finishWiFi() string {

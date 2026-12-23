@@ -34,6 +34,7 @@ data class Tile(
     val photo: Boolean,
     val bitmap: ImageBitmap?,
     val bytes: Long = 0,
+    val key: String = "",
 )
 
 class GalleryReply(packet: GalleryPacket) : org.json.JSONObject(packet.header) {
@@ -60,6 +61,7 @@ suspend fun decode(data: ByteBuffer?, limit: Int = 512): ImageBitmap? =
 class Album(val ui: Ui) {
     // Observe only the visible page slot. Preloading and eviction of
     // other pages never invalidate the visible grid.
+    val recheck = mutableSetOf<Int>()
     private val cached = mutableMapOf<Int, Tile>()
     val tiles: Map<Int, Tile> get() = cached
     private val slots = Array(PAGE_SIZE) { mutableStateOf<Tile?>(null) }
@@ -70,6 +72,24 @@ class Album(val ui: Ui) {
     fun store(index: Int, tile: Tile) {
         cached[index] = tile
         if (index / PAGE_SIZE == page) slots[index % PAGE_SIZE].value = tile
+    }
+
+    // Only called by the import loop after the previous original was saved.
+    suspend fun loadBetweenFiles() {
+        val total = rows?.size ?: ui.gallery?.i("count") ?: return
+        val i = itemRange(page,total).firstOrNull { it !in tiles } ?: return
+        try {
+            val v = ui.obj("preview", "Index" to source(i))
+            val image = decode((v as GalleryReply).image)
+            if (ui.album !== this) return
+            store(i, Tile(v.s("name"),v.b("photo"),image,v.optLong("size"),v.s("thumbnailKey")))
+            val day = v.s("day")
+            if (day.isNotEmpty()) dates[day] = minOf(i, dates[day] ?: i)
+            trim()
+        } catch (e: CameraError) {
+            if (e.offline) throw e
+            // Leave it pending for the normal loader.
+        }
     }
 
     fun retryTile(index: Int) {
@@ -233,6 +253,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 if (next != "") {
                     a.refresh = ""
                     if (next == "refreshGallery") {
+                        a.recheck.clear()
+                        a.tiles.keys.mapTo(a.recheck) { a.source(it) }
                         if (a.rows != null) a.inspect(a.format, refreshing = true)
                         else {
                             // Keep the page and selection. Camera handles only append during a session.
@@ -269,7 +291,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             a.trim()
             val stop = if (allowPreload) minOf(total, end + PAGE_SIZE) else end
             // Re-evaluate visibility between requests without cancelling camera I/O on scroll.
-            val pending = (start until stop).filterNotTo(linkedSetOf()) { it in a.tiles }
+            val pending = (start until stop).filterTo(linkedSetOf()) { it !in a.tiles || (it < end && a.source(it) in a.recheck) }
             var preloading = false
             while (pending.isNotEmpty()) {
                 val i = grid.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull {
@@ -281,14 +303,22 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     delay(800)
                 }
                 if (i >= end && !allowPreload) break
-                if (i in a.tiles) continue
+                val prior = a.tiles[i]
+                if (prior != null && a.source(i) !in a.recheck) continue
                 try {
-                    val v = obj("preview", "Index" to a.source(i), "Option" to if (i >= end) "preload" else "")
+                    val v = obj("preview", "Index" to a.source(i), "Option" to if (prior != null) "validate" else if (i >= end) "preload" else "",
+                        "ID" to (prior?.key ?: ""))
+                    ensureActive()
+                    if (v.b("unchanged")) {
+                        a.recheck.remove(a.source(i))
+                        continue
+                    }
                     val day = v.s("day")
                     if (day != "") a.dates[day] = minOf(i, a.dates[day] ?: i)
                     val image = decode((v as GalleryReply).image)
                     if (i >= end && !allowPreload) break
-                    a.store(i, Tile(v.s("name"), v.b("photo"), image, v.optLong("size")))
+                    a.recheck.remove(a.source(i))
+                    a.store(i, Tile(v.s("name"), v.b("photo"), image, v.optLong("size"), v.s("thumbnailKey")))
                     a.trim()
                     if (i !in a.tiles) break
                 } catch (e: Exception) {
@@ -299,7 +329,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                         fail(e)
                         break
                     }
-                    a.store(i, Tile("Unavailable", false, null))
+                    if (prior == null) a.store(i, Tile("Unavailable", false, null))
                 }
             }
         }
@@ -443,7 +473,9 @@ fun Ui.Gallery(gridModifier: Modifier) {
     if (a.scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
     // All visible placeholders share one animation, read only during drawing.
     val loading = (start until end).any { a.visibleTile(it) == null }
-    val pulse = if (loading) rememberInfiniteTransition(label = "Loading photos").animateFloat(
+    a.batch?.CompactProgress()
+    if (loading && transfer) Hint("Thumbnails load between files and resume after import.")
+    val pulse = if (loading && !transfer) rememberInfiniteTransition(label = "Loading photos").animateFloat(
         initialValue = 0.48f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "Thumbnail placeholder",
@@ -562,17 +594,47 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     feedback("tick")
                     a.page--
                 },
-                enabled = enabled && a.page > 0,
+                enabled = !closing && !a.checking && a.page > 0,
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page")
             }
-            Text("${a.page+1} / ${maxOf(1,(total+23)/24)}")
+            val pages = (total + PAGE_SIZE - 1) / PAGE_SIZE
+            TextButton({ sheet = "jump" }, modifier = Modifier.semantics { contentDescription = "Jump to page" }, enabled = !closing && !a.checking, contentPadding = PaddingValues(4.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${a.page+1} / $pages")
+                        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp))
+                    }
+                    Text("${start+1}–$end of $total", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (sheet == "jump") {
+                var number by remember { mutableStateOf("") }
+                val target = jumpIndex(number,pages)
+                fun jump(n: Int) {
+                    if (n in 1..pages) { a.page = n-1; sheet = ""; feedback("tick") }
+                }
+                AlertDialog(onDismissRequest = { sheet = "" }, title = { Text("Go to page") },
+                    text = {
+                        Column {
+                            OutlinedTextField(number, { number = it.filter(Char::isDigit).take(8) },
+                                label = { Text("Page 1–$pages") }, singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            Row {
+                                TextButton({ jump(1) }) { Text("First page") }
+                                TextButton({ jump(pages) }) { Text("Last page") }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton({ target?.let { jump(it+1) } },enabled = target != null) { Text("Go") } },
+                    dismissButton = { TextButton({ sheet = "" }) { Text("Cancel") } })
+            }
             IconButton(
                 {
                     feedback("tick")
                     a.page++
                 },
-                enabled = enabled && end < total,
+                enabled = !closing && !a.checking && end < total,
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
             }
@@ -613,7 +675,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             ImportButton(Modifier.weight(1.2f))
         }
     }
-    if (sheet != "")
+    if (sheet != "" && sheet != "jump")
         ModalBottomSheet({ sheet = "" }) {
             Column(
                 Modifier.padding(18.dp).then(
@@ -680,5 +742,5 @@ fun Ui.Gallery(gridModifier: Modifier) {
                 }
             }
         }
-    a.batch?.let { it.Progress() }
+    if (sheet != "jump" || transfer) a.batch?.let { it.Progress() }
 }

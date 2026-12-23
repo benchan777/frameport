@@ -161,7 +161,7 @@ class Connection(val ui: Ui) {
                     if (gallery != null) api("disconnect")
                 } finally {
                     try {
-                        closeStage = "Disconnecting from X-E5…"
+                        closeStage = if (wasGallery) "Gallery closed · Releasing camera connection…" else "Disconnecting from X-E5…"
                         api("stop")
                         if (wasGallery && !retry) toast("Disconnected successfully")
                     } finally {

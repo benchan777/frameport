@@ -21,6 +21,7 @@ var galleryWakeLog, intervalLog func() string
 var stopGalleryRadio func()
 
 // Shared monotonic baseline for all attempts in a connection session.
+var restoringNetwork atomic.Bool
 var galleryScan atomic.Pointer[time.Time]
 
 var folder string
@@ -207,6 +208,9 @@ func action(q request) (any, error) {
 	}
 	if q.Action == "wifiSignal" && sampleSignal != nil {
 		return currentSignal(q.Version), nil
+	}
+	if q.Action == "restoringNetwork" {
+		return restoringNetwork.Load(), nil
 	}
 	if q.Action == "stopImport" {
 		return stopPhoto(q), nil
@@ -503,7 +507,7 @@ func action(q request) (any, error) {
 		}
 		// Only reuse metadata on the same live camera and handle. A missing
 		// or corrupt disk entry always takes the full verification path.
-		if q.nativeImage != nil && q.Action == "preview" {
+		if q.nativeImage != nil && q.Action == "preview" && q.Option != "validate" {
 			if record, ok := cam.verifiedPreviews[id]; ok {
 				if data := readPreview(record.key, true); data != nil {
 					cam.traceLine("Thumbnail cache hit · session metadata")
@@ -526,6 +530,10 @@ func action(q request) (any, error) {
 			day = stamp[:4] + "-" + stamp[4:6] + "-" + stamp[6:8]
 		}
 		key := thumbKey(cam.name, id, cam.lastInfo)
+		if q.reusesThumbnail(key) {
+			cam.identify(id, name, cam.lastInfo)
+			return map[string]any{"unchanged": true}, nil
+		}
 		b := readPreview(key, q.nativeImage != nil)
 		if b == nil {
 			b, e = cam.query(0x100a, id)
@@ -673,9 +681,15 @@ func importOriginal(q request, id uint32) (result any, err error) {
 	return map[string]any{"tracked": cam.recordCopy(m.key, saved, size, d.copyRoot), "name": saved, "size": size, "rate": mbps(size, d.download)}, nil
 }
 
+// Reuse decoded pixels only after checking fresh ObjectInfo for this camera handle.
+func (q request) reusesThumbnail(key string) bool {
+	return q.nativeImage != nil && q.Option == "validate" && key != "" && key == q.ID
+}
+
 func (r previewRecord) response(q request, data []byte) map[string]any {
 	result := map[string]any{"size": r.size, "day": r.day, "name": r.name, "photo": photo(r.name)}
 	if q.nativeImage != nil {
+		result["thumbnailKey"] = r.key
 		*q.nativeImage = data
 	} else {
 		result["image"] = base64.StdEncoding.EncodeToString(data)

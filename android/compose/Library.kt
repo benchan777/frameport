@@ -97,11 +97,14 @@ fun Album.inspect(filter: String? = null, refreshing: Boolean = false) {
             when {
                 refreshing -> {
                     // Filtered indices can move when a newly discovered JPEG joins a RAW.
-                    val sources = selected.mapTo(mutableSetOf()) { source(it) }
+                    val sources = selected.flatMap { files(it) }.toSet()
+                    val images = tiles.filterValues { it.bitmap != null }.mapKeys { source(it.key) }
                     val previousPage = page
                     resetView(format, records)
                     page = minOf(previousPage, (records.size - 1).coerceAtLeast(0) / PAGE_SIZE)
-                    selected = records.indices.filterTo(mutableSetOf()) { source(it) in sources }
+                    records.indices.forEach { i -> images[source(i)]?.let { store(i,it) } }
+                    trim()
+                    selected = records.indices.filterTo(mutableSetOf()) { files(it).any(sources::contains) }
                 }
                 filter != null -> resetView(filter, records)
                 ids.isEmpty() -> ui.toast("No matching photos to import")

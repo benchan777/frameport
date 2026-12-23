@@ -170,3 +170,23 @@ func TestFujiOrientation(t *testing.T) {
 		}
 	}
 }
+
+func TestRefreshRequiresVerifiedThumbnailIdentity(t *testing.T) {
+	var image []byte
+	q := request{nativeImage: &image, ID: "original", Option: "validate"}
+	if !q.reusesThumbnail("original") || q.reusesThumbnail("changed") {
+		t.Fatal("metadata comparison")
+	}
+	if got := (previewRecord{key: "original"}).response(q, nil)["thumbnailKey"]; got != "original" {
+		t.Fatal(got)
+	}
+	q.ID = ""
+	if q.reusesThumbnail("") {
+		t.Fatal("unverified preview reused")
+	}
+	q.ID = "original"
+	q.Option = "preload"
+	if q.reusesThumbnail("original") {
+		t.Fatal("preload must return pixels")
+	}
+}

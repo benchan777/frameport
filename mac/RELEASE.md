@@ -1,8 +1,9 @@
-- Gallery checkmarks now reflect copies in the selected destination. Frameport checks the saved name and byte count, including date folders and automatically renamed imports.
-- Visible photos are rechecked in the background. Changing folders, returning to the gallery and refreshing update the badges.
-- A half-filled circle means only one file in a RAW + JPEG pair is present. Selection stays separate.
-- Import checks the selected originals again before offering to skip duplicates.
-- Settings → Storage → Clear import history removes records across destinations and leaves photos untouched.
-- Hover over a badge to see its path or use Show in Finder on the photo.
+- Browse other pages during import. Cached thumbnails stay available. On supported devices Frameport can load one missing thumbnail between originals and resumes normal loading after the batch.
+- Refresh keeps the current page, selection and loaded thumbnails. Frameport checks image metadata in the background and updates changed thumbnails.
+- Jump directly to a page, go to the first or last page and see the visible photo range.
+- Follow one overall time estimate during multi-photo imports with a smaller progress bar for the current file.
+- See which stage of disconnection is in progress.
+- Use Command–Left/Right to change pages and add Shift for the first or last page. Click the page number to choose a page.
+- Wi-Fi restoration appears when Frameport starts restoring the previous network.
 
 Requires Apple silicon and macOS 26 or later. Cross-compiled and ad hoc signed without Apple notarization. Native runtime and camera checks are pending.

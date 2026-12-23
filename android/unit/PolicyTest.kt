@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun pageJumpChecksCurrentBounds() {
+        assertEquals(0, jumpIndex("1", 35))
+        assertEquals(34, jumpIndex("35", 35))
+        assertEquals(816..821, itemRange(34, 822))
+        listOf("", "0", "-1", "36", "99999999999").forEach { assertNull(jumpIndex(it,35)) }
+    }
+
     @Test fun conciseImportDuration() {
         assertEquals("3s", importDuration(3))
         assertEquals("59s", importDuration(59))
