@@ -14,6 +14,8 @@ version=$(awk '/versionName/{print $2}' android/build.gradle | tr -d "'")
 [[ -n "$version" ]]
 out="${OUT:-$PWD/build}/Frameport-${version}-Android.apk"
 mkdir -p "$(dirname "$out")"
+mkdir -p android/build
+printf '%s\n' "$version" > android/build/.release-start
 for arch in arm64 amd64; do
     if [[ "$arch" = arm64 ]]; then abi=arm64-v8a; triple=aarch64; else abi=x86_64; triple=x86_64; fi
     mkdir -p "android/build/native/$abi"

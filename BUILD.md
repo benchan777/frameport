@@ -44,6 +44,12 @@ When using the shared desktop, create or edit the correct release in GitHub. Use
 
 Use preview instead of finish to see proposed removals. Verification downloads live in a temporary directory. A failed current verification stops pruning. Each successful finish keeps the current build and any newer versions. It checks older packages of that platform against their own GitHub release before removing matching local binaries. Only exact Frameport package names in build/ and matching upload copies in /workspace/shared/frameport-releases are eligible. Missing or different assets stay local. Leave signing files, debugging information, toolchains, user files and Go and Gradle caches in place.
 
+Both publish and finish also remove disposable files after verification. Complete the build and lint checks before finishing a release. Run one build at a time in each checkout.
+
+- Android removes generated intermediates, native build products, temporary files, unsigned release APK outputs and the duplicate release mapping. The build marker must match the version and predate the signed APK. The R8 mapping must match the archived copy byte for byte. Reports, test results and the archived mapping stay available.
+- Native Mac builds place object files in `build/release-work/mac/VERSION/objects`. Cross-builds already remove their temporary workspace on exit. Keep the Swift module cache and the versioned dSYM archive.
+- For disposable verification copies and test packages needed until publication, use `build/release-work/PLATFORM/VERSION/` with the subdirectories `verification`, `testpack` and `unpacked`. Use `diag` there for disposable Mac compiler diagnostics. Substitute `mac` or `android` and the numeric version. Only these designated folders for the verified release are cleaned. The script skips trees with symbolic links, signing files or debugging symbols. Keep all permanent files outside these directories.
+
 For one-off test exports, extracted investigation data and installer downloads, run the producing command with bash scripts/scratch.sh and direct only disposable outputs to the FP_SCRATCH directory it provides. This directory is removed on exit, including failure. Keep originals, installation destinations, logs needed for debugging and release packages outside it. For example, test a ZIP without leaving an extracted app behind.
 
     bash scripts/scratch.sh bash -c 'unzip -q "$1" -d "$FP_SCRATCH"' _ "build/Frameport-$version-Mac.zip"

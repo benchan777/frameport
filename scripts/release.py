@@ -4,6 +4,8 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import stat
+import time
 import subprocess
 import tempfile
 
@@ -44,11 +46,81 @@ def verify(release, path):
         return digest(remote)
 
 
+def disposable_paths(platform, version):
+    # These are the only release workspaces we own. Never scan the SDK or
+    # sibling checkouts for generic names like "diag", "verify" or "build".
+    scratch = BUILD / "release-work" / platform / version
+    for name in ("verification", "testpack", "unpacked"):
+        yield scratch / name
+    if platform == "mac":
+        yield scratch / "diag"
+        yield scratch / "objects"
+        return
+
+    # Gradle reuses these paths across versions. Require the separately
+    # archived mapping to match before removing any shared build products.
+    gradle = ROOT / "android" / "build"
+    mapping = gradle / "outputs/mapping/release/mapping.txt"
+    archive = BUILD / f"Frameport-{version}-mapping.txt"
+    package = BUILD / f"Frameport-{version}-Android.apk"
+    started = gradle / ".release-start"
+    if not (regular(started) and started.stat().st_mtime_ns <= package.stat().st_mtime_ns
+            and started.read_text().strip() == version
+            and regular(mapping) and regular(archive) and archive.stat().st_size
+            and digest(mapping) == digest(archive)):
+        if mapping.exists():
+            print("Keeping Android build products without a matching build marker and saved mapping")
+        return
+    for name in ("intermediates", "native", "tmp", "outputs/apk/release",
+                 "outputs/mapping/release"):
+        yield gradle / name
+
+
+def workspace_size(path, cutoff):
+    """Skip redirected, newer or sensitive trees, including nested links."""
+    if path.resolve() != path.absolute() or not path.is_dir():
+        return None
+    size = 0
+    pending = [path]
+    while pending:
+        entry = pending.pop()
+        info = entry.lstat()
+        if (info.st_mtime_ns > cutoff or (stat.S_ISDIR(info.st_mode) and entry.is_mount()) or
+                entry.name.lower().endswith((".jks", ".keystore", ".p12", ".pem",
+                                             ".key", ".dsym", ".dsym.zip", "-mapping.txt"))):
+            return None
+        if stat.S_ISREG(info.st_mode):
+            size += info.st_size
+        elif stat.S_ISDIR(info.st_mode):
+            pending.extend(entry.iterdir())
+        else:
+            return None
+    return size
+
+
+def clean_workspaces(platform, version, dry_run, cutoff):
+    # A release can be finished again after work on the next build has begun.
+    freed = 0
+    for path in disposable_paths(platform, version):
+        if not path.exists():
+            continue
+        size = workspace_size(path, cutoff)
+        if size is None:
+            print("Keeping protected or newer workspace", path)
+            continue
+        if not dry_run:
+            shutil.rmtree(path)
+        print("Would remove" if dry_run else "Removed", path)
+        freed += size
+    return freed
+
+
 def finish(platform, version, dry_run=False):
     suffix = SUFFIX[platform]
     current = BUILD / f"Frameport-{version}-{suffix}"
     if not regular(current):
         raise ValueError(f"Missing or unsafe package {current}")
+    cutoff = time.time_ns()
     verified = verify(tag(platform, version), current)
     print(f"Verified {current.name} SHA-256 {verified.hex()}")
     freed = 0
@@ -77,6 +149,7 @@ def finish(platform, version, dry_run=False):
                 candidate.unlink()
             freed += size
             print("Would remove" if dry_run else "Removed", candidate)
+    freed += clean_workspaces(platform, version, dry_run, cutoff)
     print("Reclaimable bytes" if dry_run else "Removed bytes", freed)
 
 

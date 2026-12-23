@@ -21,7 +21,7 @@ class Cleanup(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, "gh")
             (dest / name).write_bytes(self.remote[tag])
 
-        context = patch.multiple(release, BUILD=self.root, STAGE=self.stage, download=download)
+        context = patch.multiple(release, ROOT=self.root, BUILD=self.root, STAGE=self.stage, download=download)
         context.start()
         self.addCleanup(context.stop)
 
@@ -56,3 +56,65 @@ class Cleanup(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.finish("mac", "0.53.5")
         self.assertEqual(len(list(self.root.glob("*.zip"))), 2)
+
+    def file(self, name, data=b"temporary"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_platform_scoped_cleanup(self):
+        mac = [self.file(f"release-work/mac/1.2.3/{name}/item")
+               for name in ("objects", "diag", "verification", "testpack", "unpacked")]
+        android = [self.file(f"android/build/{name}/item")
+                   for name in ("intermediates", "native", "tmp", "outputs/apk/release")]
+        android.append(self.file("android/build/outputs/mapping/release/mapping.txt"))
+        android.append(self.file("release-work/android/1.2.3/verification/sample"))
+        self.file("android/build/.release-start", b"1.2.3")
+        keep = [self.file(name) for name in (
+            "Frameport-1.2.3-mapping.txt", "Frameport-1.2.3.dSYM.zip",
+            "android/build/outputs/apk/debug/file", "android/build/reports/lint",
+            "release-work/mac/1.2.4/objects/item", "gradle-cache/item", "go-cache/item")]
+        for platform, suffix in release.SUFFIX.items():
+            self.remote[release.tag(platform, "1.2.3")] = b"package"
+            keep.append(self.file(f"Frameport-1.2.3-{suffix}", b"package"))
+            release.finish(platform, "1.2.3", True)
+        self.assertTrue(all(p.exists() for p in mac + android))
+        release.finish("mac", "1.2.3")
+        self.assertFalse(any(p.exists() for p in mac))
+        self.assertTrue(all(p.exists() for p in android))
+        release.finish("android", "1.2.3")
+        release.finish("android", "1.2.3")
+        self.assertFalse(any(p.exists() for p in android))
+        self.assertTrue(all(p.exists() for p in keep))
+
+    def test_protected_workspaces(self):
+        work = self.root / "release-work/mac/1.2.3"
+        target = self.file("outside/file")
+        key = self.file("release-work/mac/1.2.3/testpack/signing.jks")
+        (work / "diag").symlink_to(target.parent)
+        (work / "testpack/link").symlink_to(target)
+        plain = self.file("release-work/mac/1.2.3/unpacked/app")
+        self.file("Frameport-1.2.3-Mac.zip")
+        self.remote["v1.2.3"] = b"mismatch"
+        with self.assertRaises(ValueError):
+            release.finish("mac", "1.2.3")
+        self.assertTrue(plain.exists())
+        self.remote["v1.2.3"] = b"temporary"
+        release.finish("mac", "1.2.3")
+        self.assertTrue(target.exists() and key.exists() and (work / "diag").is_symlink())
+        self.assertFalse(plain.exists())
+
+    def test_unarchived_mapping_and_newer_build_are_preserved(self):
+        started = self.file("android/build/.release-start", b"1.2.3")
+        mapping = self.file("android/build/outputs/mapping/release/mapping.txt")
+        native = self.file("android/build/native/lib.so")
+        self.file("Frameport-1.2.3-Android.apk")
+        self.remote["android-v1.2.3"] = b"temporary"
+        release.finish("android", "1.2.3")
+        self.file("Frameport-1.2.3-mapping.txt", b"different")
+        release.finish("android", "1.2.3")
+        started.write_bytes(b"1.2.4")
+        self.file("Frameport-1.2.3-mapping.txt")
+        release.finish("android", "1.2.3")
+        self.assertTrue(native.exists() and mapping.exists())
