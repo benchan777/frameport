@@ -30,7 +30,7 @@ import SwiftUI
     precondition(CameraReading.label("usb_insertion_count") == "USB connections")
     precondition(CameraReading.label("IPTC metadata") == "IPTC metadata")
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.53.11")
+    precondition(prefs["version"].string == "0.53.12")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }

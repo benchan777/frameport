@@ -2,6 +2,15 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.12 · Mac prerelease
+
+- Mac adds **Settings → Advanced → Manually removed photo · active diagnostic**. This experimental test sends a real DeleteObject command. Unexpected firmware behavior could delete photos. Use only a dedicated spare card containing disposable photos.
+- Connect automatically with at least two separate test photos. Select one unpaired photo and choose **Prepare sample**. Verify the filename, disconnect without quitting, manually delete only that photo on the X-E5 and reconnect with the same card. Choose **Review test…** and confirm both conditions before **Run active test**.
+- Frameport compares the reported handles against the saved list minus the sample. It verifies a control photo and requires three Device Busy replies for the missing handle. These checks cannot prove the handle is invalid or identify the physical card. One command is permitted without retries. The report compares fresh inventories when the connection remains available. If the outcome is unknown or the inventory changes, stop and inspect the card.
+- The read-only comparisons and original fixed-handle diagnostic retain their previous behavior. No gallery delete control was added.
+
+Requires Apple silicon and macOS 26 or later. Cross-compiled and ad hoc signed without Apple notarization. Native runtime and physical camera testing are pending.
+
 ## 0.53.11 · Mac prerelease
 
 - Under **Settings → Advanced → Wi-Fi deletion support**, choose **Compare handles** to check a gap in the fresh gallery list and the number just above its highest handle. Each comparison first reads a known gallery photo.

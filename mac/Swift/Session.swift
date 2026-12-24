@@ -18,6 +18,7 @@ enum Tool: String, Identifiable {
     var wifi = Value()
     var summary = Value()
     var version = 0
+    var removedSample = Value()
     var receipt: Receipt?
     var hideReceipt = false
     var suggestedSize = 186.0

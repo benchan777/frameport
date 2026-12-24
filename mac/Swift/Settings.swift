@@ -222,6 +222,28 @@ struct NativeSettings: View {
                                 }
                             }
                         }
+                        Section("Manually removed photo · active diagnostic") {
+                            RemovedPhotoTest(model:model, blocked:probeUnavailable) { action, args in
+                                let session = model.version
+                                perform {
+                                    reportTitle = "Removed photo diagnostic"
+                                    do {
+                                        let reply = try await request(action,args)
+                                        if action == "macPrepareRemoved" {
+                                            model.removedSample = reply
+                                            snapshot = "Verified " + reply["photo"].string + ". Disconnect without quitting Frameport. Manually delete only this disposable photo on the camera, then reconnect with the same card and review the test."
+                                        } else {
+                                            snapshot = reply.string
+                                            if model.version == session { model.refresh = "refreshGallery" }
+                                        }
+                                    } catch {
+                                        if model.version == session && (error as? CameraError)?.offline == true { model.offline = true }
+                                        snapshot = error.localizedDescription
+                                    }
+                                    showing = true
+                                }
+                            }
+                        }
                         Section("Active diagnostic") {
                             HStack {
                                 Text("Compares a real photo with the test handle. Busy metadata reads retry twice. Use only a spare card with disposable photos.").font(.caption)
@@ -313,5 +335,60 @@ private struct FolderPath: NSViewRepresentable {
     func updateNSView(_ control: NSPathControl, context: Context) {
         let url = folder.isEmpty ? nil : URL(fileURLWithPath:folder,isDirectory:true)
         if control.url != url { control.url = url }
+    }
+}
+
+private struct RemovedPhotoTest: View {
+    @Bindable var model: Session
+    let blocked: Bool
+    let submit: (String, [String:Any]) -> Void
+    @State private var reviewing = false
+    @State private var disposable = false
+    @State private var removed = false
+    @State private var session = -1
+    private var sample: Value { model.removedSample }
+    private var token: Int { sample["token"].int }
+    private var selected: Int? {
+        guard model.selection.count == 1, let i = model.selection.first, model.files(i).count == 1 else { return nil }
+        return model.source(i)
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("Use a dedicated spare card with at least two disposable photos. Select one unpaired photo and prepare before deleting it manually.").font(.caption)
+            if token > 0 { Text("Prepared " + sample["photo"].string).font(.callout) }
+            HStack {
+                Button("Prepare sample") {
+                    guard let i = selected else { return }
+                    model.removedSample = Value()
+                    submit("macPrepareRemoved",["Version":model.version,"Index":i])
+                }.disabled(blocked || selected == nil)
+                Button("Review test…") {
+                    session = model.version
+                    disposable = false
+                    removed = false
+                    reviewing = true
+                }.disabled(blocked || token == 0 || model.version <= token)
+            }
+        }
+        .sheet(isPresented:$reviewing) {
+            VStack(alignment:.leading,spacing:14) {
+                Text("Send one real DeleteObject command?").font(.headline)
+                Text(sample["photo"].string).monospaced()
+                Text("Three Device Busy replies do not prove the handle is invalid. Firmware could delete other photos. Frameport cannot verify the physical card. The command will never retry.")
+                Toggle("This is the same X-E5 and dedicated spare card with only disposable photos.",isOn:$disposable)
+                Toggle("I manually deleted only the photo named above on the camera.",isOn:$removed)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { reviewing = false }.keyboardShortcut(.cancelAction)
+                    Button("Run active test",role:.destructive) {
+                        guard disposable, removed, !blocked, model.version == session, token > 0, session > token else { return }
+                        let baseline = token
+                        reviewing = false
+                        model.removedSample = Value()
+                        submit("macRunRemoved",["Version":session,"Token":baseline,"Enabled":true,"Option":"same-spare-disposable"])
+                    }.disabled(!disposable || !removed || blocked || model.version != session)
+                }
+            }.padding(22).frame(width:490).fixedSize(horizontal:false,vertical:true)
+        }
     }
 }
