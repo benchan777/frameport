@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Never derive the target from a selection, an index, or a caller parameter.
@@ -29,27 +30,69 @@ func macInvalidHandleProbe(session int, confirmed bool) (string, error) {
 	}
 	activeScan.Store(&scanningConn{cam.Conn, version})
 	defer activeScan.Store(nil)
-	data, err := cam.get(0xd621)
-	if err != nil {
-		return "", fmt.Errorf("%sGallery index · %w", stopped, err)
+	// Each round starts with a fresh index and a live metadata read. Never
+	// carry a successful control or an invalid-handle reply across rounds.
+	prefix := fmt.Sprintf("Test handle 0x%08X · GetObjectInfo comparison\n", probeHandle)
+	var control uint32
+	invalidConfirmed := false
+	delays := [...]time.Duration{0, 500 * time.Millisecond, 1500 * time.Millisecond}
+	for i, delay := range delays {
+		if delay > 0 {
+			time.Sleep(delay)
+		}
+		prefix += fmt.Sprintf("Attempt %d/%d · wait %s\n", i+1, len(delays), delay)
+		data, err := cam.get(0xd621)
+		if err != nil {
+			return "", fmt.Errorf("%s%sGallery index · %w", prefix, stopped, err)
+		}
+		ids, err := decodeHandles(data)
+		if err != nil || len(ids) == 0 || len(data) != 4+4*len(ids) || slices.Contains(ids, probeHandle) || slices.Contains(ids, uint32(0)) || slices.Contains(ids, uint32(0xffffffff)) {
+			return prefix + stopped + "Missing or invalid gallery index, or test handle in use.", nil
+		}
+		if i == 0 {
+			for _, id := range ids {
+				if id != currentImage && slices.Contains(cam.ids, id) {
+					control = id
+					break
+				}
+			}
+		}
+		if control == 0 || !slices.Contains(ids, control) {
+			return prefix + stopped + "No matching control photo in the current gallery.", nil
+		}
+		prefix += fmt.Sprintf("Test handle absent · %d entries\nControl 0x%08X · ", len(ids), control)
+		info, err := cam.transaction(true, 0x1008, nil, control)
+		if err == nil {
+			name, _, parseErr := metadata(info, nil)
+			if parseErr != nil || name == "" || u16(info[51+2*int(info[52]):]) != 0 || (cam.library[control].Name != "" && cam.library[control].Name != name) {
+				return prefix + stopped + "Invalid or changed control metadata.", nil
+			}
+			prefix += "0x2001 (photo metadata verified)\nTest · "
+			_, err = cam.transaction(true, 0x1008, nil, probeHandle)
+			if err == nil {
+				return prefix + stopped + "GetObjectInfo succeeded.", nil
+			}
+			if errors.Is(err, rejected(0x2009)) {
+				invalidConfirmed = true
+				prefix += "0x2009 (invalid handle)\nDeleteObject · "
+				break
+			}
+		}
+		if !errors.Is(err, rejected(0x2019)) {
+			return "", fmt.Errorf("%s%sGetObjectInfo · %w", prefix, stopped, err)
+		}
+		prefix += "0x2019 (device busy)\n"
+		if i == len(delays)-1 {
+			return prefix + stopped + "Metadata retry limit reached.", nil
+		}
 	}
-	ids, err := decodeHandles(data)
-	if err != nil || len(ids) == 0 || len(data) != 4+4*len(ids) || slices.Contains(ids, probeHandle) || slices.Contains(ids, uint32(0)) || slices.Contains(ids, uint32(0xffffffff)) {
-		return stopped + "Missing or invalid gallery index, or test handle in use.", nil
+	if !invalidConfirmed {
+		return prefix + stopped + "Invalid handle unconfirmed.", nil
 	}
-	prefix := fmt.Sprintf("Test handle 0x%08X absent from gallery · %d entries\n", probeHandle, len(ids))
-	_, err = cam.transaction(true, 0x1008, nil, probeHandle)
-	if err == nil {
-		return prefix + stopped + "GetObjectInfo succeeded.", nil
-	}
-	if !errors.Is(err, rejected(0x2009)) {
-		return "", fmt.Errorf("%s%sGetObjectInfo · %w", prefix, stopped, err)
-	}
-	prefix += "GetObjectInfo · 0x2009 (invalid handle)\nDeleteObject · "
 	// One attempt only, even if the response is lost. Format 0 is the PTP
 	// unused format parameter for a single, non-wildcard handle.
 	lastProbeSession = session
-	_, err = cam.transaction(true, 0x100b, nil, probeHandle, 0)
+	_, err := cam.transaction(true, 0x100b, nil, probeHandle, 0)
 	var code rejected
 	if err == nil {
 		return prefix + "0x2001 · Unexpected success. Stop and check the card. File effects unknown.", nil

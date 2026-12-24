@@ -195,7 +195,7 @@ struct NativeSettings: View {
                                 }.disabled(model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty)
                             }
                             HStack {
-                                Text("Active test. Use only a spare card with disposable photos. Camera behavior is unverified.").font(.caption)
+                                Text("Compares a real photo with the test handle. Busy metadata reads retry twice. Use only a spare card with disposable photos.").font(.caption)
                                 Spacer()
                                 Button("Test invalid handle…") {
                                     probeSession = model.version
@@ -223,7 +223,7 @@ struct NativeSettings: View {
                                         }
                                     }
                                 } message: {
-                                    Text("Frameport ignores your selection and sends one request only if the X-E5 rejects the test handle as invalid. Unexpected firmware behavior could delete photos. Continue only with a spare card containing disposable photos.")
+                                    Text("Frameport reads a real photo’s metadata for comparison. It sends one DeleteObject request only for the test handle and only after the X-E5 rejects it as invalid. Unexpected firmware behavior could delete photos. Continue only with a spare card containing disposable photos.")
                                 }
                             }
                             if model.phase != .gallery || model.offline {

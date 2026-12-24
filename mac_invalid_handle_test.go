@@ -23,7 +23,13 @@ func TestMacInvalidHandleProbe(t *testing.T) {
 		{"listed", 0, 0, "Stopped before"},
 		{"short index", 0, 0, "Stopped before"},
 		{"valid", 0x2001, 0, "Stopped before"},
-		{"busy", 0x2019, 0, "Stopped before"},
+		{"busy", 0x2019, 0, "Metadata retry limit reached"},
+		{"busy then invalid", 0x2009, 0x2005, "unsupported"},
+		{"busy control", 0x2009, 0x2009, "validation"},
+		{"control rejected", 0, 0, "Stopped before"},
+		{"invalid metadata", 0, 0, "Invalid or changed"},
+		{"control disappeared", 0x2019, 0, "No matching control"},
+		{"handle appeared", 0x2019, 0, "test handle in use"},
 		{"data with rejection", 0x2009, 0, "Stopped before"},
 		{"wrong transaction", 0x2009, 0, "Stopped before"},
 		{"unsupported", 0x2009, 0x2005, "unsupported"},
@@ -38,7 +44,7 @@ func TestMacInvalidHandleProbe(t *testing.T) {
 			defer peer.Close()
 			cam = &camera{name: "X-E5", Conn: client, ids: []uint32{42}}
 			lastProbeSession = -1
-			peer.SetDeadline(time.Now().Add(2 * time.Second))
+			peer.SetDeadline(time.Now().Add(6 * time.Second))
 			done := make(chan string, 1)
 			go func() {
 				done <- nativeRequest(fmt.Sprintf(`{"Action":"macInvalidHandleProbe","Enabled":true,"Index":0,"Version":%d}`, version))
@@ -56,37 +62,84 @@ func TestMacInvalidHandleProbe(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			expect(0x1015, 1, 0xd621)
+			var tx uint32
+			index := func(ids []byte) {
+				tx++
+				expect(0x1015, tx, 0xd621)
+				send(packet(2, 0x1015, tx, ids))
+				send(packet(3, 0x2001, tx, nil))
+			}
+			read := func(id uint32, code uint16, data []byte) {
+				tx++
+				expect(0x1008, tx, id)
+				if data != nil {
+					send(packet(2, 0x1008, tx, data))
+				}
+				response := tx
+				if id == handle && tc.name == "wrong transaction" {
+					response++
+				}
+				send(packet(3, code, response, nil))
+			}
 			ids := words(1, 42)
-			if tc.name == "listed" {
-				ids = words(2, 42, handle)
-			}
-			if tc.name == "short index" {
-				ids = words(2, 42)
-			}
-			send(packet(2, 0x1015, 1, ids))
-			send(packet(3, 0x2001, 1, nil))
-			if tc.info != 0 {
-				expect(0x1008, 2, handle)
-				if tc.name == "data with rejection" {
-					send(packet(2, 0x1008, 2, words(42)))
+			info := append(make([]byte, 52), ptpASCII("DSCF0001.RAF")...)
+			switch tc.name {
+			case "listed":
+				index(words(2, 42, handle))
+			case "short index":
+				index(words(2, 42))
+			case "control rejected":
+				index(ids)
+				read(42, 0x2009, nil)
+			case "invalid metadata":
+				index(ids)
+				read(42, 0x2001, words(0))
+			default:
+				index(ids)
+				if tc.name == "busy control" {
+					read(42, 0x2019, nil)
+					index(ids)
 				}
-				tx := uint32(2)
-				if tc.name == "wrong transaction" {
-					tx++
+				read(42, 0x2001, info)
+				switch tc.name {
+				case "busy", "busy then invalid", "control disappeared", "handle appeared":
+					read(handle, 0x2019, nil)
+					if tc.name == "control disappeared" {
+						index(words(1, 43))
+						break
+					}
+					if tc.name == "handle appeared" {
+						index(words(2, 42, handle))
+						break
+					}
+					index(ids)
+					read(42, 0x2001, info)
+					if tc.name == "busy" {
+						read(handle, 0x2019, nil)
+						index(ids)
+						read(42, 0x2001, info)
+					}
+					read(handle, tc.info, nil)
+				case "data with rejection":
+					read(handle, tc.info, words(42))
+				default:
+					read(handle, tc.info, nil)
 				}
-				send(packet(3, tc.info, tx, nil))
 			}
 			if tc.reply != 0 {
-				expect(0x100b, 3, handle, 0)
+				tx++
+				expect(0x100b, tx, handle, 0)
 				if tc.reply == 0xffff {
 					peer.Close()
 				} else {
-					send(packet(3, tc.reply, 3, nil))
+					send(packet(3, tc.reply, tx, nil))
 				}
 			}
 			select {
 			case report := <-done:
+				if tc.name == "busy" && (strings.Count(report, "0x2019") != 3 || strings.Count(report, "photo metadata verified") != 3 || !strings.Contains(report, "Stopped before")) {
+					t.Fatal(report)
+				}
 				if !strings.Contains(report, tc.want) {
 					t.Fatal(report)
 				}
