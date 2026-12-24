@@ -21,6 +21,8 @@ func nativeResponse(input string, image *[]byte) string {
 	err := json.Unmarshal([]byte(input), &q)
 	if err == nil {
 		switch q.Action {
+		case "macDeletionCheck":
+			v, err = macDeletionCheck(q.Version)
 		case "joinWiFi":
 			// An absent or invalid address can never pass containsCamera.
 			host := net.ParseIP(q.IP)

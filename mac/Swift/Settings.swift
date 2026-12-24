@@ -20,6 +20,7 @@ struct NativeSettings: View {
     @State private var interval = Value()
     @State private var topic = "Bluetooth wake"
     @State private var snapshot = ""
+    @State private var reportTitle = ""
     @State private var showing = false
     @State private var working = false
     @State private var clearHistory = false
@@ -56,7 +57,7 @@ struct NativeSettings: View {
                 text = try await request(command).string
             }
             guard !text.isEmpty else { result = "No recorded report for this session."; return }
-            if view { snapshot = text; showing = true }
+            if view { reportTitle = kind; snapshot = text; showing = true }
             else { copyText(text); result = "Copied \(kind) log." }
         }
     }
@@ -165,6 +166,32 @@ struct NativeSettings: View {
                             }
                             }
                         }
+                        Section("Wi-Fi deletion support") {
+                            HStack {
+                                Text("Read the camera’s operation list. No files will be changed.")
+                                    .font(.caption)
+                                Spacer()
+                                Button("Check support") {
+                                    let session = model.version
+                                    perform {
+                                        reportTitle = "Wi-Fi deletion support"
+                                        do {
+                                            snapshot = try await request("macDeletionCheck", ["Version":session]).string
+                                        } catch {
+                                            if model.version == session && (error as? CameraError)?.offline == true {
+                                                model.offline = true
+                                            }
+                                            snapshot = "Inconclusive. \(error.localizedDescription)"
+                                        }
+                                        snapshot += "\n\nRead-only check. No deletion was attempted. Actual permission to delete remains untested."
+                                        showing = true
+                                    }
+                                }.disabled(model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty)
+                            }
+                            if model.phase != .gallery || model.offline {
+                                Text("Connect to the X-E5 and open the gallery first.").font(.caption)
+                            }
+                        }
                         Section {
                           DisclosureGroup("Bluetooth interval test",isExpanded:$intervalExpanded) {
                             Text("Switch off your paired X-E5. Frameport listens for 60 seconds without connecting.")
@@ -195,7 +222,7 @@ struct NativeSettings: View {
         .sheet(isPresented:$showing) {
             VStack {
                 HStack {
-                    Text(topic).bold()
+                    Text(reportTitle).bold()
                     Spacer()
                     Button("Copy") { copyText(snapshot) }
                     Button("Done") { showing = false }.keyboardShortcut(.cancelAction)

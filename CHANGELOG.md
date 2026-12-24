@@ -2,6 +2,10 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.7 · Mac prerelease
+
+- Added a temporary read-only check for advertised Wi-Fi deletion support in Settings → Advanced. Connect to the gallery and click Check support to get a copyable report. No deletion is attempted.
+
 ## 0.53.7 · Android prerelease
 
 - Browse uninterrupted after a minimized import. A five-second confirmation offers Open folder. Partial imports and errors still show the full report.
