@@ -61,6 +61,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     val key = ++ui.serial
                     token = key
                     file = ImportReading(tile(i)?.name ?: "")
+                    val liveRate = LiveRate()
                     val poll =
                         ui.launchUi {
                             // Only the display sampler follows activity visibility.
@@ -76,7 +77,9 @@ class Batch(val album: Album, private val ids: List<Int>) {
                                                 v.optLong("size"),
                                                 v.optDouble("rate", 0.0),
                                             )
-                                        updateEstimate(file)
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        val rate = liveRate.sample(now, file.received)
+                                        updateEstimate(file.copy(rate = rate ?: 0.0))
                                     }
                                 }
                             }
@@ -104,7 +107,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     val last = album.files(pos).last()
                     if (last == i || last !in requested) album.selected -= pos
                     done++
-                    updateEstimate(ImportReading("", rate = file.rate))
+                    updateEstimate(ImportReading(""))
                     if (album.offline) break
                     if (minimized && !stopping && done < ids.size && ui.allowPreload) {
                         file = ImportReading("")
@@ -160,9 +163,25 @@ class Batch(val album: Album, private val ids: List<Int>) {
         }
     }
 
+    private val quiet get() = quietSuccess(minimized, done, ids.size, untracked, album.offline)
+    val browsing get() = minimized && ui.transfer
+
     @Composable
     fun CompactProgress() {
-        if (!ui.transfer || !minimized) return
+        if (!ui.transfer && quiet) {
+            LaunchedEffect(this@Batch) {
+                delay(5000)
+                if (album.batch === this@Batch) album.batch = null
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(ui.recentImport.substringBefore(" · "), Modifier.weight(1f))
+                if (ui.folder == ui.recentFolder) TextButton({ ui.launchUi { ui.api("show") } }) {
+                    Text("Open folder")
+                }
+            }
+            return
+        }
+        if (!browsing) return
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$done of ${ids.size} saved" + (overallSeconds?.let { " · ${importDuration(it)} left" } ?: ""), Modifier.weight(1f))
@@ -176,7 +195,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
     @Composable
     fun Progress() {
         val running = ui.transfer
-        if (running && minimized) return
+        if (browsing || quiet) return
         val n = file.received
         val size = file.size
         val rate = file.rate
@@ -256,8 +275,8 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     }
                     Column(Modifier.weight(1f)) {
                         Title(file.name.ifEmpty { "Preparing…" })
-                        if (size > 0) Reading("${n.mb()} of ${size.mb()}")
-                        if (rate > 0) Reading("${rate.pretty()} MB/s")
+                        Reading(if (size > 0) "${n.mb()} of ${size.mb()}" else "Preparing file…")
+                        Reading(if (rate > 0) "${rate.pretty()} MB/s" else "— MB/s")
                     }
                     if (ids.size == 1) Title("${(part * 100).toInt()}%")
                 }
@@ -271,7 +290,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                             else -> "About ${importDuration(estimate)} left"
                         })
                     }
-                } else if (size > 0) {
+                } else {
                     LinearProgressIndicator({ part }, Modifier.fillMaxWidth().height(3.dp))
                 }
                 Hint(message)

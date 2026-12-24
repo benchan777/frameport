@@ -415,6 +415,8 @@ fun Ui.Home() {
                                 }
                             }
                         }
+                        if (i == 1 && stage == 1 && !failed)
+                            Hint("Camera Wi-Fi has no internet access. This is normal. Stay connected if prompted.")
                         if (i == 1 && network != "") {
                             if (r.s("Key") != "")
                                 Fold("Wi-Fi password") { SelectionContainer { Text(r.s("Key")) } }
@@ -477,13 +479,9 @@ fun Ui.Home() {
             if (connecting && stage != 2 && !busy && (c.manual || (waiting || failed) && network != "")) galleryAction()
         }
         if (!connecting) {
-            if (recentImport.isNotBlank()) {
-                LaunchedEffect(recentImport) { delay(9000); recentImport = "" }
-                CompactGroup {
-                    Line(recentImport, recentFolder) {
-                        if (folder == recentFolder) TextButton({ launchUi { api("show") } }) { Text("Open folder") }
-                    }
-                }
+            if (recentImport.isNotBlank()) LaunchedEffect(recentImport) {
+                delay(9000)
+                recentImport = ""
             }
             val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
             FlowRow(
@@ -519,6 +517,6 @@ fun Ui.Home() {
             )
             TextButton({ native.openWifiSettings() }) { Text("Wi-Fi settings") }
         }
-        Folder()
+        Folder(showRecent = !connecting)
     }
 }

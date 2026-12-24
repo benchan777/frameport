@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun estimateIgnoresStartupAndSmoothsSamples() {
+        val rate = LiveRate()
+        assertNull(rate.sample(250, 1000000))
+        assertNull(rate.sample(750, 7000000))
+        assertEquals(12.0, rate.sample(1250, 13000000)!!, 0.001)
+        assertEquals(12.0, rate.sample(1500, 14000000)!!, 0.001)
+        assertEquals(9.9, rate.sample(2250, 19000000)!!, 0.001)
+        assertNull(rate.sample(2500, 100))
+    }
+
+    @Test fun onlyMinimizedCompleteImportsDismissQuietly() {
+        assertTrue(quietSuccess(true, 3, 3, 0, false))
+        assertFalse(quietSuccess(false, 3, 3, 0, false))
+        assertFalse(quietSuccess(true, 2, 3, 0, false))
+        assertFalse(quietSuccess(true, 3, 3, 1, false))
+        assertFalse(quietSuccess(true, 3, 3, 0, true))
+    }
+
     @Test fun pageJumpChecksCurrentBounds() {
         assertEquals(0, jumpIndex("1", 35))
         assertEquals(34, jumpIndex("35", 35))

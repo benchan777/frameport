@@ -2,6 +2,16 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.7 · Android prerelease
+
+- Browse uninterrupted after a minimized import. A five-second confirmation offers Open folder. Partial imports and errors still show the full report.
+- Give the transfer a moment to establish its speed, smooth the overall estimate and keep the progress panel steady between photos.
+- Replace disabled filters with compact progress while browsing during an import.
+- See the current page in Go to page, type immediately and submit from the keyboard. Hold the previous or next arrow to jump to the first or last page.
+- View selectable diagnostic logs with highlighted timestamps and copy the full report. Manual connection now follows the logs.
+- Explain why camera Wi-Fi has no internet access during setup.
+- Show the recent import summary in the import folder card.
+
 ## 0.53.6 · Mac and Android prereleases
 
 - Browse other pages during import. Cached thumbnails stay available. On supported devices Frameport can load one missing thumbnail between originals and resumes normal loading after the batch.

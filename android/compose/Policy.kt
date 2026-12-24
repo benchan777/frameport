@@ -234,3 +234,31 @@ internal fun galleryHeading(total:Int, selected:Int, transferring:Boolean, loadi
 
 internal fun importDuration(seconds: Long): String =
     if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+
+// Ignore the startup burst. Only smooth new measurements within one file.
+// Completed files still contribute through batchEtaSeconds.
+class LiveRate {
+    private var baseline = 0L
+    private var baselineMs = -1L
+    private var estimate: Double? = null
+
+    fun sample(ms: Long, bytes: Long): Double? {
+        if (bytes <= 0) return null
+        if (baselineMs < 0 || bytes < baseline) {
+            baseline = bytes
+            baselineMs = ms
+            estimate = null
+        }
+        val delta = ms - baselineMs
+        if (delta >= 1000 && bytes > baseline) {
+            val rate = (bytes - baseline) / (1000.0 * delta)
+            estimate = estimate?.let { it * 0.65 + rate * 0.35 } ?: rate
+            baseline = bytes
+            baselineMs = ms
+        }
+        return estimate
+    }
+}
+
+fun quietSuccess(minimized: Boolean, done: Int, total: Int, untracked: Int, offline: Boolean) =
+    minimized && total > 0 && done == total && untracked == 0 && !offline

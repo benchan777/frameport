@@ -8,6 +8,7 @@
 package app.frameport
 
 import android.graphics.ImageDecoder
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.core.*
 import androidx.activity.compose.BackHandler
@@ -432,7 +433,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             }
         }
     }
-    Row(
+    if (a.batch?.browsing != true) Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -589,16 +590,31 @@ fun Ui.Gallery(gridModifier: Modifier) {
         }
         Spacer(Modifier.weight(1f))
         if (total > 0) {
-            IconButton(
-                {
-                    feedback("tick")
-                    a.page--
-                },
-                enabled = !closing && !a.checking && a.page > 0,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous page")
-            }
             val pages = (total + PAGE_SIZE - 1) / PAGE_SIZE
+            @Composable
+            fun Arrow(previous: Boolean) {
+                val available = !closing && !a.checking && (if (previous) a.page > 0 else end < total)
+                Box(
+                    Modifier.size(48.dp).combinedClickable(
+                        enabled = available,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onLongClickLabel = if (previous) "First page" else "Last page",
+                        onLongClick = { a.page = if (previous) 0 else pages - 1 },
+                        onClick = {
+                            feedback("tick")
+                            a.page += if (previous) -1 else 1
+                        },
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (previous) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        if (previous) "Previous page" else "Next page",
+                        tint = if (available) LocalContentColor.current else LocalContentColor.current.copy(alpha = .38f),
+                    )
+                }
+            }
+            Arrow(true)
             TextButton({ sheet = "jump" }, modifier = Modifier.semantics { contentDescription = "Jump to page" }, enabled = !closing && !a.checking, contentPadding = PaddingValues(4.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -611,15 +627,23 @@ fun Ui.Gallery(gridModifier: Modifier) {
             if (sheet == "jump") {
                 var number by remember { mutableStateOf("") }
                 val target = jumpIndex(number,pages)
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 fun jump(n: Int) {
                     if (n in 1..pages) { a.page = n-1; sheet = ""; feedback("tick") }
                 }
                 AlertDialog(onDismissRequest = { sheet = "" }, title = { Text("Go to page") },
                     text = {
                         Column {
+                            Hint("Current page ${a.page + 1} of $pages")
+                            LaunchedEffect(Unit) { focus.requestFocus() }
                             OutlinedTextField(number, { number = it.filter(Char::isDigit).take(8) },
                                 label = { Text("Page 1–$pages") }, singleLine = true,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                                modifier = Modifier.focusRequester(focus),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { target?.let { jump(it + 1) } }),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                                    imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                                ))
                             Row {
                                 TextButton({ jump(1) }) { Text("First page") }
                                 TextButton({ jump(pages) }) { Text("Last page") }
@@ -629,15 +653,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
                     confirmButton = { TextButton({ target?.let { jump(it+1) } },enabled = target != null) { Text("Go") } },
                     dismissButton = { TextButton({ sheet = "" }) { Text("Cancel") } })
             }
-            IconButton(
-                {
-                    feedback("tick")
-                    a.page++
-                },
-                enabled = !closing && !a.checking && end < total,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next page")
-            }
+            Arrow(false)
         }
         Spacer(Modifier.weight(1f))
         Box {

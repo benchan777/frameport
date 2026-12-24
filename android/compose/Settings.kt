@@ -27,7 +27,7 @@ import kotlinx.coroutines.*
 import org.json.*
 
 @Composable
-fun Ui.Folder() {
+fun Ui.Folder(showRecent: Boolean = false) {
     var choose by remember { mutableStateOf(false) }
     fun destination(action: String) {
         choose = false
@@ -70,6 +70,14 @@ fun Ui.Folder() {
                     Row { Actions() }
                 }
             } else Line("Import folder", folder) { Actions() }
+        }
+        if (showRecent && recentImport.isNotBlank() && folder == recentFolder) {
+            HorizontalDivider()
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Hint(recentImport)
+            }
         }
     }
 }
@@ -129,11 +137,43 @@ fun Ui.LocationCard() {
 
 @Composable
 fun Ui.LogBlock(label: String, text: String) {
-    if (text.isNotBlank())
-        Fold(label) {
-            OutlinedButton({ copy(text) }) { Text("Copy") }
-            SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) }
+    if (text.isBlank()) return
+    var viewing by remember(label) { mutableStateOf<String?>(null) }
+    Line(label) {
+        TextButton({ viewing = text }) { Text("View") }
+        TextButton({ copy(text) }) { Text("Copy") }
+    }
+    val report = viewing ?: return
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { viewing = null },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding()) {
+                Header(label, back = { viewing = null }) {
+                    TextButton({ copy(report) }) { Text("Copy all") }
+                }
+                HorizontalDivider()
+                val accent = MaterialTheme.colorScheme.primary
+                val formatted = remember(report, accent) {
+                    val timestamp = Regex("""(?m)^[ \t]*[+]?\d+(?:\.\d+)?[ ]*m?s\b""")
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(report)
+                        timestamp.findAll(report).forEach {
+                            addStyle(androidx.compose.ui.text.SpanStyle(color = accent),
+                                it.range.first, it.range.last + 1)
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    SelectionContainer {
+                        Text(formatted, style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
         }
+    }
 }
 
 @Composable
@@ -370,6 +410,34 @@ fun Ui.Preferences() {
                 }
                 "Diagnostics" -> {
                     Group {
+                        Line(
+                            "Diagnostic logging",
+                            "Enable before connecting. Logs stay in memory.",
+                        ) {
+                            Switch(
+                                logs,
+                                {
+                                    option("diagnosticLogging", it) {
+                                        logs = it
+                                        if (!it) {
+                                            statsLog = ""
+                                            backupLog = ""
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (logs) {
+                            LogBlock("Bluetooth", wake)
+                            LogBlock("Wi-Fi", radio.o("Join").s("Log"))
+                            LogBlock("Gallery", details)
+                            LogBlock("Last transfer", last)
+                            LogBlock("Camera stats", statsLog)
+                            LogBlock("Backup & Restore", backupLog)
+                            LogBlock("Location", geo.s("report"))
+                        }
+                    }
+                    Group {
                         Fold("Manual connection") {
                             var address by remember { mutableStateOf(DEFAULT_CAMERA_IP) }
                             var join by remember { mutableStateOf(true) }
@@ -409,34 +477,6 @@ fun Ui.Preferences() {
                                     else "Open existing Wi-Fi gallery"
                                 )
                             }
-                        }
-                    }
-                    Group {
-                        Line(
-                            "Diagnostic logging",
-                            "Enable before connecting. Logs stay in memory.",
-                        ) {
-                            Switch(
-                                logs,
-                                {
-                                    option("diagnosticLogging", it) {
-                                        logs = it
-                                        if (!it) {
-                                            statsLog = ""
-                                            backupLog = ""
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                        if (logs) {
-                            LogBlock("Bluetooth", wake)
-                            LogBlock("Wi-Fi", radio.o("Join").s("Log"))
-                            LogBlock("Gallery", details)
-                            LogBlock("Last transfer", last)
-                            LogBlock("Camera stats", statsLog)
-                            LogBlock("Backup & Restore", backupLog)
-                            LogBlock("Location", geo.s("report"))
                         }
                     }
                     Group {
