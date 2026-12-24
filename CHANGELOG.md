@@ -2,6 +2,13 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.13 · Mac prerelease
+
+- Removed the temporary Wi-Fi deletion checks and active tests from Mac Settings, along with their camera commands and saved sample state. Normal gallery imports and diagnostic logs remain available.
+- Documented the X-E5 firmware 1.12 results in Investigation.md. The tested Wi-Fi gallery session rejected the standard deletion command with Operation Not Supported. The reported inventory stayed at 99 identical handles.
+
+Requires Apple silicon and macOS 26 or later. Cross-compiled and ad hoc signed without Apple notarization. Native runtime and physical camera checks are pending.
+
 ## 0.53.12 · Mac prerelease
 
 - Mac adds **Settings → Advanced → Manually removed photo · active diagnostic**. This experimental test sends a real DeleteObject command. Unexpected firmware behavior could delete photos. Use only a dedicated spare card containing disposable photos.

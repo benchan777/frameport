@@ -22,11 +22,6 @@ struct NativeSettings: View {
     @State private var snapshot = ""
     @State private var reportTitle = ""
     @State private var showing = false
-    @State private var confirmProbe = false
-    @State private var probeSession = -1
-    private var probeUnavailable: Bool {
-        working || model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty || model.visible.isEmpty
-    }
     @State private var working = false
     @State private var clearHistory = false
     @State private var clear = false
@@ -49,23 +44,6 @@ struct NativeSettings: View {
             }
         })
     }
-    private func compareHandles(remember: Bool) {
-        let session = model.version
-        let sample = model.selection.first.map { model.source($0) } ?? -1
-        perform {
-            reportTitle = remember ? "Remember photo" : "Read-only handle comparison"
-            do {
-                snapshot = try await request(remember ? "macRememberHandle" : "macCompareHandles", ["Version":session,"Index":sample]).string
-            } catch {
-                if model.version == session && (error as? CameraError)?.offline == true {
-                    model.offline = true
-                }
-                snapshot = error.localizedDescription
-            }
-            showing = true
-        }
-    }
-
     func readLog(_ view: Bool) {
         let kind = topic
         perform {
@@ -188,99 +166,6 @@ struct NativeSettings: View {
                             }
                             }
                         }
-                        Section("Wi-Fi deletion support") {
-                            HStack {
-                                Text("Check storage access and protection for the first selected photo or the first photo on this page. No files will be changed.")
-                                    .font(.caption)
-                                Spacer()
-                                Button("Check support") {
-                                    let session = model.version
-                                    let sample = (model.selection.min() ?? model.visible.first).map { model.source($0) } ?? -1
-                                    perform {
-                                        reportTitle = "Wi-Fi deletion support"
-                                        do {
-                                            snapshot = try await request("macDeletionCheck", ["Version":session,"Index":sample]).string
-                                        } catch {
-                                            if model.version == session && (error as? CameraError)?.offline == true {
-                                                model.offline = true
-                                            }
-                                            snapshot = "Inconclusive. \(error.localizedDescription)"
-                                        }
-                                        snapshot += "\n\nRead-only check. No deletion was attempted. Actual permission to delete remains untested."
-                                        showing = true
-                                    }
-                                }.disabled(model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty)
-                            }
-                            VStack(alignment:.leading,spacing:8) {
-                                Text("Read-only handle comparison").bold()
-                                Text("Check a gap and the next handle. Optionally remember one selected photo before removing it on the camera. Reconnect with the same card without quitting Frameport.").font(.caption)
-                                HStack {
-                                    Button("Compare handles") { compareHandles(remember:false) }
-                                        .disabled(probeUnavailable)
-                                    Button("Remember selected photo") { compareHandles(remember:true) }
-                                        .disabled(probeUnavailable || model.selection.count != 1)
-                                }
-                            }
-                        }
-                        Section("Manually removed photo · active diagnostic") {
-                            RemovedPhotoTest(model:model, blocked:probeUnavailable) { action, args in
-                                let session = model.version
-                                perform {
-                                    reportTitle = "Removed photo diagnostic"
-                                    do {
-                                        let reply = try await request(action,args)
-                                        if action == "macPrepareRemoved" {
-                                            model.removedSample = reply
-                                            snapshot = "Verified " + reply["photo"].string + ". Disconnect without quitting Frameport. Manually delete only this disposable photo on the camera, then reconnect with the same card and review the test."
-                                        } else {
-                                            snapshot = reply.string
-                                            if model.version == session { model.refresh = "refreshGallery" }
-                                        }
-                                    } catch {
-                                        if model.version == session && (error as? CameraError)?.offline == true { model.offline = true }
-                                        snapshot = error.localizedDescription
-                                    }
-                                    showing = true
-                                }
-                            }
-                        }
-                        Section("Active diagnostic") {
-                            HStack {
-                                Text("Compares a real photo with the test handle. Busy metadata reads retry twice. Use only a spare card with disposable photos.").font(.caption)
-                                Spacer()
-                                Button("Test invalid handle…") {
-                                    probeSession = model.version
-                                    confirmProbe = true
-                                }.disabled(probeUnavailable)
-                                .alert("Send a real DeleteObject command?", isPresented:$confirmProbe) {
-                                    Button("Cancel", role:.cancel) {}
-                                    Button("Run test", role:.destructive) {
-                                        let session = probeSession
-                                        guard !probeUnavailable, session == model.version else {
-                                            result = "Gallery changed. Test cancelled."
-                                            return
-                                        }
-                                        perform {
-                                            reportTitle = "Invalid-handle test"
-                                            do {
-                                                snapshot = try await request("macInvalidHandleProbe", ["Version":session,"Enabled":true]).string
-                                            } catch {
-                                                if model.version == session && (error as? CameraError)?.offline == true {
-                                                    model.offline = true
-                                                }
-                                                snapshot = error.localizedDescription
-                                            }
-                                            showing = true
-                                        }
-                                    }
-                                } message: {
-                                    Text("Frameport reads a real photo’s metadata for comparison. It sends one DeleteObject request only for the test handle and only after the X-E5 rejects it as invalid. Unexpected firmware behavior could delete photos. Continue only with a spare card containing disposable photos.")
-                                }
-                            }
-                            if model.phase != .gallery || model.offline {
-                                Text("Connect to the X-E5 and open the gallery first.").font(.caption)
-                            }
-                        }
                         Section {
                           DisclosureGroup("Bluetooth interval test",isExpanded:$intervalExpanded) {
                             Text("Switch off your paired X-E5. Frameport listens for 60 seconds without connecting.")
@@ -335,60 +220,5 @@ private struct FolderPath: NSViewRepresentable {
     func updateNSView(_ control: NSPathControl, context: Context) {
         let url = folder.isEmpty ? nil : URL(fileURLWithPath:folder,isDirectory:true)
         if control.url != url { control.url = url }
-    }
-}
-
-private struct RemovedPhotoTest: View {
-    @Bindable var model: Session
-    let blocked: Bool
-    let submit: (String, [String:Any]) -> Void
-    @State private var reviewing = false
-    @State private var disposable = false
-    @State private var removed = false
-    @State private var session = -1
-    private var sample: Value { model.removedSample }
-    private var token: Int { sample["token"].int }
-    private var selected: Int? {
-        guard model.selection.count == 1, let i = model.selection.first, model.files(i).count == 1 else { return nil }
-        return model.source(i)
-    }
-    var body: some View {
-        VStack(alignment:.leading,spacing:8) {
-            Text("Use a dedicated spare card with at least two disposable photos. Select one unpaired photo and prepare before deleting it manually.").font(.caption)
-            if token > 0 { Text("Prepared " + sample["photo"].string).font(.callout) }
-            HStack {
-                Button("Prepare sample") {
-                    guard let i = selected else { return }
-                    model.removedSample = Value()
-                    submit("macPrepareRemoved",["Version":model.version,"Index":i])
-                }.disabled(blocked || selected == nil)
-                Button("Review test…") {
-                    session = model.version
-                    disposable = false
-                    removed = false
-                    reviewing = true
-                }.disabled(blocked || token == 0 || model.version <= token)
-            }
-        }
-        .sheet(isPresented:$reviewing) {
-            VStack(alignment:.leading,spacing:14) {
-                Text("Send one real DeleteObject command?").font(.headline)
-                Text(sample["photo"].string).monospaced()
-                Text("Three Device Busy replies do not prove the handle is invalid. Firmware could delete other photos. Frameport cannot verify the physical card. The command will never retry.")
-                Toggle("This is the same X-E5 and dedicated spare card with only disposable photos.",isOn:$disposable)
-                Toggle("I manually deleted only the photo named above on the camera.",isOn:$removed)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { reviewing = false }.keyboardShortcut(.cancelAction)
-                    Button("Run active test",role:.destructive) {
-                        guard disposable, removed, !blocked, model.version == session, token > 0, session > token else { return }
-                        let baseline = token
-                        reviewing = false
-                        model.removedSample = Value()
-                        submit("macRunRemoved",["Version":session,"Token":baseline,"Enabled":true,"Option":"same-spare-disposable"])
-                    }.disabled(!disposable || !removed || blocked || model.version != session)
-                }
-            }.padding(22).frame(width:490).fixedSize(horizontal:false,vertical:true)
-        }
     }
 }

@@ -62,3 +62,16 @@ Version 0.5 polls events and gallery data, including D620 and D621. It retries d
 Diagnostics show DF00 camera state, D222 event count if present, 9054/9055 current preview, 9050 filter metadata, D22B current handle, 9053 date groups, D620 filtered count, D621 handle count, 9052 search criteria count, 9051 search reset if performed and 1007 alternate listing if attempted. Values labeled reply are PTP response codes. A count and payload size do not identify individual files.
 
 A headless UI test against a simulated TCP responder returned four empty handle lists, then one, two and three images in a changing order. The first selection remained stable. The selected JPEG was copied and checked byte for byte. Testing on the physical X-E5 remains necessary. The silver X-E5 photo comes from Fujifilm's camera catalog and is bundled for offline use.
+
+## X-E5 Wi-Fi gallery deletion findings
+
+Frameport treats standard PTP photo deletion as unsupported in the X-E5 Wi-Fi gallery session tested on firmware 1.12. Mac 0.53.12 received **Operation Not Supported** (`0x2005`) for the single `DeleteObject` (`0x100B`) request. The target was a handle for a photo the tester had already removed on the camera. Frameport never targeted a known existing photo for deletion.
+
+### Evidence from Mac 0.53.7–0.53.12
+
+- `GetDeviceInfo` (`0x1001`) returned zero bytes, so there was no usable operations list. `GetStorageIDs` (`0x1004`) and `GetStorageInfo` (`0x1005`) both returned `0x2005`.
+- `GetObjectInfo` (`0x1008`) returned valid metadata for existing photos, including protection status. An unprotected file does not establish remote deletion permission.
+- An arbitrary unlisted handle, a gap in the gallery list, and a previously verified handle missing after manual deletion returned Device Busy (`0x2019`). The corresponding control reads succeeded. The highest-plus-one comparison was skipped. Device Busy alone does not establish that a handle is invalid.
+- In the final test the refreshed inventory matched the expected 99 remaining handles in all three rounds. Each time the control photo (`0x0000002F`) was readable and the removed handle (`0x000000F4`) returned `0x2019`. The single deletion request returned `0x2005`. The same 99 handles appeared before and after the request.
+
+These observations do not establish the firmware’s validation order or what would happen with a valid target, a different connection mode, a vendor-specific command or different firmware. Frameport 0.53.13 removed the temporary Mac diagnostics. Use the camera to delete photos.
