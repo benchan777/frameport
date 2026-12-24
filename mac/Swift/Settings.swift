@@ -168,15 +168,16 @@ struct NativeSettings: View {
                         }
                         Section("Wi-Fi deletion support") {
                             HStack {
-                                Text("Read the camera’s operation list. No files will be changed.")
+                                Text("Check storage access and protection for the first selected photo or the first photo on this page. No files will be changed.")
                                     .font(.caption)
                                 Spacer()
                                 Button("Check support") {
                                     let session = model.version
+                                    let sample = (model.selection.min() ?? model.visible.first).map { model.source($0) } ?? -1
                                     perform {
                                         reportTitle = "Wi-Fi deletion support"
                                         do {
-                                            snapshot = try await request("macDeletionCheck", ["Version":session]).string
+                                            snapshot = try await request("macDeletionCheck", ["Version":session,"Index":sample]).string
                                         } catch {
                                             if model.version == session && (error as? CameraError)?.offline == true {
                                                 model.offline = true

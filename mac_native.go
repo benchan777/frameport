@@ -22,7 +22,7 @@ func nativeResponse(input string, image *[]byte) string {
 	if err == nil {
 		switch q.Action {
 		case "macDeletionCheck":
-			v, err = macDeletionCheck(q.Version)
+			v, err = macDeletionCheck(q.Version, q.Index)
 		case "joinWiFi":
 			// An absent or invalid address can never pass containsCamera.
 			host := net.ParseIP(q.IP)

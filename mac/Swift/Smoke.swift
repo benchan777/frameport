@@ -2,6 +2,8 @@ import SwiftUI
 
 // Exercise the native bridge on a clean runner without scanning or touching a camera.
 @MainActor func smokeTest(_ model: Session) async throws {
+    precondition(galleryFit(CGSize(width:1640,height:1120)).columns == 6)
+    precondition(galleryFit(CGSize(width:800,height:500)).width >= 154)
     let screen = NSRect(x:-1024,y:20,width:1024,height:720)
     precondition(WindowSizing.fitted(NSSize(width:1280,height:900),around:.zero,in:screen) == screen)
     let setup = WindowSizing.fitted(NSSize(width:620,height:660),around:screen,in:screen)
@@ -28,7 +30,7 @@ import SwiftUI
     precondition(CameraReading.label("usb_insertion_count") == "USB connections")
     precondition(CameraReading.label("IPTC metadata") == "IPTC metadata")
     let prefs = try await request("preferences")
-    precondition(prefs["version"].string == "0.53.7")
+    precondition(prefs["version"].string == "0.53.8")
     for op in ["intervalStatus","wakeSignal","backupList","radio","destination","thumbUsage","backupStatus"] {
         _ = try await request(op)
     }

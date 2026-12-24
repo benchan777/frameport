@@ -381,16 +381,12 @@ struct Gallery: View {
                     }
                 }.scrollTargetLayout().id(model.gridIndices.lowerBound < 0).padding(4)
             }.onGeometryChange(for:CGSize.self) { $0.size } action: { size in
-                if preferredSize == 0 && !model.importing && size.width > 400 {
-                    // Prefer complete rows. Respect the minimum readable width on small screens.
-                    let choices = [2,3,4,6,8].filter { (size.width - 8) / Double($0) - 12 >= 154 }
-                    func fit(_ n:Int) -> Double {
-                        min((size.width - 8) / Double(n) - 12, (size.height / Double(24/n) - 46) / 0.78)
-                    }
-                    let best = choices.max { fit($0) < fit($1) } ?? 2
-                    automaticColumns = best
-                    model.suggestedSize = min(280,max(154,fit(best).rounded(.down)))
-                }
+                // Track the automatic layout even in manual mode so Auto
+                // restores a fit for the current window without a resize.
+                guard size.width > 400, size.height > 0 else { return }
+                let fit = galleryFit(size)
+                automaticColumns = fit.columns
+                model.suggestedSize = fit.width
             }.scrollPosition($scroll).onChange(of:model.page) { scroll.scrollTo(edge:.top) }
         }.padding(.horizontal,16).padding(.vertical,10)
         .task(id:copyCheck) {
@@ -414,17 +410,15 @@ struct Gallery: View {
     }
 
     private var heading: some View {
-            HStack {
-                VStack(alignment:.leading,spacing:2) {
-                    Text(model.scanning && model.count == 0 ? "Loading photos…" : model.count == 1 ? "1 photo" : "\(model.count) photos").font(.title2.bold())
-                    if !model.offline {
-                        Text("X-E5 · Connected")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+        VStack(alignment:.leading,spacing:2) {
+            HStack(spacing:6) {
+                Text(model.scanning && model.count == 0 ? "Loading photos…" : model.count == 1 ? "1 photo" : "\(model.count) photos")
+                if !model.importing && !model.selection.isEmpty {
+                    Text("· \(model.selection.count) selected").foregroundStyle(Color.accentColor)
                 }
-                if !model.importing && !model.selection.isEmpty { Text("\(model.selection.count) selected").foregroundStyle(.secondary) }
-
-            }
+            }.font(.title2.bold())
+            if !model.offline { Text("X-E5 · Connected").font(.caption).foregroundStyle(.secondary) }
+        }
     }
 
     private var filters: some View {
@@ -451,10 +445,12 @@ struct Gallery: View {
                     model.anchor = nil
                     model.selection.formUnion(model.visible.filter { model.thumbnail($0)?.photo != false })
                 }.help("Select all photos on this page")
-                Button("Clear") { model.selection.removeAll(); model.anchor = nil }.disabled(model.selection.isEmpty)
+                if !model.selection.isEmpty {
+                    Button("Clear") { model.selection.removeAll(); model.anchor = nil }
+                }
                 Divider().frame(height:18)
                 Button(model.importing ? "Importing…" : model.selection.isEmpty ? "Import" : model.selection.count == 1 ? "Import 1 photo" : "Import \(model.selection.count) photos",systemImage:"square.and.arrow.down",action:{ model.inspect() })
-                    .buttonStyle(.glassProminent).disabled(model.selection.isEmpty)
+                    .buttonStyle(.glassProminent).tint(Color.accentColor).disabled(model.selection.isEmpty)
         }.fixedSize().disabled(!model.checking.isEmpty || model.viewing != nil)
     }
 }
@@ -529,51 +525,136 @@ private struct GalleryTile: View {
     }
 }
 
+// Prefer full rows of 24. Account for tile padding, captions and gaps
+// before choosing the largest image that fits without vertical scrolling.
+func galleryFit(_ size: CGSize) -> (columns:Int, width:Double) {
+    var best = (columns:2, width:0.0)
+    for n in [2,3,4,6,8,12] {
+        let rows = Double(24 / n)
+        let width = (size.width - 8 - Double(n-1)*12) / Double(n) - 10
+        let height = (size.height - 8 - (rows-1)*14) / rows - 36
+        let fit = min(width, height / 0.78).rounded(.down)
+        if width >= 154 && fit > best.width { best = (n, fit) }
+    }
+    if best.width < 154 {
+        best.columns = [2,3,4,6,8,12].last { (size.width+4)/Double($0) >= 176 } ?? 2
+        best.width = 154
+    }
+    return best
+}
+
+private struct PagePicker: View {
+    let model: Session
+    @Environment(\.dismiss) private var dismiss
+    @State private var number = ""
+    @State private var selection: TextSelection?
+    @FocusState private var focused: Bool
+    private var target: Int? {
+        guard let page = Int(number), (1...model.pages).contains(page) else { return nil }
+        return page - 1
+    }
+    private func jump(_ page: Int) {
+        model.page = min(max(0,page),model.pages-1)
+        dismiss()
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Go to page").font(.headline)
+            HStack {
+                TextField("Page",text:$number,selection:$selection)
+                    .focused($focused).onSubmit { if let target { jump(target) } }
+                Text("of \(model.pages)").foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("First page") { jump(0) }
+                Spacer()
+                Button("Last page") { jump(model.pages-1) }
+            }.buttonStyle(.link)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Go") { if let target { jump(target) } }
+                    .keyboardShortcut(.defaultAction).disabled(target == nil)
+            }
+        }.padding(16).frame(width:240).task {
+            number = String(model.page+1)
+            focused = true
+            await Task.yield()
+            selection = TextSelection(range:number.startIndex..<number.endIndex)
+        }
+    }
+}
+
 struct GalleryFooter: View {
     @Bindable var model: Session
     @AppStorage("galleryTileSize") private var preferredSize = 0.0
     private var tileSize: Double { preferredSize > 0 ? preferredSize : model.suggestedSize }
+    @State private var jumping = false
+    private var pager: some View {
+        HStack(spacing:6) {
+            Button("First page",systemImage:"backward.end.fill") { model.page = 0 }
+                .keyboardShortcut(.leftArrow,modifiers:[.command,.shift]).disabled(model.page == 0)
+            Button("Previous page",systemImage:"chevron.left") { model.page -= 1 }
+                .keyboardShortcut(.leftArrow,modifiers:.command).disabled(model.page == 0)
+            Button { jumping = true } label: {
+                HStack(spacing:4) {
+                    Text("Page \(model.page+1) of \(model.pages)")
+                    Image(systemName:"chevron.down").font(.caption)
+                }
+            }.buttonStyle(.borderless).help("Jump to page")
+                .popover(isPresented:$jumping,arrowEdge:.top) { PagePicker(model:model) }
+            Button("Next page",systemImage:"chevron.right") { model.page += 1 }
+                .keyboardShortcut(.rightArrow,modifiers:.command).disabled(model.page+1 >= model.pages)
+            Button("Last page",systemImage:"forward.end.fill") { model.page = model.pages-1 }
+                .keyboardShortcut(.rightArrow,modifiers:[.command,.shift]).disabled(model.page+1 >= model.pages)
+            Divider().frame(height:14)
+            Text("\(model.visible.lowerBound+1)–\(model.visible.upperBound) of \(model.count)")
+                .foregroundStyle(.secondary)
+        }.fixedSize().monospacedDigit().labelStyle(.iconOnly)
+            .disabled(!model.checking.isEmpty || model.viewing != nil)
+    }
+    private var sizing: some View {
+        HStack(spacing:6) {
+            Button("Auto") { preferredSize = 0 }
+                .foregroundStyle(preferredSize == 0 ? Color.accentColor : Color.primary)
+                .help("Fit thumbnails automatically")
+            Image(systemName:"photo").font(.caption)
+            Slider(value:Binding(get:{ min(tileSize,280) },set:{ preferredSize = $0 }),in:120...280,step:2)
+                .frame(width:100).accessibilityLabel("Thumbnail size")
+                .simultaneousGesture(TapGesture(count:2).onEnded { preferredSize = 0 })
+                .help("Double-click to restore automatic sizing")
+            Image(systemName:"photo").font(.title3)
+        }.fixedSize()
+    }
+    private var destination: some View {
+        Menu {
+            Button("Choose folder…") { model.destination("choose") }
+            Button("Show in Finder") { model.destination("show") }
+        } label: {
+            Label(model.folder,systemImage:"folder").lineLimit(1).truncationMode(.middle)
+        }.menuStyle(.borderlessButton).fixedSize(horizontal:false,vertical:true)
+            .frame(maxWidth:model.phase == .gallery ? 175 : 450,alignment:.leading)
+            .help(model.folder).disabled(model.importing)
+    }
     var body: some View {
-        let gallery = model.phase == .gallery
-        HStack {
-            Menu {
-                Button("Choose folder…") { model.destination("choose") }
-                Button("Show in Finder") { model.destination("show") }
-            } label: {
-                Label(model.folder,systemImage:"folder").lineLimit(1).truncationMode(.middle)
-            }.menuStyle(.borderlessButton).fixedSize(horizontal:false,vertical:true)
-                .frame(maxWidth:gallery ? 175 : 450,alignment:.leading)
-                .help(model.folder).disabled(model.importing)
-            Spacer()
-            if gallery {
-                HStack(spacing:7) {
-                    Image(systemName:"photo").font(.caption)
-                    Slider(value:Binding(get:{ tileSize },set:{ preferredSize = $0 }),in:120...280,step:2).frame(width:100).accessibilityLabel("Thumbnail size")
-                    Image(systemName:"photo").font(.title3)
-                }.foregroundStyle(.secondary).help("Thumbnail size")
+        VStack(spacing:4) {
+            if model.phase == .gallery && model.count > 0 {
+                ViewThatFits(in:.horizontal) {
+                    HStack {
+                        destination.frame(width:216,alignment:.leading)
+                        Spacer()
+                        pager
+                        Spacer()
+                        sizing.frame(width:216,alignment:.trailing)
+                    }
+                    VStack(spacing:6) {
+                        pager
+                        HStack { destination; Spacer(); sizing }
+                    }
+                }
+            } else {
+                HStack { destination; Spacer(); if model.phase == .gallery { sizing } }
             }
-        }.overlay {
-            if gallery && model.count > 0 {
-                HStack {
-                    Button("First page",systemImage:"backward.end.fill") { model.page = 0 }
-                        .keyboardShortcut(.leftArrow,modifiers:[.command,.shift]).disabled(model.page == 0)
-                    Button("Previous page",systemImage:"chevron.left") { model.page -= 1 }
-                        .keyboardShortcut(.leftArrow,modifiers:.command).disabled(model.page == 0)
-                    VStack(spacing:0) {
-                        Menu {
-                            ForEach(0..<model.pages,id:\.self) { n in
-                                Button("Page \(n+1) · \(24*n+1)–\(min(model.count,24*n+24))") { model.page = n }
-                            }
-                        } label: { Text("\(model.page+1) / \(model.pages)") }
-                        .menuStyle(.borderlessButton).fixedSize().help("Jump to page")
-                        Text("\(model.visible.lowerBound+1)–\(model.visible.upperBound) of \(model.count)").font(.caption).foregroundStyle(.secondary)
-                    }.monospacedDigit()
-                    Button("Next page",systemImage:"chevron.right") { model.page += 1 }
-                        .keyboardShortcut(.rightArrow,modifiers:.command).disabled(model.page+1 >= model.pages)
-                    Button("Last page",systemImage:"forward.end.fill") { model.page = model.pages-1 }
-                        .keyboardShortcut(.rightArrow,modifiers:[.command,.shift]).disabled(model.page+1 >= model.pages)
-                }.labelStyle(.iconOnly).disabled(!model.checking.isEmpty || model.viewing != nil)
-            }
-        }.padding(.horizontal,16).frame(height:42)
+        }.padding(.horizontal,16).padding(.vertical,8).frame(minHeight:42)
     }
 }

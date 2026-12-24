@@ -2,6 +2,15 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.8 · Mac prerelease
+
+- Click the page number to type a destination. Return jumps, Escape cancels, and First page and Last page remain available. The footer shows the full photo range.
+- Click Auto or double-click the thumbnail slider to fit complete rows to the window. Pages still contain up to 24 photos.
+- The gallery highlights the selection count and enabled Import action. Clear appears only when needed.
+- Settings → Advanced → Wi-Fi deletion support now checks storage access and photo protection even when GetDeviceInfo returns no data. Select a photo first or use the first item on the current page. The report includes the sampled filename.
+
+The check reads metadata only. It never attempts deletion. Storage permissions and protection flags alone cannot establish whether the gallery accepts deletion requests.
+
 ## 0.53.7 · Mac prerelease
 
 - Added a temporary read-only check for advertised Wi-Fi deletion support in Settings → Advanced. Connect to the gallery and click Check support to get a copyable report. No deletion is attempted.

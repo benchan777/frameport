@@ -1,7 +1,8 @@
-Temporary read-only Wi-Fi diagnostic for the X-E5.
+- Click the page number to type a destination. Return jumps, Escape cancels, and First page and Last page remain available. The footer shows the full photo range.
+- Click Auto or double-click the thumbnail slider to fit complete rows to the window. Pages still contain up to 24 photos.
+- The gallery highlights the selection count and enabled Import action. Clear appears only when needed.
+- Settings → Advanced → Wi-Fi deletion support now checks storage access and photo protection even when GetDeviceInfo returns no data. Select a photo first or use the first item on the current page. The report includes the sampled filename.
 
-Open the connected gallery, then choose Settings → Advanced → Wi-Fi deletion support → Check support. Use Copy to share the result. Recording diagnostics is optional.
-
-The check requests GetDeviceInfo (0x1001) once and looks for DeleteObject (0x100B) in the returned operations list. It never sends a deletion request. A listing does not establish permission to delete, and a missing listing does not rule out other protocols.
+The check reads metadata only. It never attempts deletion. Storage permissions and protection flags alone cannot establish whether the gallery accepts deletion requests.
 
 Requires Apple silicon and macOS 26 or later. Cross-compiled and ad hoc signed without Apple notarization. Native runtime and camera checks are pending.
