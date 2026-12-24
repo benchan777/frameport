@@ -22,6 +22,11 @@ struct NativeSettings: View {
     @State private var snapshot = ""
     @State private var reportTitle = ""
     @State private var showing = false
+    @State private var confirmProbe = false
+    @State private var probeSession = -1
+    private var probeUnavailable: Bool {
+        working || model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty || model.visible.isEmpty
+    }
     @State private var working = false
     @State private var clearHistory = false
     @State private var clear = false
@@ -188,6 +193,38 @@ struct NativeSettings: View {
                                         showing = true
                                     }
                                 }.disabled(model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty)
+                            }
+                            HStack {
+                                Text("Active test. Use only a spare card with disposable photos. Camera behavior is unverified.").font(.caption)
+                                Spacer()
+                                Button("Test invalid handle…") {
+                                    probeSession = model.version
+                                    confirmProbe = true
+                                }.disabled(probeUnavailable)
+                                .alert("Send a real DeleteObject command?", isPresented:$confirmProbe) {
+                                    Button("Cancel", role:.cancel) {}
+                                    Button("Run test", role:.destructive) {
+                                        let session = probeSession
+                                        guard !probeUnavailable, session == model.version else {
+                                            result = "Gallery changed. Test cancelled."
+                                            return
+                                        }
+                                        perform {
+                                            reportTitle = "Invalid-handle test"
+                                            do {
+                                                snapshot = try await request("macInvalidHandleProbe", ["Version":session,"Enabled":true]).string
+                                            } catch {
+                                                if model.version == session && (error as? CameraError)?.offline == true {
+                                                    model.offline = true
+                                                }
+                                                snapshot = error.localizedDescription
+                                            }
+                                            showing = true
+                                        }
+                                    }
+                                } message: {
+                                    Text("Frameport ignores your selection and sends one request only if the X-E5 rejects the test handle as invalid. Unexpected firmware behavior could delete photos. Continue only with a spare card containing disposable photos.")
+                                }
                             }
                             if model.phase != .gallery || model.offline {
                                 Text("Connect to the X-E5 and open the gallery first.").font(.caption)

@@ -89,7 +89,12 @@ var errSessionLost = errors.New("connection lost")
 type rejected uint16
 
 func (e rejected) Error() string { return fmt.Sprintf("camera response %04X", uint16(e)) }
-func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err error) {
+func (c *camera) call(code uint16, data []byte, args ...uint32) ([]byte, error) {
+	return c.transaction(false, code, data, args...)
+}
+
+// Strict mode requires a bare error response before a diagnostic can rely on it.
+func (c *camera) transaction(strict bool, code uint16, data []byte, args ...uint32) (out []byte, err error) {
 	if c.job != nil && c.job.stopped.Load() {
 		// Allow only the two transfer-mode resets on an aligned session.
 		reset := code == 0x1016 && len(args) == 1 && (args[0] == 0xd226 || args[0] == 0xd227) && len(data) == 2 && u16(data) == 0
@@ -175,6 +180,9 @@ func (c *camera) call(code uint16, data []byte, args ...uint32) (out []byte, err
 			return nil, errors.New("invalid PTP response")
 		}
 		if v != 0x2001 {
+			if strict && (out != nil || len(b) != 12) {
+				return nil, errors.New("unexpected data with PTP rejection")
+			}
 			return nil, rejected(v)
 		}
 		return out, nil
