@@ -49,6 +49,23 @@ struct NativeSettings: View {
             }
         })
     }
+    private func compareHandles(remember: Bool) {
+        let session = model.version
+        let sample = model.selection.first.map { model.source($0) } ?? -1
+        perform {
+            reportTitle = remember ? "Remember photo" : "Read-only handle comparison"
+            do {
+                snapshot = try await request(remember ? "macRememberHandle" : "macCompareHandles", ["Version":session,"Index":sample]).string
+            } catch {
+                if model.version == session && (error as? CameraError)?.offline == true {
+                    model.offline = true
+                }
+                snapshot = error.localizedDescription
+            }
+            showing = true
+        }
+    }
+
     func readLog(_ view: Bool) {
         let kind = topic
         perform {
@@ -194,6 +211,18 @@ struct NativeSettings: View {
                                     }
                                 }.disabled(model.phase != .gallery || model.offline || model.importing || !model.checking.isEmpty)
                             }
+                            VStack(alignment:.leading,spacing:8) {
+                                Text("Read-only handle comparison").bold()
+                                Text("Check a gap and the next handle. Optionally remember one selected photo before removing it on the camera. Reconnect with the same card without quitting Frameport.").font(.caption)
+                                HStack {
+                                    Button("Compare handles") { compareHandles(remember:false) }
+                                        .disabled(probeUnavailable)
+                                    Button("Remember selected photo") { compareHandles(remember:true) }
+                                        .disabled(probeUnavailable || model.selection.count != 1)
+                                }
+                            }
+                        }
+                        Section("Active diagnostic") {
                             HStack {
                                 Text("Compares a real photo with the test handle. Busy metadata reads retry twice. Use only a spare card with disposable photos.").font(.caption)
                                 Spacer()

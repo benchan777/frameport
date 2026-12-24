@@ -21,6 +21,8 @@ func nativeResponse(input string, image *[]byte) string {
 	err := json.Unmarshal([]byte(input), &q)
 	if err == nil {
 		switch q.Action {
+		case "macRememberHandle", "macCompareHandles":
+			v, err = macHandleReads(q.Version, q.Action == "macRememberHandle", q.Index)
 		case "macInvalidHandleProbe":
 			v, err = macInvalidHandleProbe(q.Version, q.Enabled)
 		case "macDeletionCheck":

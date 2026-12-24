@@ -1,5 +1,5 @@
-- **Settings → Advanced → Wi-Fi deletion support → Test invalid handle…** compares a real gallery photo’s metadata with the fixed test handle. The report identifies which read returned Device Busy (0x2019).
-- Busy GetObjectInfo reads allow two more attempts after 0.5 and 1.5 seconds. Each attempt refreshes the gallery list and verifies the same control photo. Only an explicit InvalidObjectHandle (0x2009) for the test handle after a successful control read permits the active command.
-- Use a spare card with disposable photos only. Unexpected camera behavior could cause data loss. DeleteObject is limited to the fixed test handle, once per connection, with confirmation and no retries. Check support remains read-only.
+- Under **Settings → Advanced → Wi-Fi deletion support**, choose **Compare handles** to check a gap in the fresh gallery list and the number just above its highest handle. Each comparison first reads a known gallery photo.
+- For an optional third comparison, select one disposable photo and choose **Remember selected photo**. Keep Frameport running, disconnect, remove the photo manually on the camera and reconnect with the same card. Choose **Compare handles** again. Frameport skips a remembered handle that is still listed or reused.
+- These buttons only request the gallery list and photo metadata. A missing handle does not establish deletion support. The separate **Active diagnostic** retains its existing safeguards and can send a real DeleteObject command.
 
 Requires Apple silicon and macOS 26 or later. Cross-compiled and ad hoc signed without Apple notarization. Native runtime and camera checks are pending.
