@@ -2,6 +2,15 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.9 · Android prerelease
+
+- After a minimized import succeeds, a floating confirmation above the page controls offers Open folder without shifting the grid. It respects Android’s accessibility timeout. Interrupted imports still show the full report.
+- Short filenames use one line, with a second line available for longer names. Bluetooth and Wi-Fi readings are slightly larger.
+- Camera stats and Backup & Restore now have icons. Connection tips has less surrounding space and retains its full touch target.
+- The downloaded-photo badges and recent import summary remain unchanged.
+
+Signed universal APK for arm64-v8a and x86_64. Physical phone and X-E5 testing is pending.
+
 ## 0.53.8 · Android prerelease
 
 - Simplified Wi-Fi instructions and moved connection diagnostics to the overflow menu. The password closes after joining, and errors still show recovery details.

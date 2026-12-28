@@ -167,20 +167,35 @@ class Batch(val album: Album, private val ids: List<Int>) {
     val browsing get() = minimized && ui.transfer
 
     @Composable
-    fun CompactProgress() {
-        if (!ui.transfer && quiet) {
-            LaunchedEffect(this@Batch) {
-                delay(5000)
-                if (album.batch === this@Batch) album.batch = null
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(ui.recentImport.substringBefore(" · "), Modifier.weight(1f))
-                if (ui.folder == ui.recentFolder) TextButton({ ui.launchUi { ui.api("show") } }) {
+    fun CompletionSnackbar(modifier: Modifier) {
+        if (ui.transfer || !quiet) return
+        val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
+        fun dismiss() {
+            if (album.batch === this@Batch) album.batch = null
+        }
+        LaunchedEffect(this@Batch) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = 5000L, containsText = true, containsControls = true
+            ) ?: 5000L)
+            dismiss()
+        }
+        Snackbar(
+            modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            action = {
+                if (ui.folder == ui.recentFolder) TextButton({
+                    dismiss()
+                    ui.launchUi { ui.api("show") }
+                }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary)) {
                     Text("Open folder")
                 }
-            }
-            return
+            },
+        ) {
+            Text(ui.recentImport.substringBefore(" · "))
         }
+    }
+
+    @Composable
+    fun CompactProgress() {
         if (!browsing) return
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

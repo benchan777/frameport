@@ -501,13 +501,14 @@ fun Ui.Home() {
                 delay(9000)
                 recentImport = ""
             }
-            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val stacked = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 46 + 308 * scale
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = if (stacked) 1 else 2,
             ) {
-                for (label in listOf("Camera stats", "Backup & Restore")) {
+                for ((label, icon) in listOf("Camera stats" to R.drawable.camera_stats, "Backup & Restore" to R.drawable.backup_restore)) {
                     FilledTonalButton(
                         { go(label) },
                         Modifier.weight(1f).heightIn(min = 48.dp),
@@ -515,26 +516,32 @@ fun Ui.Home() {
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(6.dp),
                     ) {
+                        Icon(painterResource(icon), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(label)
                     }
                 }
             }
-            LocationCard()
-            if (sharing)
-                Hint("Sharing pauses in the gallery. Turn it off to use camera tools.")
-            if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
         }
-        Fold("Connection tips") {
-            Hint("For first pairing, turn on your X-E5. Hold its Bluetooth button and choose Pairing if needed. Confirm only matching codes.")
-            Hint("Frameport enables RAW (.RAF) transfer over Bluetooth before Wi-Fi starts.")
-            Hint(
-                if (save)
-                    "Android saves your X-E5. If prompted, select its network and stay connected without internet."
-                else
-                    "For faster transfers, leave Wi-Fi on and disconnect your current network before connecting."
-            )
-            TextButton({ native.openWifiSettings() }) { Text("Wi-Fi settings") }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!connecting) {
+                LocationCard()
+                if (sharing)
+                    Hint("Sharing pauses in the gallery. Turn it off to use camera tools.")
+                if (measuring) Hint("Stop the Bluetooth interval test in Diagnostics to connect.")
+            }
+            Fold("Connection tips") {
+                Hint("For first pairing, turn on your X-E5. Hold its Bluetooth button and choose Pairing if needed. Confirm only matching codes.")
+                Hint("Frameport enables RAW (.RAF) transfer over Bluetooth before Wi-Fi starts.")
+                Hint(
+                    if (save)
+                        "Android saves your X-E5. If prompted, select its network and stay connected without internet."
+                    else
+                        "For faster transfers, leave Wi-Fi on and disconnect your current network before connecting."
+                )
+                TextButton({ native.openWifiSettings() }) { Text("Wi-Fi settings") }
+            }
+            Folder(showRecent = !connecting)
         }
-        Folder(showRecent = !connecting)
     }
 }

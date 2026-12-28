@@ -20,7 +20,7 @@ During setup, open **Connection options** (⋮) → **Connection diagnostics** f
 
 Long-press a photo to start selecting. Tap or drag to add photos. Use **Select between** for gaps and **Select page** for the current page. Tap **×** beside the selection count or use Back to clear the selection. Tap the connection row for RAW and signal details. The power icon in the gallery header disconnects the camera. **More options** (⋮) contains Settings and gallery diagnostics when logging is enabled.
 
-Tap the bottom-left folder icon and choose **Change** to switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop import** cancels an unfinished download. After a successful import, choose **Open folder**, **Done** to keep browsing or **Disconnect camera** to end the session. Back closes the completed sheet without clearing any unsaved selections.
+Tap the bottom-left folder icon and choose **Change** to switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Choose **Browse gallery** to minimize it. When the import succeeds, tap **Open folder** in the temporary message above the page controls to see the files. Keep Frameport in the foreground until it finishes. **Stop import** cancels an unfinished download. After a successful import, choose **Open folder**, **Done** to keep browsing or **Disconnect camera** to end the session. Back closes the completed sheet without clearing any unsaved selections.
 
 Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 

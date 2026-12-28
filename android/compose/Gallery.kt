@@ -467,93 +467,97 @@ fun Ui.Gallery(gridModifier: Modifier) {
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "Thumbnail placeholder",
     ) else null
-    LazyVerticalGrid(
-        GridCells.Fixed(columns),
-        gridModifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).selectAcross(a, grid),
-        state = grid,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (a.scanning && total == 0) {
-            items(PAGE_SIZE) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(14.dp)))
+    // The confirmation overlays only the grid, leaving its constraints and the pager fixed.
+    Box(gridModifier.fillMaxWidth()) {
+        LazyVerticalGrid(
+            GridCells.Fixed(columns),
+            Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp).selectAcross(a, grid),
+            state = grid,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (a.scanning && total == 0) {
+                items(PAGE_SIZE) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(14.dp)))
+                }
             }
-        }
-        items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
-            val i = offset + start
-            val tile = a.visibleTile(i)
-            val chosen by remember(a, i) { derivedStateOf { i in a.selected } }
-            val shape = RoundedCornerShape(14.dp)
-            Surface(
-                Modifier.fillMaxWidth()
-                    .semantics { selected = chosen }
-                    .combinedClickable(
-                        enabled = enabled && tile?.photo == true,
-                        onClickLabel = if (count == 0) "Open preview" else if (chosen) "Deselect photo" else "Select photo for import",
-                        onLongClickLabel = if (chosen) "Deselect photo" else "Select photo for import",
-                        onLongClick = { a.toggleSelection(i) },
-                        onClick = { if (a.selected.isEmpty()) a.viewing = i else a.toggleSelection(i) },
-                    ),
-                color =
-                    if (chosen) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                shape = shape,
-                border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(1.18f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val thumbnailAlpha by animateFloatAsState(
-                            if (tile?.bitmap == null) 0f else 1f, tween(150), label = "Thumbnail"
-                        )
-                        if (tile == null) {
-                            Box(Modifier.fillMaxSize().padding(6.dp)
-                                .graphicsLayer { alpha = pulse?.value ?: 1f }
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)))
-                        }
-                        tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize().graphicsLayer { alpha = thumbnailAlpha }) }
-                        if (tile?.photo == true) {
-                            val pair = a.files(i)
-                            val saved = pair.count { a.marked[it] == true }
-                            if (saved > 0 || pair.size > 1) {
-                                Surface(Modifier.align(Alignment.TopStart).padding(4.dp),
-                                    shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .91f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (saved in 1 until pair.size) Text("◐", Modifier.padding(horizontal = 4.dp).semantics {
-                                            contentDescription = "One of two files in this folder"
-                                        })
-                                        if (saved == pair.size) Icon(painterResource(R.drawable.download_done), "In this import folder",
-                                            Modifier.size(22.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (pair.size > 1) Text("RAW + JPEG", Modifier.padding(3.dp), style = MaterialTheme.typography.labelSmall)
+            items((end - start).coerceAtLeast(0), key = { it + start }) { offset ->
+                val i = offset + start
+                val tile = a.visibleTile(i)
+                val chosen by remember(a, i) { derivedStateOf { i in a.selected } }
+                val shape = RoundedCornerShape(14.dp)
+                Surface(
+                    Modifier.fillMaxWidth()
+                        .semantics { selected = chosen }
+                        .combinedClickable(
+                            enabled = enabled && tile?.photo == true,
+                            onClickLabel = if (count == 0) "Open preview" else if (chosen) "Deselect photo" else "Select photo for import",
+                            onLongClickLabel = if (chosen) "Deselect photo" else "Select photo for import",
+                            onLongClick = { a.toggleSelection(i) },
+                            onClick = { if (a.selected.isEmpty()) a.viewing = i else a.toggleSelection(i) },
+                        ),
+                    color =
+                        if (chosen) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                    shape = shape,
+                    border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1.18f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val thumbnailAlpha by animateFloatAsState(
+                                if (tile?.bitmap == null) 0f else 1f, tween(150), label = "Thumbnail"
+                            )
+                            if (tile == null) {
+                                Box(Modifier.fillMaxSize().padding(6.dp)
+                                    .graphicsLayer { alpha = pulse?.value ?: 1f }
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)))
+                            }
+                            tile?.bitmap?.let { Image(it, tile.name, Modifier.fillMaxSize().graphicsLayer { alpha = thumbnailAlpha }) }
+                            if (tile?.photo == true) {
+                                val pair = a.files(i)
+                                val saved = pair.count { a.marked[it] == true }
+                                if (saved > 0 || pair.size > 1) {
+                                    Surface(Modifier.align(Alignment.TopStart).padding(4.dp),
+                                        shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .91f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (saved in 1 until pair.size) Text("◐", Modifier.padding(horizontal = 4.dp).semantics {
+                                                contentDescription = "One of two files in this folder"
+                                            })
+                                            if (saved == pair.size) Icon(painterResource(R.drawable.download_done), "In this import folder",
+                                                Modifier.size(22.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (pair.size > 1) Text("RAW + JPEG", Modifier.padding(3.dp), style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
-                        }
-                        a.batch?.let { batch ->
-                            if (batch.active(i)) LinearProgressIndicator({ batch.progress },
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp))
-                        }
-                        if (chosen)
-                            Surface(
-                                Modifier.align(Alignment.TopEnd).padding(5.dp),
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                            ) {
-                                Icon(Icons.Default.Check, "Selected")
+                            a.batch?.let { batch ->
+                                if (batch.active(i)) LinearProgressIndicator({ batch.progress },
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp))
                             }
+                            if (chosen)
+                                Surface(
+                                    Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Icon(Icons.Default.Check, "Selected")
+                                }
+                        }
+                        Text(
+                            tile?.name ?: " ",
+                            Modifier.padding(4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            minLines = 1, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        tile?.name ?: " ",
-                        Modifier.padding(4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        minLines = 2, maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
+        a.batch?.CompletionSnackbar(Modifier.align(Alignment.BottomCenter))
     }
     @Composable
     fun ImportButton(modifier: Modifier) {

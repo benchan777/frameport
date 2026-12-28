@@ -413,7 +413,7 @@ fun Ui.Signals() {
                             if (MaterialTheme.colorScheme.surface.luminance() < .5f) Color(0xFFFFBE55) else Color(0xFF905000)
                         else MaterialTheme.colorScheme.primary,
                     )
-                    Text("$value dBm", style = MaterialTheme.typography.labelSmall)
+                    Text("$value dBm", style = MaterialTheme.typography.labelMedium)
                 }
         }
     }
