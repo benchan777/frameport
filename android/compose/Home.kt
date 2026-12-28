@@ -276,9 +276,32 @@ fun Ui.Home() {
         if (!connecting && !save) other = withContext(Dispatchers.IO) { native.otherConnections() }
     }
     BackHandler(connecting) { c.stop() }
+    var diagnostics by remember(connecting) { mutableStateOf(false) }
+    if (diagnostics) AlertDialog(
+        onDismissRequest = { diagnostics = false },
+        title = { Text("Connection diagnostics") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                listOf(r.s("Message"), j.s("Message"), r.o("RAW").s("Status"))
+                    .filter { it.isNotBlank() }.distinct().ifEmpty { listOf("Waiting for camera status…") }
+                    .forEach { Hint(it) }
+            }
+        },
+        confirmButton = { TextButton({ diagnostics = false }) { Text("Done") } },
+        dismissButton = {
+            if (logs) TextButton({ diagnostics = false; go("Diagnostics") }) { Text("View logs") }
+        },
+    )
     Header("Frameport") {
         Signals()
-        IconButton({ go("Settings") }) { Icon(Icons.Default.Settings, "Settings") }
+        if (connecting) Box {
+            var menu by remember { mutableStateOf(false) }
+            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Connection options") }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Connection diagnostics") }, { menu = false; diagnostics = true })
+                DropdownMenuItem({ Text("Settings") }, { menu = false; go("Settings") })
+            }
+        } else IconButton({ go("Settings") }) { Icon(Icons.Default.Settings, "Settings") }
     }
     Page {
         Group {
@@ -322,8 +345,7 @@ fun Ui.Home() {
                 closing -> closeStage
                 !failed && !waiting && stage == 1 && network.isBlank() -> "Starting camera Wi-Fi…"
                 !failed && !waiting && stage == 1 && j.s("Stage") == "address" -> "Finishing Wi-Fi setup…"
-                !failed && !waiting && stage == 1 && j.s("Stage") == "scan" -> "Looking for your camera’s network…"
-                !failed && !waiting && stage == 1 && network.isNotBlank() -> "Joining $network… If Android asks, select the camera network and stay connected."
+                !failed && !waiting && stage == 1 && network.isNotBlank() -> "Select $network if prompted."
                 else -> connectionDetail(
                     stage,
                     closing,
@@ -352,7 +374,7 @@ fun Ui.Home() {
                         if (i == 0 && stage > 0) {
                             Hint(wakeDescription(ble.detail))
                         }
-                        if (i == 1 && network.isNotEmpty()) SelectionContainer { Hint("Camera network · $network") }
+                        if (i == 1 && network.isNotEmpty() && (failed || waiting)) SelectionContainer { Hint("Camera network · $network") }
                         if (i == stage) {
                             if (!waiting && !failed && !closing) {
                                 var elapsed by remember(stage) { mutableIntStateOf(0) }
@@ -415,11 +437,11 @@ fun Ui.Home() {
                                 }
                             }
                         }
-                        if (i == 1 && stage == 1 && !failed)
-                            Hint("Camera Wi-Fi has no internet access. This is normal. Stay connected if prompted.")
-                        if (i == 1 && network != "") {
+                        if (i == 1 && stage == 1 && !failed && !closing && network.isNotBlank())
+                            Hint("No internet is normal. Stay connected.")
+                        if (i == 1 && stage == 1 && network != "") {
                             if (r.s("Key") != "")
-                                Fold("Wi-Fi password") { SelectionContainer { Text(r.s("Key")) } }
+                                Fold("Show Wi-Fi password") { SelectionContainer { Text(r.s("Key")) } }
                             if (!busy && !r.o("RAW").b("Pending") && j.s("Stage") != "joined") {
                                 Button(
                                     {
@@ -463,11 +485,7 @@ fun Ui.Home() {
                         Text("Fast connect")
                     }
             } else {
-                if (!failed) Fold("Connection diagnostics") {
-                    listOf(r.s("Message"), j.s("Message"), r.o("RAW").s("Status"))
-                        .filter { it.isNotBlank() }.distinct().forEach { Hint(it) }
-                    if (logs) TextButton({ go("Diagnostics") }) { Text("View logs") }
-                } else if (logs) TextButton({ go("Diagnostics") }) { Text("View logs") }
+                if (failed && logs) TextButton({ go("Diagnostics") }) { Text("View logs") }
                 OutlinedButton(
                     { c.stop() },
                     Modifier.fillMaxWidth(),

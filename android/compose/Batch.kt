@@ -33,6 +33,8 @@ class Batch(val album: Album, private val ids: List<Int>) {
     private var file by mutableStateOf(ImportReading(""))
     private var overallSeconds by mutableStateOf<Long?>(null)
     private val sizes = BatchSizes(ids.map { tile(it)?.bytes ?: 0L })
+    private val liveRate = LiveRate()
+    private var displayRate by mutableStateOf<Double?>(null)
     private val history = ArrayDeque<Pair<Long, Double>>()
     private var started = 0L
     private var stopping by mutableStateOf(false)
@@ -61,7 +63,6 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     val key = ++ui.serial
                     token = key
                     file = ImportReading(tile(i)?.name ?: "")
-                    val liveRate = LiveRate()
                     val poll =
                         ui.launchUi {
                             // Only the display sampler follows activity visibility.
@@ -77,9 +78,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
                                                 v.optLong("size"),
                                                 v.optDouble("rate", 0.0),
                                             )
-                                        val now = android.os.SystemClock.elapsedRealtime()
-                                        val rate = liveRate.sample(now, file.received)
-                                        updateEstimate(file.copy(rate = rate ?: 0.0))
+                                        updateEstimate(file)
                                     }
                                 }
                             }
@@ -139,9 +138,10 @@ class Batch(val album: Album, private val ids: List<Int>) {
     }
 
     private fun updateEstimate(current: ImportReading) {
-        // Keep the last estimate while the next file has no throughput sample.
+        val rate = liveRate.sample(android.os.SystemClock.elapsedRealtime(), savedBytes + current.received) ?: return
+        displayRate = rate
         overallSeconds =
-            batchEtaSeconds(ids.size - done, done, savedBytes, current, history, sizes)
+            batchEtaSeconds(ids.size - done, done, savedBytes, current.copy(rate = rate), history, sizes)
                 ?: overallSeconds
     }
 
@@ -198,7 +198,7 @@ class Batch(val album: Album, private val ids: List<Int>) {
         if (browsing || quiet) return
         val n = file.received
         val size = file.size
-        val rate = file.rate
+        val rate = displayRate
         val part = if (size > 0) n.toFloat() / size else 0f
         val overall = transferProgress(done, ids.size, n, size, running)
         fun dismiss() {
@@ -222,6 +222,10 @@ class Batch(val album: Album, private val ids: List<Int>) {
                         OutlinedButton({ ui.launchUi { ui.api("show") } }) { Text("Open folder") }
                         Button(::dismiss) { Text("Done") }
                     }
+                    if (!album.offline && !ui.closing) TextButton({
+                        dismiss()
+                        ui.connection.stop()
+                    }) { Text("Disconnect camera") }
                 }
                 return@ModalBottomSheet
             }
@@ -233,23 +237,21 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Title(
-                    when {
-                        running ->
-                            "Importing ${ids.size} " + if (ids.size == 1) "photo" else "photos"
-                        done == ids.size -> "Import complete"
-                        stopping -> "Import stopped"
-                        else -> "Import interrupted"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Title(when {
+                            running -> "Importing " + if (ids.size == 1) "1 photo" else "${ids.size} photos"
+                            stopping -> "Import stopped"
+                            else -> "Import interrupted"
+                        })
                     }
-                )
+                    if (running) Title("${(overall * 100).toInt()}%")
+                }
                 if (ids.size > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            Reading("$done of ${ids.size} saved · ${(savedBytes + n).mb()} transferred")
-                        }
-                        Title("${(overall*100).toInt()}%")
-                    }
                     LinearProgressIndicator({ overall }, Modifier.fillMaxWidth().height(8.dp))
+                    val transferred = (savedBytes + if (running) n else 0L).mb()
+                    val volume = sizes.totalBytes?.let { "$transferred of ${it.mb()}" } ?: "$transferred transferred"
+                    Reading("$done of ${ids.size} saved · $volume")
                     if (running && !stopping) {
                         Reading(
                             when (val seconds = overallSeconds) {
@@ -275,10 +277,9 @@ class Batch(val album: Album, private val ids: List<Int>) {
                     }
                     Column(Modifier.weight(1f)) {
                         Title(file.name.ifEmpty { "Preparing…" })
-                        Reading(if (size > 0) "${n.mb()} of ${size.mb()}" else "Preparing file…")
-                        Reading(if (rate > 0) "${rate.pretty()} MB/s" else "— MB/s")
+                        val speed = if (running && rate != null) " · ${rate.pretty()} MB/s" else ""
+                        Reading(if (size > 0) "${n.mb()} of ${size.mb()}$speed" else "Preparing file…$speed")
                     }
-                    if (ids.size == 1) Title("${(part * 100).toInt()}%")
                 }
                 if (ids.size == 1) {
                     LinearProgressIndicator({ part }, Modifier.fillMaxWidth().height(8.dp))
@@ -297,13 +298,19 @@ class Batch(val album: Album, private val ids: List<Int>) {
                 if (album.offline) Hint("Camera disconnected. Reconnect to continue.")
                 if (running) {
                     if (stopping) Hint(if (saving) "Finishing the verified file…" else "Stopping…")
-                    TextButton({ minimized = true }, Modifier.fillMaxWidth(), enabled = !stopping) { Text("Browse gallery") }
-                    OutlinedButton(
-                        ::stop,
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = !stopping,
-                    ) {
-                        Text("Stop import")
+                    @Composable
+                    fun Actions(modifier: Modifier) {
+                        TextButton({ minimized = true }, modifier, enabled = !stopping) { Text("Browse gallery") }
+                        OutlinedButton(::stop, modifier, enabled = !stopping,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text("Stop import") }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        if (maxWidth >= 312.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Actions(Modifier.weight(1f).heightIn(min = 48.dp))
+                            }
+                        } else Column { Actions(Modifier.fillMaxWidth().heightIn(min = 48.dp)) }
                     }
                 } else {
                     Button(::dismiss, Modifier.fillMaxWidth()) { Text("Done") }

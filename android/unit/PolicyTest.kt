@@ -8,10 +8,20 @@ class PolicyTest {
         val rate = LiveRate()
         assertNull(rate.sample(250, 1000000))
         assertNull(rate.sample(750, 7000000))
-        assertEquals(12.0, rate.sample(1250, 13000000)!!, 0.001)
-        assertEquals(12.0, rate.sample(1500, 14000000)!!, 0.001)
-        assertEquals(9.9, rate.sample(2250, 19000000)!!, 0.001)
-        assertNull(rate.sample(2500, 100))
+        assertNull(rate.sample(1250, 7000000))
+        assertNull(rate.sample(2250, 21000000))
+        assertEquals(12.0, rate.sample(3250, 37000000)!!, 0.001)
+        assertEquals(12.0, rate.sample(3500, 38000000)!!, 0.001)
+        assertEquals(9.9, rate.sample(4250, 43000000)!!, 0.001)
+        assertNull(rate.sample(4500, 100))
+    }
+
+    @Test fun batchTotalRequiresEveryOriginalSize() {
+        assertNull(BatchSizes(emptyList()).totalBytes)
+        assertNull(BatchSizes(listOf(25L, 0L)).totalBytes)
+        val sizes = BatchSizes(listOf(25L, 15L))
+        sizes.remaining(1, ImportReading("next"), 25.0)
+        assertEquals(40L, sizes.totalBytes)
     }
 
     @Test fun onlyMinimizedCompleteImportsDismissQuietly() {

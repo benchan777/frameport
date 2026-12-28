@@ -16,9 +16,11 @@ After the gallery identifies an X-E5, Frameport remembers the Android network ha
 
 Frameport requests low-latency Wi-Fi for the first 45 seconds after an automatic join and during imports. This can briefly increase power use. Android decides whether this helps. The transfer log includes the count of other visible Wi-Fi connections, their frequencies when available and the lock status. It omits network names, addresses and passwords. Compare the download average and pauses between reads to evaluate speed. Reported link speeds may be stale.
 
-Long-press a photo to start selecting. Tap or drag to add photos. Use **Select between** for gaps and **Select page** for the current page. Choose **Clear** or use Back to clear the selection. Tap the connection row for RAW and signal details. **Disconnect** sits beside that row. **More options** (⋮) contains Settings and gallery diagnostics when logging is enabled.
+During setup, open **Connection options** (⋮) → **Connection diagnostics** for live status messages. **Show Wi-Fi password** is available during the Wi-Fi step and closes once connected.
 
-Tap the bottom-left folder icon and choose **Change** to switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop now** cancels an unfinished download. Back closes the completed sheet without clearing any unsaved selections.
+Long-press a photo to start selecting. Tap or drag to add photos. Use **Select between** for gaps and **Select page** for the current page. Tap **×** beside the selection count or use Back to clear the selection. Tap the connection row for RAW and signal details. The power icon in the gallery header disconnects the camera. **More options** (⋮) contains Settings and gallery diagnostics when logging is enabled.
+
+Tap the bottom-left folder icon and choose **Change** to switch between Downloads/Frameport and an Android document folder. Tap **Import** to open the transfer sheet. Keep Frameport in the foreground until it finishes. **Stop import** cancels an unfinished download. After a successful import, choose **Open folder**, **Done** to keep browsing or **Disconnect camera** to end the session. Back closes the completed sheet without clearing any unsaved selections.
 
 Backups stay in private app storage. Use **Export** to keep a copy before uninstalling, and **Import file** for trusted Frameport backups.
 
@@ -133,7 +135,7 @@ Settings includes appearance, automatic gallery opening and Wi-Fi restoration. I
 
 Choose photos and press **Import**. If any have already been imported, you can skip duplicates or save additional copies. RAW and JPEG files are checked separately.
 
-A checkmark means Frameport found a recorded copy in the current destination with the expected filename and byte count. A half-filled circle means one file of a RAW + JPEG pair is present. On Mac, hover over the badge for its path or right-click the photo and choose **Show in Finder**.
+A download-complete badge on Android or a checkmark on Mac means Frameport found a recorded copy in the current destination with the expected filename and byte count. A half-filled circle means one file of a RAW + JPEG pair is present. On Mac, hover over the badge for its path or right-click the photo and choose **Show in Finder**.
 
 Frameport rechecks the visible page in the background and checks selected originals again before offering to skip duplicates. It checks the folder and the corresponding Year/YYYY-MM-DD subfolder. Files moved elsewhere, renamed by hand or unavailable to the app may appear unmarked. This check does not compare file contents. For history from earlier releases, only the original filename and camera-reported size are available for matching.
 

@@ -345,14 +345,28 @@ fun Ui.Gallery(gridModifier: Modifier) {
         }
     }
     a.viewing?.let { a.Viewer(it,total) }
-    Header(
-        galleryHeading(total,count,transfer,a.scanning),
-        if (count > 0) ({ a.clear() }) else null,
-        selection = count > 0,
-        compact = true,
-    ) {
-        if (!transfer) TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
+    val pageCount = (end - start).coerceAtLeast(0)
+    val loading = loaded < pageCount && !a.offline && !closing
+    val canDisconnect = !transfer && !closing
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val wrapSelection = largeText || (count > 0 && narrow)
+    @Composable
+    fun SelectPage() {
+        TextButton({ a.range(itemRange(a.page, total)) }, enabled = enabled && total > 0) {
             Text("Select page")
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (count > 0) IconButton({ a.clear() }) {
+            Icon(Icons.Default.Close, "Clear selection")
+        }
+        Text(galleryHeading(total, count, transfer, a.scanning), Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (!transfer && !wrapSelection) SelectPage()
+        IconButton(::leave, enabled = canDisconnect) {
+            Icon(painterResource(R.drawable.disconnect), "Disconnect camera")
         }
         Box {
             IconButton({ menu = true }, enabled = !transfer && !closing) {
@@ -380,58 +394,27 @@ fun Ui.Gallery(gridModifier: Modifier) {
             }
         }
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        val canDisconnect = !transfer && !closing
-        @Composable
-        fun Details(modifier: Modifier) {
-            FlowRow(
-                modifier
-                    .clickable(enabled = canDisconnect, onClickLabel = "Connection details") {
-                        sheet = "status"
-                    }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    when {
-                        closing -> closeStage
-                        a.offline -> "Connection lost"
-                        else -> "X-E5 · Connected"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Signals()
-            }
+        FlowRow(
+            Modifier.clickable(enabled = canDisconnect, onClickLabel = "Connection details") {
+                sheet = "status"
+            }.padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(when {
+                closing -> closeStage
+                a.offline -> "Connection lost"
+                loading && !transfer -> "Thumbnails · $loaded of $pageCount"
+                else -> "X-E5 · Connected"
+            }, style = MaterialTheme.typography.labelMedium)
+            Signals()
         }
-        @Composable
-        fun Disconnect(modifier: Modifier) {
-            TextButton(::leave, modifier.heightIn(min = 48.dp), enabled = canDisconnect) {
-                Text("Disconnect")
-            }
-        }
-        BoxWithConstraints {
-            if (
-                maxWidth < 276.dp ||
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
-            ) {
-                Column {
-                    Details(Modifier.fillMaxWidth())
-                    Disconnect(Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Details(Modifier.weight(1f))
-                    Disconnect(Modifier.padding(end = 4.dp))
-                }
-            }
-        }
+        if (!transfer && wrapSelection) SelectPage()
     }
     if (a.batch?.browsing != true) Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -457,8 +440,7 @@ fun Ui.Gallery(gridModifier: Modifier) {
             trailingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) },
         )
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (a.scanning || a.checking || a.refresh.isNotEmpty()) LoadingIndicator(Modifier.size(28.dp))
-            else IconButton({ a.invalidateCopies(); a.refresh = "refreshGallery" }, enabled = enabled && a.refresh.isEmpty()) {
+            IconButton({ a.invalidateCopies(); a.refresh = "refreshGallery" }, enabled = enabled && !a.scanning && !loading && a.refresh.isEmpty()) {
                 Icon(Icons.Default.Refresh, "Refresh")
             }
         }
@@ -471,9 +453,13 @@ fun Ui.Gallery(gridModifier: Modifier) {
     } else if (total == 0 && !a.scanning) {
         Title("No photos received")
     }
-    if (a.scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+    val progressBar = Modifier.fillMaxWidth().height(2.dp)
+    when {
+        loading && !transfer -> LinearProgressIndicator({ loaded.toFloat() / pageCount }, progressBar)
+        a.scanning || a.checking || a.refresh.isNotEmpty() -> LinearProgressIndicator(progressBar)
+        else -> Spacer(progressBar)
+    }
     // All visible placeholders share one animation, read only during drawing.
-    val loading = (start until end).any { a.visibleTile(it) == null }
     a.batch?.CompactProgress()
     if (loading && transfer) Hint("Thumbnails load between files and resume after import.")
     val pulse = if (loading && !transfer) rememberInfiniteTransition(label = "Loading photos").animateFloat(
@@ -538,8 +524,8 @@ fun Ui.Gallery(gridModifier: Modifier) {
                                         if (saved in 1 until pair.size) Text("◐", Modifier.padding(horizontal = 4.dp).semantics {
                                             contentDescription = "One of two files in this folder"
                                         })
-                                        if (saved == pair.size) Icon(Icons.Default.Check, "In this import folder",
-                                            Modifier.size(20.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurface)
+                                        if (saved == pair.size) Icon(painterResource(R.drawable.download_done), "In this import folder",
+                                            Modifier.size(22.dp).padding(2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (pair.size > 1) Text("RAW + JPEG", Modifier.padding(3.dp), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }

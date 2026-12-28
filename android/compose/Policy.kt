@@ -101,6 +101,7 @@ data class ImportReading(
 // Running totals for the remaining selection. Advance once per saved
 // file, keeping the current file separate when its live size is known.
 class BatchSizes(private val sizes: List<Long>) {
+    val totalBytes = sizes.takeIf { it.isNotEmpty() && it.all { size -> size > 0 } }?.sum()
     private var known = sizes.sumOf { it.coerceAtLeast(0L) }
     private var unknown = sizes.count { it <= 0 }
     private var cursor = 0
@@ -235,8 +236,8 @@ internal fun galleryHeading(total:Int, selected:Int, transferring:Boolean, loadi
 internal fun importDuration(seconds: Long): String =
     if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
 
-// Ignore the startup burst. Only smooth new measurements within one file.
-// Completed files still contribute through batchEtaSeconds.
+// Sample cumulative batch bytes so crossing a file boundary never resets the rate.
+// The initial window absorbs startup fluctuations. Subsequent windows track changes.
 class LiveRate {
     private var baseline = 0L
     private var baselineMs = -1L
@@ -250,7 +251,8 @@ class LiveRate {
             estimate = null
         }
         val delta = ms - baselineMs
-        if (delta >= 1000 && bytes > baseline) {
+        val window = if (estimate == null) 3000L else 1000L
+        if (delta >= window && bytes > baseline) {
             val rate = (bytes - baseline) / (1000.0 * delta)
             estimate = estimate?.let { it * 0.65 + rate * 0.35 } ?: rate
             baseline = bytes

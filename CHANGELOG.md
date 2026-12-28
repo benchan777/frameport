@@ -2,6 +2,18 @@
 
 Versions 0.1 through 0.18 were assembled from surviving release snapshots in release order.
 
+## 0.53.8 · Android prerelease
+
+- Simplified Wi-Fi instructions and moved connection diagnostics to the overflow menu. The password closes after joining, and errors still show recovery details.
+- Combined the gallery heading, camera status and signal readings. Disconnect stays visible and still checks for unsaved selections.
+- Added page thumbnail counts and a thin loading bar. Refresh stays in place while loading.
+- Distinguished downloaded originals from selected photos with a download-complete badge.
+- Smoothed transfer speeds and delayed the first estimate until three seconds of samples are available. The estimate carries across file changes.
+- Grouped the import percentage with the title, showed total bytes when known and put gallery and stop actions side by side where space allows.
+- Added Disconnect camera to the successful import sheet alongside Done and Open folder.
+
+Universal arm64-v8a and x86_64 APK. Physical device and camera checks are pending.
+
 ## 0.53.13 · Mac prerelease
 
 - Removed the temporary Wi-Fi deletion checks and active tests from Mac Settings, along with their camera commands and saved sample state. Normal gallery imports and diagnostic logs remain available.
